@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { formatConvertedAmount, type SupportedCurrency } from "@/lib/currency";
 import { publicPaymentErrorMessage } from "@/lib/payment-errors";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
@@ -62,10 +63,17 @@ const fallbackSnapshot: WalletSnapshot = {
   currency: "FRW",
   transactions: []
 };
+const maxMomoAmountFrw = 5_000_000;
 
 function parseMoney(value: string) {
-  const parsed = Number(value);
+  const parsed = Number(String(value).replace(/[,\s]/g, ""));
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function isValidMtnPhone(value: string) {
+  const digits = String(value ?? "").replace(/\D/g, "");
+
+  return /^2507[89]\d{7}$/.test(digits) || /^07[89]\d{7}$/.test(digits) || /^7[89]\d{7}$/.test(digits);
 }
 
 function supportedCurrency(value = "USD"): SupportedCurrency {
@@ -135,6 +143,16 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
       return;
     }
 
+    if (amount > maxMomoAmountFrw) {
+      setStatus(`Amount is too high. Enter the FRW amount, not the MTN phone number. Maximum is ${displayMoney(maxMomoAmountFrw, "FRW")}.`);
+      return;
+    }
+
+    if ((action === "deposit" || action === "withdraw") && !isValidMtnPhone(extra?.mobilePhone ?? "")) {
+      setStatus("Enter a valid MTN Rwanda number, for example 078xxxxxxx or 079xxxxxxx.");
+      return;
+    }
+
     setBusy(action);
     setStatus("Recording transaction...");
     try {
@@ -154,6 +172,18 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
       setWallet(payload);
       setDatabaseReady(true);
       setStatus(action === "deposit" ? "Deposit request sent. Confirm the MTN Mobile Money prompt." : `${action} recorded in wallet ledger.`);
+      if (action === "deposit") {
+        setDepositAmount("");
+        setDepositPhone("");
+      }
+      if (action === "withdraw") {
+        setWithdrawAmount("");
+        setWithdrawPhone("");
+      }
+      if (action === "transfer") {
+        setTransferAmount("");
+        setRecipient("");
+      }
     } catch {
       setDatabaseReady(false);
       setStatus("Transaction failed. Check the server log.");
@@ -231,15 +261,20 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Input value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} inputMode="decimal" placeholder="Enter Amount" aria-label="Deposit amount in FRW" />
+            <div className="space-y-1.5">
+              <Label htmlFor="wallet-deposit-amount">Amount in FRW</Label>
+              <Input id="wallet-deposit-amount" value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} inputMode="decimal" placeholder="1000" aria-label="Deposit amount in FRW" />
+            </div>
             <div className="relative">
-              <Smartphone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
+              <Label htmlFor="wallet-deposit-phone" className="mb-1.5 block">MTN number</Label>
+              <Smartphone className="pointer-events-none absolute left-3 top-[calc(50%+0.75rem)] size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
               <Input
+                id="wallet-deposit-phone"
                 className="pl-9"
                 value={depositPhone}
                 onChange={(event) => setDepositPhone(event.target.value)}
                 inputMode="tel"
-                placeholder="MTN number"
+                placeholder="078xxxxxxx"
                 aria-label="MTN Mobile Money deposit phone"
               />
             </div>
@@ -268,15 +303,20 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Input value={withdrawAmount} onChange={(event) => setWithdrawAmount(event.target.value)} inputMode="decimal" placeholder="Enter Amount" aria-label="Withdrawal amount in FRW" />
+            <div className="space-y-1.5">
+              <Label htmlFor="wallet-withdraw-amount">Amount in FRW</Label>
+              <Input id="wallet-withdraw-amount" value={withdrawAmount} onChange={(event) => setWithdrawAmount(event.target.value)} inputMode="decimal" placeholder="1000" aria-label="Withdrawal amount in FRW" />
+            </div>
             <div className="relative">
-              <Smartphone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
+              <Label htmlFor="wallet-withdraw-phone" className="mb-1.5 block">MTN number</Label>
+              <Smartphone className="pointer-events-none absolute left-3 top-[calc(50%+0.75rem)] size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
               <Input
+                id="wallet-withdraw-phone"
                 className="pl-9"
                 value={withdrawPhone}
                 onChange={(event) => setWithdrawPhone(event.target.value)}
                 inputMode="tel"
-                placeholder="MTN number"
+                placeholder="078xxxxxxx"
                 aria-label="MTN Mobile Money withdrawal phone"
               />
             </div>
@@ -305,8 +345,14 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
             </div>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Input value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="recipient@email.com" />
-            <Input value={transferAmount} onChange={(event) => setTransferAmount(event.target.value)} inputMode="decimal" placeholder="Enter Amount" />
+            <div className="space-y-1.5">
+              <Label htmlFor="wallet-transfer-recipient">Recipient email</Label>
+              <Input id="wallet-transfer-recipient" value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="recipient@email.com" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="wallet-transfer-amount">Amount in FRW</Label>
+              <Input id="wallet-transfer-amount" value={transferAmount} onChange={(event) => setTransferAmount(event.target.value)} inputMode="decimal" placeholder="1000" />
+            </div>
             <Button
               className="w-full"
               variant="outline"

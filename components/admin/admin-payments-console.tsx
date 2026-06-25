@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
 type AdminPaymentTransaction = {
   id: string;
@@ -100,9 +101,21 @@ type ProxyAttemptDiagnostic = {
 
 const statusOptions = ["all", "pending", "completed", "failed", "cancelled"];
 const typeOptions = ["all", "deposit", "withdrawal", "transfer_in", "transfer_out", "admin_payout", "purchase", "refund"];
+const maxMomoAmountFrw = 5_000_000;
 
 function money(value: number) {
   return `FRW ${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.round(Number(value ?? 0)))}`;
+}
+
+function parseMoneyInput(value: string) {
+  const parsed = Number(String(value).replace(/[,\s]/g, ""));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function isValidMtnPhone(value: string) {
+  const digits = String(value ?? "").replace(/\D/g, "");
+
+  return /^2507[89]\d{7}$/.test(digits) || /^07[89]\d{7}$/.test(digits) || /^7[89]\d{7}$/.test(digits);
 }
 
 function label(value: string) {
@@ -147,7 +160,7 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
   const [message, setMessage] = useState("");
   const [providerDiagnostics, setProviderDiagnostics] = useState<ProxyAttemptDiagnostic[]>([]);
   const [detail, setDetail] = useState<PaymentDetail | null>(null);
-  const payoutAmount = Number(amount);
+  const payoutAmount = parseMoneyInput(amount);
   const payoutExceedsProviderBalance =
     providerBalance !== null &&
     Number.isFinite(payoutAmount) &&
@@ -192,6 +205,21 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
   }
 
   async function sendPayment() {
+    if (payoutAmount <= 0) {
+      setMessage("Enter an amount greater than zero.");
+      return;
+    }
+
+    if (payoutAmount > maxMomoAmountFrw) {
+      setMessage(`Amount is too high. Enter the FRW amount, not the MTN phone number. Maximum is ${money(maxMomoAmountFrw)}.`);
+      return;
+    }
+
+    if (!isValidMtnPhone(mobilePhone)) {
+      setMessage("Enter a valid MTN Rwanda number, for example 078xxxxxxx or 079xxxxxxx.");
+      return;
+    }
+
     if (payoutExceedsProviderBalance) {
       setMessage(
         `Intouch balance is only ${money(providerBalance ?? 0)}. Top up Intouch before sending ${money(payoutAmount)}.`
@@ -209,7 +237,7 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
         body: JSON.stringify({
           recipientEmail,
           mobilePhone,
-          amount: Number(amount),
+          amount: payoutAmount,
           reason
         })
       });
@@ -221,6 +249,9 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
       }
 
       setMessage(`Payment ${payload.transaction?.status ?? "recorded"}.`);
+      setRecipientEmail("");
+      setMobilePhone("");
+      setAmount("");
       await loadPayments();
     } catch {
       setMessage("Payment failed. Check the server log.");
@@ -381,12 +412,19 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
             <CardTitle>Send payment</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <Input value={recipientEmail} onChange={(event) => setRecipientEmail(event.target.value)} placeholder="recipient@email.com" inputMode="email" />
-            <div className="relative">
-              <Smartphone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
-              <Input className="pl-9" value={mobilePhone} onChange={(event) => setMobilePhone(event.target.value)} inputMode="tel" placeholder="MTN number" />
+            <div className="space-y-1.5">
+              <Label htmlFor="admin-payment-email">Recipient email</Label>
+              <Input id="admin-payment-email" value={recipientEmail} onChange={(event) => setRecipientEmail(event.target.value)} placeholder="recipient@email.com" inputMode="email" />
             </div>
-            <Input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="Enter Amount" />
+            <div className="relative">
+              <Label htmlFor="admin-payment-phone" className="mb-1.5 block">MTN number</Label>
+              <Smartphone className="pointer-events-none absolute left-3 top-[calc(50%+0.75rem)] size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
+              <Input id="admin-payment-phone" className="pl-9" value={mobilePhone} onChange={(event) => setMobilePhone(event.target.value)} inputMode="tel" placeholder="078xxxxxxx" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="admin-payment-amount">Amount in FRW</Label>
+              <Input id="admin-payment-amount" value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="1000" />
+            </div>
             {payoutExceedsProviderBalance ? (
               <p className="text-xs font-semibold text-[hsl(var(--destructive))]">
                 Intouch balance is only {money(providerBalance ?? 0)}. Top up before sending this payout.
@@ -396,7 +434,10 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
                 Available to send: {money(providerBalance)}
               </p>
             ) : null}
-            <Input value={reason} onChange={(event) => setReason(event.target.value)} />
+            <div className="space-y-1.5">
+              <Label htmlFor="admin-payment-reason">Reason</Label>
+              <Input id="admin-payment-reason" value={reason} onChange={(event) => setReason(event.target.value)} />
+            </div>
             <Button type="button" className="w-full" disabled={busy === "send" || payoutExceedsProviderBalance} onClick={() => void sendPayment()}>
               <Send className="size-4" />
               Send via MTN

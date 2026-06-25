@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  formatRwandaMobilePhone,
   requestIntouchDeposit,
   requestIntouchPayment
 } from "@/lib/intouchpay";
@@ -34,6 +35,14 @@ afterEach(() => {
 });
 
 describe("IntouchPay request payloads", () => {
+  it("normalizes only valid MTN Rwanda Mobile Money numbers", () => {
+    expect(formatRwandaMobilePhone("0788819111")).toBe("250788819111");
+    expect(formatRwandaMobilePhone("788819111")).toBe("250788819111");
+    expect(formatRwandaMobilePhone("250788819111")).toBe("250788819111");
+    expect(formatRwandaMobilePhone("1000")).toBe("");
+    expect(formatRwandaMobilePhone("250788819111000")).toBe("");
+  });
+
   it("sends mobilephoneno to the cPanel proxy for customer payment requests", async () => {
     configureIntouchEnv({
       INTOUCH_USE_PROXY: "true",
@@ -152,5 +161,44 @@ describe("IntouchPay request payloads", () => {
     expect(params.get("mobilephoneno")).toBe("250788819111");
     expect(params.has("mobilephone")).toBe(false);
     expect(params.get("requesttransactionid")).toBe("MRC-SND-TEST");
+  });
+
+  it("rejects a swapped phone-like value as the payment amount", async () => {
+    configureIntouchEnv({
+      INTOUCH_USE_PROXY: "true",
+      INTOUCH_PROXY_URL: "https://proxy.example.test/intouch-pay/index.php",
+      INTOUCH_PROXY_SECRET: "secret",
+      INTOUCH_MAX_AMOUNT_FRW: "5000000"
+    });
+
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+
+    await expect(
+      requestIntouchPayment({
+        amount: 250788819111,
+        mobilePhone: "0788819111",
+        requestTransactionId: "MRC-RCV-TEST"
+      })
+    ).rejects.toThrow(/amount is too high/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects an amount typed into the MTN number field", async () => {
+    configureIntouchEnv({
+      INTOUCH_USE_PROXY: "true",
+      INTOUCH_PROXY_URL: "https://proxy.example.test/intouch-pay/index.php",
+      INTOUCH_PROXY_SECRET: "secret"
+    });
+
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+
+    await expect(
+      requestIntouchPayment({
+        amount: 1000,
+        mobilePhone: "1000",
+        requestTransactionId: "MRC-RCV-TEST"
+      })
+    ).rejects.toThrow(/valid MTN Rwanda/i);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

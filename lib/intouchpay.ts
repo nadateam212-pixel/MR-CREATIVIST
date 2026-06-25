@@ -109,6 +109,7 @@ const htmlResponseMessage =
   "IntouchPay returned an HTML page instead of JSON. Check the IntouchPay proxy URL, hosting bot protection, credentials, or server IP allowlist.";
 const proxyBotVerificationMessage =
   "The IntouchPay proxy URL is blocked by the hosting bot verification page before PHP runs. Disable bot protection for intouch-proxy.php or move the proxy to a clean JSON endpoint.";
+const defaultMaxIntouchAmountFrw = 5_000_000;
 
 function looksLikeHtmlResponse(value: string) {
   return /<!doctype html|<html[\s>]|<body[\s>]|<script[\s>]|<form[\s>]/i.test(
@@ -718,11 +719,35 @@ export function formatRwandaMobilePhone(value: string) {
   const digits = String(value ?? "").replace(/\D/g, "");
   if (!digits) return "";
 
-  if (digits.startsWith("250") && digits.length === 12) return digits;
-  if (digits.startsWith("0") && digits.length === 10) return `25${digits}`;
-  if (digits.startsWith("7") && digits.length === 9) return `250${digits}`;
+  if (/^2507[89]\d{7}$/.test(digits)) return digits;
+  if (/^07[89]\d{7}$/.test(digits)) return `25${digits}`;
+  if (/^7[89]\d{7}$/.test(digits)) return `250${digits}`;
 
-  return digits;
+  return "";
+}
+
+function intouchMaxAmountFrw() {
+  const raw = env("INTOUCH_MAX_AMOUNT_FRW");
+  const parsed = raw ? Number(raw) : defaultMaxIntouchAmountFrw;
+
+  return Math.max(1, Math.round(Number.isFinite(parsed) ? parsed : defaultMaxIntouchAmountFrw));
+}
+
+function formatIntouchAmount(value: number) {
+  const amount = Math.round(Number(value));
+  const maxAmount = intouchMaxAmountFrw();
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new Error("Enter an amount greater than zero.");
+  }
+
+  if (amount > maxAmount) {
+    throw new Error(
+      `Amount is too high. Enter the FRW amount, not the MTN phone number. Maximum is FRW ${maxAmount.toLocaleString("en-US")}.`
+    );
+  }
+
+  return String(amount);
 }
 
 export function isPaymentRequestAccepted(response: IntouchResponse) {
@@ -840,12 +865,12 @@ async function retryWithBackoff<T>(
 export async function requestIntouchPayment(input: IntouchPaymentInput) {
   const mobilePhone = formatRwandaMobilePhone(input.mobilePhone);
   if (!mobilePhone)
-    throw new Error("A valid MTN Mobile Money phone number is required.");
+    throw new Error("Enter a valid MTN Rwanda Mobile Money number, for example 078xxxxxxx or 079xxxxxxx.");
 
   const requestTransactionId =
     input.requestTransactionId || createIntouchRequestId("MRC-RCV");
   const proxyFields = {
-    amount: String(Math.round(Number(input.amount))),
+    amount: formatIntouchAmount(input.amount),
     mobilephoneno: mobilePhone,
     requesttransactionid: requestTransactionId,
     callbackurl: input.callbackUrl || getIntouchCallbackUrl()
@@ -867,12 +892,12 @@ export async function requestIntouchPayment(input: IntouchPaymentInput) {
 export async function requestIntouchDeposit(input: IntouchDepositInput) {
   const mobilePhone = formatRwandaMobilePhone(input.mobilePhone);
   if (!mobilePhone)
-    throw new Error("A valid MTN Mobile Money phone number is required.");
+    throw new Error("Enter a valid MTN Rwanda Mobile Money number, for example 078xxxxxxx or 079xxxxxxx.");
 
   const requestTransactionId =
     input.requestTransactionId || createIntouchRequestId("MRC-SND");
   const proxyFields = {
-    amount: String(Math.round(Number(input.amount))),
+    amount: formatIntouchAmount(input.amount),
     withdrawcharge: "1",
     reason: input.reason || "MR Creativist payout",
     sid: "1",
