@@ -16,6 +16,8 @@ const HTACCESS_FILE_NAME = ".htaccess";
 const CPANEL_FETCH_ATTEMPTS = 3;
 const ROOT_HTACCESS_BLOCK_START = "# BEGIN MR CREATIVIST INTOUCHPAY PROXY";
 const ROOT_HTACCESS_BLOCK_END = "# END MR CREATIVIST INTOUCHPAY PROXY";
+const DEFAULT_REDIRECT_URL = "https://mrcreativist-orpin.vercel.app";
+const DEFAULT_MAX_AMOUNT_FRW = 5_000_000;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -142,7 +144,25 @@ Header always set X-Robots-Tag "noindex, nofollow"
 `;
 }
 
-function buildRootHtaccess(existing = "") {
+function cleanRedirectUrl(value = "") {
+  const trimmed = cleanEnvValue(value).replace(/\/+$/, "");
+  if (!trimmed) return DEFAULT_REDIRECT_URL;
+
+  try {
+    const url = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
+    return String(url).replace(/\/+$/, "");
+  } catch {
+    return DEFAULT_REDIRECT_URL;
+  }
+}
+
+function maxAmountFrw(value = "") {
+  const raw = cleanEnvValue(value);
+  const parsed = raw ? Number(raw) : DEFAULT_MAX_AMOUNT_FRW;
+  return Math.max(1, Math.round(Number.isFinite(parsed) ? parsed : DEFAULT_MAX_AMOUNT_FRW));
+}
+
+function buildRootHtaccess(existing = "", redirectUrl = DEFAULT_REDIRECT_URL) {
   const block = `${ROOT_HTACCESS_BLOCK_START}
 SetEnvIfNoCase Request_URI "^/(~mrcreati/)?(intouch-proxy\\.php|intouch-pay/(index\\.php)?)$" verifycaptcha=off
 SetEnvIfNoCase Request_URI "^/(~mrcreati/)?(intouch-proxy\\.php|intouch-pay/(index\\.php)?)$" noabort=1
@@ -172,9 +192,9 @@ Header always set X-Robots-Tag "noindex, nofollow"
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
-RewriteCond %{HTTP_HOST} ^mrcreativist\\.ca$ [NC]
+RewriteCond %{HTTP_HOST} ^(www\\.)?mrcreativist\\.ca$ [NC]
 RewriteCond %{REQUEST_URI} !^/(~mrcreati/)?(intouch-proxy\\.php|intouch-pay(/|$)) [NC]
-RewriteRule ^ https://www.mrcreativist.ca%{REQUEST_URI} [R=302,L]
+RewriteRule ^ ${redirectUrl}%{REQUEST_URI} [R=302,L]
 </IfModule>
 ${ROOT_HTACCESS_BLOCK_END}`;
   const withoutExistingBlock = String(existing)
@@ -190,7 +210,7 @@ ${ROOT_HTACCESS_BLOCK_END}`;
   return `${block}\n\n${withoutExistingBlock}`.trimEnd() + "\n";
 }
 
-function buildProxy({ username, accountNo, partnerPassword, proxySecret }) {
+function buildProxy({ username, accountNo, partnerPassword, proxySecret, maxAmount }) {
   return `<?php
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -201,6 +221,7 @@ const INTOUCH_ACCOUNT_NO = '${phpString(accountNo)}';
 const INTOUCH_PARTNER_PASSWORD = '${phpString(partnerPassword)}';
 const PROXY_SECRET = '${phpString(proxySecret)}';
 const REQUEST_TIMEOUT_SECONDS = 25;
+const MAX_AMOUNT_FRW = ${Number(maxAmount)};
 
 function respond($status, $payload)
 {
@@ -242,19 +263,19 @@ function normalize_phone($value)
 {
     $digits = preg_replace('/\\D+/', '', $value) ?: '';
 
-    if (strlen($digits) === 12 && strpos($digits, '250') === 0) {
+    if (preg_match('/^2507[89]\\d{7}$/', $digits)) {
         return $digits;
     }
 
-    if (strlen($digits) === 10 && strpos($digits, '0') === 0) {
+    if (preg_match('/^07[89]\\d{7}$/', $digits)) {
         return '25' . $digits;
     }
 
-    if (strlen($digits) === 9 && strpos($digits, '7') === 0) {
+    if (preg_match('/^7[89]\\d{7}$/', $digits)) {
         return '250' . $digits;
     }
 
-    return $digits;
+    return '';
 }
 
 function required_string($input, $keys)
@@ -471,8 +492,12 @@ if ($action === 'requestpayment' || $action === 'requestdeposit') {
         respond(400, ['success' => false, 'message' => 'Amount must be greater than zero.']);
     }
 
+    if ($amount > MAX_AMOUNT_FRW) {
+        respond(400, ['success' => false, 'message' => 'Amount is too high. Enter the FRW amount, not the MTN phone number.']);
+    }
+
     if ($mobilePhone === '') {
-        respond(400, ['success' => false, 'message' => 'MTN number is required.']);
+        respond(400, ['success' => false, 'message' => 'A valid MTN Rwanda number is required.']);
     }
 
     if ($requestTransactionId === '') {
@@ -611,7 +636,7 @@ async function createDirectory({ cpanelUrl, cpanelUser, auth, path, name, signal
   return payload;
 }
 
-async function deployProxyFiles({ cpanelUrl, cpanelUser, auth, php, signal }) {
+async function deployProxyFiles({ cpanelUrl, cpanelUser, auth, php, redirectUrl, signal }) {
   let rootHtaccess = "";
   try {
     rootHtaccess = await getFileContent({
@@ -658,7 +683,7 @@ async function deployProxyFiles({ cpanelUrl, cpanelUser, auth, php, signal }) {
       auth,
       dir: "public_html",
       file: HTACCESS_FILE_NAME,
-      content: buildRootHtaccess(rootHtaccess),
+      content: buildRootHtaccess(rootHtaccess, redirectUrl),
       signal
     }),
     saveFileContent({
@@ -693,8 +718,17 @@ async function main() {
       "INTOUCH_PARTNER_PASSWORD",
       env.get("INTOUCH_PARTNER_PASSWORD")
     ),
-    proxySecret: requireValue("INTOUCH_PROXY_SECRET", proxySecret)
+    proxySecret: requireValue("INTOUCH_PROXY_SECRET", proxySecret),
+    maxAmount: maxAmountFrw(env.get("INTOUCH_MAX_AMOUNT_FRW"))
   });
+  const redirectUrl = cleanRedirectUrl(
+    process.env.CPANEL_REDIRECT_URL ||
+      env.get("CPANEL_REDIRECT_URL") ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      env.get("NEXT_PUBLIC_APP_URL") ||
+      process.env.VERCEL_PROJECT_PRODUCTION_URL ||
+      env.get("VERCEL_PROJECT_PRODUCTION_URL")
+  );
 
   const auth = Buffer.from(`${cpanelUser}:${cpanelPassword}`, "utf8").toString(
     "base64"
@@ -718,6 +752,7 @@ async function main() {
         cpanelUser,
         auth,
         php,
+        redirectUrl,
         signal: controller.signal
       });
       clearTimeout(timeout);
