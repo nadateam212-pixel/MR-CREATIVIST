@@ -137,6 +137,15 @@ Allow from all
 Satisfy Any
 </FilesMatch>
 
+<IfModule mod_security2.c>
+SecRuleEngine Off
+</IfModule>
+
+<IfModule mod_security.c>
+SecFilterEngine Off
+SecFilterScanPOST Off
+</IfModule>
+
 <IfModule mod_headers.c>
 Header always set Cache-Control "no-store"
 Header always set X-Robots-Tag "noindex, nofollow"
@@ -182,6 +191,19 @@ Order allow,deny
 Allow from all
 Satisfy Any
 </FilesMatch>
+
+<IfModule mod_security2.c>
+<FilesMatch '^(intouch-proxy\\.php)$'>
+SecRuleEngine Off
+</FilesMatch>
+</IfModule>
+
+<IfModule mod_security.c>
+<FilesMatch '^(intouch-proxy\\.php)$'>
+SecFilterEngine Off
+SecFilterScanPOST Off
+</FilesMatch>
+</IfModule>
 
 <IfModule mod_headers.c>
 <FilesMatch '^(intouch-proxy\\.php)$'>

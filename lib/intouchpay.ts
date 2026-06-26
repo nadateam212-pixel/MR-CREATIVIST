@@ -329,6 +329,7 @@ function isRetryableProxyFailure(response: IntouchResponse) {
   return (
     transport === "proxy" ||
     code.startsWith("proxy-") ||
+    code.startsWith("edge-") ||
     code === "html" ||
     /proxy URL|bot verification|html page instead of json/i.test(
       response.message
@@ -542,9 +543,11 @@ function shouldAttachProxyHost(url: string, host: string) {
   if (!host) return false;
 
   try {
-    const hostname = new URL(url).hostname.toLowerCase();
+    const parsed = new URL(url);
+    const hostname = parsed.hostname.toLowerCase();
     const proxyHost = host.toLowerCase().replace(/:\d+$/, "");
 
+    if (/\/~[^/]+\//.test(parsed.pathname)) return false;
     if (hostname === proxyHost) return false;
 
     return (
@@ -600,6 +603,32 @@ function withProxyAttempts(
     data,
     message: summary
       ? `IntouchPay proxy endpoints failed. ${summary}`
+      : response.message
+  };
+}
+
+function withDirectFallbackDiagnostics(
+  response: IntouchResponse,
+  proxyResponse: IntouchResponse | null
+): IntouchResponse {
+  const attempts = proxyResponse?.data?.proxy_attempts;
+  if (!Array.isArray(attempts) || !attempts.length) return response;
+
+  const proxySummary = summarizeProxyAttempts(attempts as ProxyAttempt[]);
+  const data: IntouchPayload = {
+    ...response.data,
+    proxy_attempts: attempts,
+    proxy_fallback_code: proxyResponse?.code ?? "",
+    proxy_fallback_message: proxyResponse?.message ?? ""
+  };
+
+  if (response.ok) return { ...response, data };
+
+  return {
+    ...response,
+    data,
+    message: proxySummary
+      ? `${response.message} Proxy attempts before direct fallback: ${proxySummary}`
       : response.message
   };
 }
@@ -885,7 +914,11 @@ export async function requestIntouchPayment(input: IntouchPaymentInput) {
       ...signedFields(),
       ...proxyFields
     });
-    return { ...response, requestTransactionId, mobilePhone };
+    return {
+      ...withDirectFallbackDiagnostics(response, proxyResponse),
+      requestTransactionId,
+      mobilePhone
+    };
   }, 3, 1500);
 }
 
@@ -914,7 +947,11 @@ export async function requestIntouchDeposit(input: IntouchDepositInput) {
       ...signedFields(),
       ...proxyFields
     });
-    return { ...response, requestTransactionId, mobilePhone };
+    return {
+      ...withDirectFallbackDiagnostics(response, proxyResponse),
+      requestTransactionId,
+      mobilePhone
+    };
   }, 3, 1500);
 }
 
@@ -935,10 +972,12 @@ export async function getIntouchTransactionStatus(input: IntouchStatusInput) {
     if (proxyResponse && !shouldTryDirectAfterProxyFailure(proxyResponse))
       return proxyResponse;
 
-    return postJson("/api/gettransactionstatus/", {
+    const response = await postJson("/api/gettransactionstatus/", {
       ...signedFields(),
       ...proxyFields
     });
+
+    return withDirectFallbackDiagnostics(response, proxyResponse);
   }, 3, 1500);
 }
 
@@ -962,7 +1001,10 @@ export async function getIntouchBalance() {
     }
 
     const fields = signedFields();
-    const response = await postForm("/api/getbalance/", fields);
+    const response = withDirectFallbackDiagnostics(
+      await postForm("/api/getbalance/", fields),
+      proxyResponse
+    );
     const balance = Number(
       field(response.data, "balance", "availablebalance", "availableBalance") ?? 0
     );

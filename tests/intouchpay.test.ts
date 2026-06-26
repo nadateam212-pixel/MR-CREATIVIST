@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   formatRwandaMobilePhone,
+  getIntouchBalance,
   requestIntouchDeposit,
   requestIntouchPayment
 } from "@/lib/intouchpay";
@@ -20,10 +21,10 @@ function configureIntouchEnv(overrides: Record<string, string> = {}) {
   }
 }
 
-function jsonResponse(payload: unknown) {
+function jsonResponse(payload: unknown, status = 200) {
   return Promise.resolve(
     new Response(JSON.stringify(payload), {
-      status: 200,
+      status,
       headers: { "Content-Type": "application/json" }
     })
   );
@@ -112,7 +113,7 @@ describe("IntouchPay request payloads", () => {
     );
   });
 
-  it("uses the configured cPanel host header for ZubaHost proxy calls", async () => {
+  it("does not attach the configured host header to cPanel userdir proxy calls", async () => {
     configureIntouchEnv({
       INTOUCH_USE_PROXY: "true",
       INTOUCH_PROXY_URL:
@@ -136,7 +137,47 @@ describe("IntouchPay request payloads", () => {
 
     expect(
       (fetchMock.mock.calls[0]?.[1]?.headers as Record<string, string>).Host
-    ).toBe("mrcreativist.ca");
+    ).toBeUndefined();
+  });
+
+  it("falls back directly after an edge proxy failure and keeps proxy diagnostics", async () => {
+    configureIntouchEnv({
+      INTOUCH_USE_PROXY: "true",
+      INTOUCH_ALLOW_DIRECT_FALLBACK: "true",
+      INTOUCH_PROXY_URL:
+        "https://mrcreativist-orpin.vercel.app/api/intouchpay/edge-proxy",
+      INTOUCH_PROXY_SECRET: "secret"
+    });
+
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(() =>
+        jsonResponse(
+          {
+            success: false,
+            responsecode: "edge-proxy-failed",
+            message: "Edge relay could not reach a clean response."
+          },
+          502
+        )
+      )
+      .mockImplementationOnce(() =>
+        jsonResponse({
+          success: false,
+          responsecode: "403",
+          message: "IP 34.230.19.191 is Not Allowed"
+        })
+      );
+
+    const response = await getIntouchBalance();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain(
+      "/api/getbalance/"
+    );
+    expect(response.ok).toBe(false);
+    expect(response.message).toContain("Proxy attempts before direct fallback");
+    expect(response.data.proxy_attempts).toHaveLength(1);
   });
 
   it("sends mobilephoneno directly to IntouchPay when no proxy is configured", async () => {
