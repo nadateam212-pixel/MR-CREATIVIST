@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
 import { ApiError } from "@/lib/api";
 import { env } from "@/lib/env";
 
@@ -11,7 +12,7 @@ type UploadOwner = {
 };
 
 type HostedAsset = {
-  provider: "cloudinary" | "vimeo";
+  provider: "cloudinary" | "vimeo" | "cpanel";
   providerAssetId: string;
   url: string;
   secureUrl?: string;
@@ -51,6 +52,18 @@ function vimeoToken() {
   return env("VIMEO_ACCESS_TOKEN") ?? env("VIMEO_TOKEN");
 }
 
+function cpanelMediaConfig() {
+  const uploadDir = env("CPANEL_MEDIA_DIR") || env("MEDIA_UPLOAD_DIR");
+  const publicBaseUrl = env("CPANEL_MEDIA_PUBLIC_URL") || env("MEDIA_PUBLIC_URL") || "/uploads";
+
+  if (!uploadDir) return null;
+
+  return {
+    uploadDir,
+    publicBaseUrl: publicBaseUrl.replace(/\/+$/, "")
+  };
+}
+
 function cloudinaryResourceType(kind: UploadOwner["kind"]) {
   if (kind === "image") return "image";
   if (kind === "video" || kind === "audio") return "video";
@@ -60,6 +73,7 @@ function cloudinaryResourceType(kind: UploadOwner["kind"]) {
 
 export function mediaProvidersStatus() {
   return {
+    cpanel: Boolean(cpanelMediaConfig()),
     cloudinary: Boolean(cloudinaryConfig()),
     vimeo: Boolean(vimeoToken())
   };
@@ -94,6 +108,27 @@ function slugPart(value: unknown, fallback: string) {
   return slug || fallback;
 }
 
+function safeFileStem(value: string) {
+  const base = value.split(/[\\/]/).pop() ?? value;
+  const withoutExtension = base.replace(/\.[a-z0-9]{1,12}$/i, "");
+  return slugPart(withoutExtension, "asset").slice(0, 70);
+}
+
+function safeFileExtension(file: File, kind: UploadOwner["kind"]) {
+  const original = (/\.[a-z0-9]{1,12}$/i.exec(file.name)?.[0] ?? "").toLowerCase().replace(/[^a-z0-9.]/g, "");
+  if (original && original.length <= 12) return original;
+
+  if (file.type === "image/jpeg") return ".jpg";
+  if (file.type === "image/png") return ".png";
+  if (file.type === "image/webp") return ".webp";
+  if (file.type === "image/gif") return ".gif";
+  if (file.type === "application/pdf") return ".pdf";
+  if (kind === "video") return ".mp4";
+  if (kind === "audio") return ".mp3";
+
+  return ".bin";
+}
+
 function signCloudinaryParams(params: Record<string, string | number>, apiSecret: string) {
   const payload = Object.entries(params)
     .filter(([, value]) => value !== undefined && value !== "")
@@ -108,6 +143,38 @@ function cloudinaryThumbnail(secureUrl: string, resourceType?: string) {
   if (!secureUrl || resourceType === "raw") return "";
 
   return secureUrl.replace("/upload/", "/upload/c_fill,w_640,h_360,q_auto,f_jpg/");
+}
+
+export async function uploadToCpanelMedia(file: File, owner: UploadOwner): Promise<HostedAsset> {
+  const config = cpanelMediaConfig();
+  if (!config) throw new ApiError("cPanel media storage is not configured.", 503);
+
+  const kind = kindFromMime(file.type, owner.kind);
+  const ownerType = slugPart(owner.ownerType, "general");
+  const ownerId = slugPart(owner.ownerId, "library");
+  const folder = `${config.uploadDir.replace(/[\\/]+$/, "")}/${ownerType}/${ownerId}`;
+  const fileName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}-${safeFileStem(file.name)}${safeFileExtension(file, kind)}`;
+  const diskPath = `${folder}/${fileName}`;
+  const publicPath = [config.publicBaseUrl, ownerType, ownerId, fileName]
+    .map((item, index) => (index === 0 ? item : encodeURIComponent(item)))
+    .join("/");
+
+  await mkdir(folder, { recursive: true });
+  await writeFile(diskPath, Buffer.from(await file.arrayBuffer()), { flag: "wx" });
+
+  return {
+    provider: "cpanel",
+    providerAssetId: `${ownerType}/${ownerId}/${fileName}`,
+    url: publicPath,
+    secureUrl: publicPath,
+    thumbnailUrl: kind === "image" ? publicPath : "",
+    status: "ready",
+    metadata: {
+      ...owner.metadata,
+      storage: "cpanel",
+      publicBaseUrl: config.publicBaseUrl
+    }
+  };
 }
 
 export async function uploadToCloudinary(file: File, owner: UploadOwner): Promise<HostedAsset> {
@@ -259,6 +326,16 @@ export async function uploadToVimeo(file: File, owner: UploadOwner): Promise<Hos
 
 export async function uploadHostedMedia(file: File, owner: UploadOwner): Promise<HostedAsset | null> {
   const kind = kindFromMime(file.type, owner.kind);
+  const providerMode = (env("MEDIA_IMAGE_PROVIDER", "auto") || "auto").toLowerCase();
+  const productProviderMode = (env("PRODUCT_IMAGE_PROVIDER", "cpanel") || "cpanel").toLowerCase();
+
+  if (
+    kind === "image" &&
+    mediaProvidersStatus().cpanel &&
+    (providerMode === "cpanel" || (owner.ownerType === "product" && productProviderMode === "cpanel"))
+  ) {
+    return uploadToCpanelMedia(file, { ...owner, kind });
+  }
 
   if (kind === "video") {
     if (mediaProvidersStatus().vimeo) {

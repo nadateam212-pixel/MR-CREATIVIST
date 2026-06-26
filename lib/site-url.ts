@@ -1,6 +1,6 @@
 import { env } from "@/lib/env";
 
-const productionUrl = "https://mrcreativist.vercel.app";
+const productionUrl = "https://mrcreativist.ca";
 
 function normalizeUrl(value?: string | null) {
   if (!value) return "";
@@ -25,16 +25,10 @@ function isLocalUrl(value: string) {
 }
 
 export function getSiteUrl() {
-  const vercelProductionUrl = env("VERCEL_PROJECT_PRODUCTION_URL")
-    ? `https://${env("VERCEL_PROJECT_PRODUCTION_URL")}`
-    : "";
-  const vercelDeploymentUrl = env("VERCEL_URL") ? `https://${env("VERCEL_URL")}` : "";
   const candidates = [
     env("NEXT_PUBLIC_APP_URL"),
     env("AUTH_URL"),
     env("NEXTAUTH_URL"),
-    vercelProductionUrl,
-    vercelDeploymentUrl,
     productionUrl
   ];
 

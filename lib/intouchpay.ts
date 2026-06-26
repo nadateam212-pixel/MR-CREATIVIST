@@ -329,7 +329,6 @@ function isRetryableProxyFailure(response: IntouchResponse) {
   return (
     transport === "proxy" ||
     code.startsWith("proxy-") ||
-    code.startsWith("edge-") ||
     code === "html" ||
     /proxy URL|bot verification|html page instead of json/i.test(
       response.message

@@ -16,7 +16,7 @@ const HTACCESS_FILE_NAME = ".htaccess";
 const CPANEL_FETCH_ATTEMPTS = 3;
 const ROOT_HTACCESS_BLOCK_START = "# BEGIN MR CREATIVIST INTOUCHPAY PROXY";
 const ROOT_HTACCESS_BLOCK_END = "# END MR CREATIVIST INTOUCHPAY PROXY";
-const DEFAULT_REDIRECT_URL = "https://mrcreativist-orpin.vercel.app";
+const DEFAULT_REDIRECT_URL = "https://mrcreativist.ca";
 const DEFAULT_MAX_AMOUNT_FRW = 5_000_000;
 
 function sleep(ms) {
@@ -748,8 +748,8 @@ async function main() {
       env.get("CPANEL_REDIRECT_URL") ||
       process.env.NEXT_PUBLIC_APP_URL ||
       env.get("NEXT_PUBLIC_APP_URL") ||
-      process.env.VERCEL_PROJECT_PRODUCTION_URL ||
-      env.get("VERCEL_PROJECT_PRODUCTION_URL")
+      process.env.CPANEL_HOST ||
+      env.get("CPANEL_HOST")
   );
 
   const auth = Buffer.from(`${cpanelUser}:${cpanelPassword}`, "utf8").toString(

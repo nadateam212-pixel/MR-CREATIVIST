@@ -9,7 +9,7 @@ const UploadAssetSchema = new mongoose.Schema(
     playbackUrl: { type: String, trim: true },
     embedUrl: { type: String, trim: true },
     thumbnailUrl: { type: String, trim: true },
-    provider: { type: String, enum: ["local", "cloudinary", "vimeo", "external"], default: "local", index: true },
+    provider: { type: String, enum: ["local", "cloudinary", "vimeo", "cpanel", "external"], default: "local", index: true },
     providerAssetId: { type: String, trim: true, index: true },
     kind: { type: String, enum: ["image", "video", "audio", "document", "archive", "other"], default: "other" },
     mimeType: { type: String, trim: true, maxlength: 120 },

@@ -8,6 +8,10 @@ function hasValue(name: string) {
   return Boolean(env(name));
 }
 
+function paypalMode() {
+  return env("PAYPAL_MODE", "sandbox").toLowerCase() === "live" ? "live" : "sandbox";
+}
+
 function quotedEnvKeys() {
   return [
     "AUTH_SECRET",
@@ -63,7 +67,7 @@ export async function GET(request: Request) {
     timestamp: new Date().toISOString(),
     deployment: {
       nodeEnv: process.env.NODE_ENV ?? null,
-      vercelEnv: env("VERCEL_ENV") || null,
+      host: env("CPANEL_HOST") || env("HOSTNAME") || "cpanel",
       siteUrl: getSiteUrl()
     },
     env: {
@@ -82,8 +86,27 @@ export async function GET(request: Request) {
         hasValue("NEXT_PUBLIC_FIREBASE_PROJECT_ID") &&
         hasValue("NEXT_PUBLIC_FIREBASE_APP_ID"),
       gemini: hasValue("GOOGLE_GENERATIVE_AI_API_KEY") || hasValue("GEMINI_API_KEY"),
+      cpanelMedia: hasValue("CPANEL_MEDIA_DIR") || hasValue("MEDIA_UPLOAD_DIR"),
       cloudinary: hasValue("CLOUDINARY_CLOUD_NAME") && hasValue("CLOUDINARY_API_KEY") && hasValue("CLOUDINARY_API_SECRET"),
-      vimeo: hasValue("VIMEO_CLIENT_ID") && hasValue("VIMEO_CLIENT_SECRET") && hasValue("VIMEO_ACCESS_TOKEN")
+      vimeo: hasValue("VIMEO_CLIENT_ID") && hasValue("VIMEO_CLIENT_SECRET") && hasValue("VIMEO_ACCESS_TOKEN"),
+      intouch: {
+        mode: env("INTOUCH_USE_PROXY").toLowerCase() === "true" ? "proxy" : "direct",
+        credentials:
+          hasValue("INTOUCH_USERNAME") &&
+          hasValue("INTOUCH_ACCOUNT_NO") &&
+          hasValue("INTOUCH_PARTNER_PASSWORD"),
+        callback:
+          hasValue("INTOUCH_CALLBACK_URL") ||
+          (hasValue("NEXT_PUBLIC_APP_URL") && hasValue("INTOUCH_CALLBACK_PATH"))
+      },
+      paypal: {
+        mode: paypalMode(),
+        credentials:
+          paypalMode() === "live"
+            ? hasValue("PAYPAL_LIVE_CLIENT_ID") && hasValue("PAYPAL_LIVE_CLIENT_SECRET")
+            : hasValue("PAYPAL_SANDBOX_CLIENT_ID") && hasValue("PAYPAL_SANDBOX_CLIENT_SECRET")
+      },
+      wallet: true
     },
     warnings: {
       quotedEnvKeys: quotedEnvKeys()

@@ -50,7 +50,7 @@ export function GoogleAuthButton({
 
     if (code === "auth/unauthorized-domain") {
       const host = typeof window !== "undefined" ? window.location.hostname : "this domain";
-      return `Google sign-in is blocked in Firebase for ${host}. Add ${host} and mrcreativist.vercel.app to Firebase Auth authorized domains. You can use email and password now.`;
+      return `Google sign-in is blocked in Firebase for ${host}. Add ${host} and mrcreativist.ca to Firebase Auth authorized domains. You can use email and password now.`;
     }
 
     if (

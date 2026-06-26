@@ -316,18 +316,6 @@ export async function processCourseCheckout(session: CheckoutSession, body: Loos
     const balance = await latestBalance(buyer.email, "FRW");
     if (balance < total) throw new Error("Insufficient wallet balance for this course.");
 
-    const enrollment = await completeCourseEnrollmentPayment({
-      userId: buyer.id,
-      userEmail: buyer.email,
-      amount: total,
-      metadata: {
-        courseId: String(course._id),
-        courseTitle: course.title,
-        learnerName: buyer.name,
-        learnerEmail: buyer.email,
-        billingAddress: buyerAddress
-      }
-    });
     const transaction = await recordWalletTransaction(
       { id: buyer.id, email: buyer.email, name: buyer.name, role: buyer.role },
       {
@@ -337,8 +325,8 @@ export async function processCourseCheckout(session: CheckoutSession, body: Loos
         currency: "FRW",
         status: "completed",
         description: `Course enrollment: ${course.title}`,
-        referenceType: "enrollment",
-        referenceId: String(enrollment.enrollment._id),
+        referenceType: "course",
+        referenceId: String(course._id),
         metadata: {
           paymentMethod,
           payableType: "course_enrollment",
@@ -351,7 +339,7 @@ export async function processCourseCheckout(session: CheckoutSession, body: Loos
       }
     );
 
-    await completeCourseEnrollmentPayment(transaction, { transactionId: String(transaction._id) });
+    const enrollment = await completeCourseEnrollmentPayment(transaction, { transactionId: String(transaction._id) });
     return { status: "paid", enrollment, transaction, message: "Course paid with wallet." };
   }
 

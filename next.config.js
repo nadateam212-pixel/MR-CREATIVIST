@@ -2,7 +2,7 @@
 const nextConfig = {
   output: "standalone",
   turbopack: {
-    root: process.cwd()
+    root: import.meta.dirname
   },
   images: {
     remotePatterns: [
@@ -13,6 +13,18 @@ const nextConfig = {
       {
         protocol: "https",
         hostname: "res.cloudinary.com"
+      },
+      {
+        protocol: "https",
+        hostname: "mrcreativist.ca"
+      },
+      {
+        protocol: "https",
+        hostname: "www.mrcreativist.ca"
+      },
+      {
+        protocol: "https",
+        hostname: "myhosting.zubahost.com"
       },
       {
         protocol: "https",

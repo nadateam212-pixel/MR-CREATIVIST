@@ -8,6 +8,8 @@ import connectMongoDB, { friendlyMongoError, isMongoConnectionError } from "@/li
 import { normalizedExternalVideoUrl } from "@/lib/video-sources";
 import UploadAsset from "@/models/UploadAsset";
 
+export const runtime = "nodejs";
+
 const LOCAL_FALLBACK_MAX_BYTES = 10 * 1024 * 1024;
 const MAX_HOSTED_UPLOAD_BYTES = envNumber("MAX_HOSTED_UPLOAD_MB", 500) * 1024 * 1024;
 const allowedMimeTypes = new Set([
@@ -33,7 +35,7 @@ const uploadSchema = z.object({
   url: z.url(),
   kind: z.enum(["image", "video", "audio", "document", "archive", "other"]).default("other"),
   sizeBytes: z.coerce.number().int().min(0).default(0),
-  provider: z.enum(["external", "cloudinary", "vimeo", "local"]).default("external"),
+  provider: z.enum(["external", "cloudinary", "vimeo", "cpanel", "local"]).default("external"),
   secureUrl: z.url().optional(),
   playbackUrl: z.url().optional(),
   embedUrl: z.url().optional(),

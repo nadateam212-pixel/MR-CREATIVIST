@@ -140,12 +140,11 @@ describe("IntouchPay request payloads", () => {
     ).toBeUndefined();
   });
 
-  it("falls back directly after an edge proxy failure and keeps proxy diagnostics", async () => {
+  it("falls back directly after a retryable proxy failure and keeps proxy diagnostics", async () => {
     configureIntouchEnv({
       INTOUCH_USE_PROXY: "true",
       INTOUCH_ALLOW_DIRECT_FALLBACK: "true",
-      INTOUCH_PROXY_URL:
-        "https://mrcreativist-orpin.vercel.app/api/intouchpay/edge-proxy",
+      INTOUCH_PROXY_URL: "https://myhosting.zubahost.com/~mrcreati/intouch-pay/index.php",
       INTOUCH_PROXY_SECRET: "secret"
     });
 
@@ -155,8 +154,18 @@ describe("IntouchPay request payloads", () => {
         jsonResponse(
           {
             success: false,
-            responsecode: "edge-proxy-failed",
-            message: "Edge relay could not reach a clean response."
+            responsecode: "proxy-timeout",
+            message: "IntouchPay proxy timed out after 10000 ms."
+          },
+          502
+        )
+      )
+      .mockImplementationOnce(() =>
+        jsonResponse(
+          {
+            success: false,
+            responsecode: "proxy-timeout",
+            message: "IntouchPay sibling proxy timed out after 10000 ms."
           },
           502
         )
@@ -171,13 +180,13 @@ describe("IntouchPay request payloads", () => {
 
     const response = await getIntouchBalance();
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(String(fetchMock.mock.calls[1]?.[0])).toContain(
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[2]?.[0])).toContain(
       "/api/getbalance/"
     );
     expect(response.ok).toBe(false);
     expect(response.message).toContain("Proxy attempts before direct fallback");
-    expect(response.data.proxy_attempts).toHaveLength(1);
+    expect(response.data.proxy_attempts).toHaveLength(2);
   });
 
   it("sends mobilephoneno directly to IntouchPay when no proxy is configured", async () => {
