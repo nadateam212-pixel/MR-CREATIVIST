@@ -34,6 +34,62 @@ async function main() {
   await copyIfExists(publicDir, path.join(appDir, "public"));
   await copyIfExists(path.join(root, ".env.cpanel.example"), path.join(appDir, ".env.example"));
   await copyIfExists(path.join(root, "README-CPANEL.md"), path.join(appDir, "README-CPANEL.md"));
+  await writeFile(
+    path.join(appDir, "cpanel-start.mjs"),
+    [
+      "import { existsSync, readFileSync } from 'node:fs';",
+      "",
+      "function unquote(value) {",
+      "  const trimmed = value.trim();",
+      "  if (!trimmed) return '';",
+      "  if ((trimmed.startsWith('\"') && trimmed.endsWith('\"')) || (trimmed.startsWith(\"'\") && trimmed.endsWith(\"'\"))) {",
+      "    if (trimmed.startsWith('\"')) {",
+      "      try {",
+      "        return JSON.parse(trimmed);",
+      "      } catch {",
+      "        return trimmed.slice(1, -1).replace(/\\\\n/g, '\\n').replace(/\\\\r/g, '\\r');",
+      "      }",
+      "    }",
+      "    return trimmed.slice(1, -1);",
+      "  }",
+      "  return trimmed;",
+      "}",
+      "",
+      "function loadEnv(file = '.env') {",
+      "  if (!existsSync(file)) return;",
+      "  for (const rawLine of readFileSync(file, 'utf8').split(/\\r?\\n/)) {",
+      "    const line = rawLine.trim();",
+      "    if (!line || line.startsWith('#')) continue;",
+      "    const index = line.indexOf('=');",
+      "    if (index <= 0) continue;",
+      "    const key = line.slice(0, index).trim();",
+      "    if (!key || process.env[key] !== undefined) continue;",
+      "    process.env[key] = unquote(line.slice(index + 1));",
+      "  }",
+      "}",
+      "",
+      "loadEnv();",
+      "await import('./server.js');",
+      ""
+    ].join("\n")
+  );
+  await writeFile(
+    path.join(appDir, "package.json"),
+    JSON.stringify(
+      {
+        name: "mr-creativist-cpanel",
+        version: "1.0.0",
+        private: true,
+        type: "module",
+        main: "cpanel-start.mjs",
+        scripts: {
+          start: "node cpanel-start.mjs"
+        }
+      },
+      null,
+      2
+    ) + "\n"
+  );
 
   const uploadDir = path.join(appDir, "public", "uploads");
   await mkdir(uploadDir, { recursive: true });
@@ -52,7 +108,7 @@ async function main() {
   await mkdir(path.join(appDir, "tmp"), { recursive: true });
 
   console.log(`cPanel package ready: ${appDir}`);
-  console.log("Upload this directory as the cPanel Node.js application root and run: node server.js");
+  console.log("Upload this directory as the cPanel Node.js application root and run: node cpanel-start.mjs");
 }
 
 main().catch((error) => {

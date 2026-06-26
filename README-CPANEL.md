@@ -18,7 +18,7 @@ dist/cpanel/app
 Upload that directory as the cPanel Node.js application root. The start file is:
 
 ```txt
-server.js
+cpanel-start.mjs
 ```
 
 ## Production Environment
