@@ -22,6 +22,9 @@ import { getCourses, getFreelancers, getGigs, getJobPosts, getProducts, getShopP
 
 export const revalidate = 15;
 
+const HOME_QUERY_LIMIT = 72;
+const HOME_SECTION_LIMIT = 8;
+
 type RankedItem = {
   [key: string]: unknown;
   id?: string;
@@ -349,23 +352,23 @@ function SectionGrid({ title, href, records }: { title: string; href: string; re
 
 export default async function HomePage() {
   const [courses, products, freelancers, jobs, shops, gigs] = await Promise.all([
-    getCourses({ limit: 120 }),
-    getProducts({ limit: 120 }),
-    getFreelancers({ limit: 120 }),
-    getJobPosts({ limit: 120 }),
-    getShopProfiles({ limit: 120 }),
-    getGigs({ limit: 120 })
+    getCourses({ includeImage: false, limit: HOME_QUERY_LIMIT }),
+    getProducts({ includeImages: false, limit: HOME_QUERY_LIMIT }),
+    getFreelancers({ limit: HOME_QUERY_LIMIT }),
+    getJobPosts({ limit: HOME_QUERY_LIMIT }),
+    getShopProfiles({ limit: HOME_QUERY_LIMIT }),
+    getGigs({ limit: HOME_QUERY_LIMIT })
   ]);
 
-  const courseRecords = randomItems(topItems(courses, courseScore), 12).map(courseRecord);
-  const productRecords = randomItems(topItems(products, productScore), 12).map(productRecord);
-  const freelancerRecords = randomItems(topItems(freelancers, freelancerScore), 12).map(freelancerRecord);
-  const jobRecords = randomItems(topItems(jobs, freshFeaturedScore), 12).map(jobRecord);
-  const businessRecords = randomItems(topItems(shops, freshFeaturedScore), 12).map(businessRecord);
-  const gigRecords = randomItems(topItems(gigs.filter((gig: RankedItem) => gig.status === "published"), freshFeaturedScore), 12).map(gigRecord);
+  const courseRecords = randomItems(topItems(courses, courseScore), HOME_SECTION_LIMIT).map(courseRecord);
+  const productRecords = randomItems(topItems(products, productScore), HOME_SECTION_LIMIT).map(productRecord);
+  const freelancerRecords = randomItems(topItems(freelancers, freelancerScore), HOME_SECTION_LIMIT).map(freelancerRecord);
+  const jobRecords = randomItems(topItems(jobs, freshFeaturedScore), HOME_SECTION_LIMIT).map(jobRecord);
+  const businessRecords = randomItems(topItems(shops, freshFeaturedScore), HOME_SECTION_LIMIT).map(businessRecord);
+  const gigRecords = randomItems(topItems(gigs.filter((gig: RankedItem) => gig.status === "published"), freshFeaturedScore), HOME_SECTION_LIMIT).map(gigRecord);
   const popularRecords = pickWeighted(
     [...courseRecords, ...jobRecords, ...freelancerRecords, ...gigRecords, ...businessRecords, ...productRecords],
-    12
+    HOME_SECTION_LIMIT
   );
   const ratingValues = [...courseRecords, ...freelancerRecords, ...productRecords, ...businessRecords]
     .map((item) => Number(String(item.badge ?? "").replace(/[^0-9.]/g, "")))

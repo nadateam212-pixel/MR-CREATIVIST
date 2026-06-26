@@ -1,14 +1,20 @@
 import { NextResponse } from "next/server";
 import Course from "@/models/Course";
+import FreelancerProfile from "@/models/FreelancerProfile";
 import Gig from "@/models/Gig";
+import JobPost from "@/models/JobPost";
 import Product from "@/models/Product";
+import ShopProfile from "@/models/ShopProfile";
 import { mongoIdOrSlug, requireMongo } from "@/lib/mongo-api";
 import { DATABASE_MEDIA_FALLBACK_IMAGE } from "@/lib/database-media";
 
 const CACHE_CONTROL = "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800";
 const MEDIA_MODELS = {
   courses: Course,
+  freelancers: FreelancerProfile,
   gigs: Gig,
+  jobs: JobPost,
+  shops: ShopProfile,
   products: Product
 } as const;
 
@@ -30,10 +36,23 @@ function redirectTo(request: Request, target: string) {
 
 function firstImage(record: Record<string, unknown>) {
   const directImage = typeof record.image === "string" ? record.image.trim() : "";
+  const companyLogo = typeof record.companyLogo === "string" ? record.companyLogo.trim() : "";
+  const logo = typeof record.logo === "string" ? record.logo.trim() : "";
+  const coverImage = typeof record.coverImage === "string" ? record.coverImage.trim() : "";
   const images = Array.isArray(record.images) ? record.images : [];
   const listImage = images.find((item): item is string => typeof item === "string" && item.trim().length > 0)?.trim() ?? "";
+  const productsOrServices = Array.isArray(record.productsOrServices) ? record.productsOrServices : [];
+  const offerImage =
+    productsOrServices.find(
+      (item): item is { image: string } =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        "image" in item &&
+        typeof item.image === "string" &&
+        item.image.trim().length > 0
+    )?.image.trim() ?? "";
 
-  return directImage || listImage;
+  return directImage || companyLogo || logo || coverImage || listImage || offerImage;
 }
 
 function binaryImageResponse(source: string) {
@@ -77,7 +96,7 @@ export async function GET(request: Request, context: { params: Promise<{ kind: s
     await requireMongo();
     const Model = MEDIA_MODELS[kind as MediaKind];
     const record = await Model.findOne({ ...mongoIdOrSlug(mediaId), status: { $ne: "archived" } })
-      .select("image images updatedAt")
+      .select("image images companyLogo logo coverImage productsOrServices.image updatedAt")
       .lean<Record<string, unknown> | null>();
     const source = record ? firstImage(record) : "";
 
