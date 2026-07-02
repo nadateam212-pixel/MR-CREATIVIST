@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import { friendlyMongoError } from "@/lib/mongodb";
+import { publicPaymentErrorMessage } from "@/lib/payment-errors";
 import { refreshIntouchTransactionStatus } from "@/lib/platform-ledger";
 import { parseJson } from "@/lib/resource-api";
 
@@ -16,6 +17,6 @@ export async function POST(request: Request) {
 
     return Response.json({ transaction });
   } catch (error) {
-    return Response.json({ error: friendlyMongoError(error), degraded: true }, { status: 422 });
+    return Response.json({ error: publicPaymentErrorMessage(error, friendlyMongoError(error)), degraded: true }, { status: 422 });
   }
 }

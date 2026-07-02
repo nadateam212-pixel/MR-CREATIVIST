@@ -59,6 +59,7 @@ type RankedItem = {
   pricingType?: string;
   accessType?: string;
   downloads?: number;
+  soldCount?: number;
   completed?: number;
   orders?: number;
   rate?: number;
@@ -70,6 +71,7 @@ type RankedItem = {
 type HomeRecord = {
   key: string;
   href: string;
+  brand: "Course" | "Product" | "Freelancer" | "Job" | "Business" | "Gig";
   title: string;
   subtitle: string;
   meta: string;
@@ -82,6 +84,25 @@ type HomeRecord = {
   media?: "cover" | "logo";
   weight: number;
 };
+
+function brandBadgeClass(brandName: HomeRecord["brand"]) {
+  switch (brandName) {
+    case "Course":
+      return "border-emerald-400/45 bg-emerald-500 text-white";
+    case "Product":
+      return "border-sky-400/45 bg-sky-500 text-white";
+    case "Freelancer":
+      return "border-violet-400/45 bg-violet-500 text-white";
+    case "Job":
+      return "border-amber-400/45 bg-amber-500 text-black";
+    case "Business":
+      return "border-rose-400/45 bg-rose-500 text-white";
+    case "Gig":
+      return "border-cyan-400/45 bg-cyan-500 text-black";
+    default:
+      return "border-[hsl(var(--primary))]/45 bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]";
+  }
+}
 
 function textValue(value: unknown, fallback = "") {
   const text = String(value ?? "").trim();
@@ -115,7 +136,7 @@ function courseScore(course: RankedItem) {
 }
 
 function productScore(product: RankedItem) {
-  return (product.isFeatured ? 100000 : 0) + numberValue(product.downloads) * 3 + numberValue(product.rating) * 1000 + timeValue(product.updatedAt ?? product.createdAt);
+  return (product.isFeatured ? 100000 : 0) + numberValue(product.soldCount ?? product.downloads) * 3 + numberValue(product.rating) * 1000 + timeValue(product.updatedAt ?? product.createdAt);
 }
 
 function freelancerScore(freelancer: RankedItem) {
@@ -157,6 +178,7 @@ function courseRecord(course: RankedItem): HomeRecord {
   return {
     key: `course-${slug || course.title}`,
     href: hrefFor("/courses", slug),
+    brand: "Course",
     title: textValue(course.title, "Course"),
     subtitle: textValue(course.instructor, "MR Creativist"),
     meta: `${formatCompact(numberValue(course.learners))} students - ${formatCompact(courseLikes(course))} likes`,
@@ -174,9 +196,10 @@ function productRecord(product: RankedItem): HomeRecord {
   return {
     key: `product-${slug || product.name}`,
     href: slug ? `/marketplace/product/${slug}` : "/marketplace",
+    brand: "Product",
     title: textValue(product.name, "Product"),
     subtitle: textValue(product.seller ?? product.category, "Marketplace"),
-    meta: `${formatCompact(numberValue(product.downloads))} downloads`,
+    meta: `${formatCompact(numberValue(product.soldCount ?? product.downloads))} sold`,
     image: textValue(product.image, brand.logo),
     icon: ShoppingBag,
     badge: textValue(product.category, "Product"),
@@ -190,6 +213,7 @@ function freelancerRecord(freelancer: RankedItem): HomeRecord {
   return {
     key: `freelancer-${profileId || freelancer.name}`,
     href: hrefFor("/freelancers", profileId),
+    brand: "Freelancer",
     title: textValue(freelancer.name, "Freelancer"),
     subtitle: textValue(freelancer.role, "Creative professional"),
     meta: `${rateLabel(freelancer.rate)} - ${textValue(freelancer.location, "Remote")}`,
@@ -205,6 +229,7 @@ function jobRecord(job: RankedItem): HomeRecord {
   return {
     key: `job-${textValue(job.slug) || job.title}`,
     href: "/jobs",
+    brand: "Job",
     title: textValue(job.title, "Open job"),
     subtitle: textValue(job.companyName, "Hiring company"),
     meta: textValue(job.location, "Remote"),
@@ -218,17 +243,25 @@ function jobRecord(job: RankedItem): HomeRecord {
 }
 
 function businessRecord(shop: RankedItem): HomeRecord {
+  const offerImage =
+    Array.isArray(shop.productsOrServices)
+      ? (shop.productsOrServices.find(
+          (item): item is { image?: string } =>
+            item !== null && typeof item === "object" && "image" in item && Boolean((item as { image?: string }).image)
+        )?.image ?? "")
+      : "";
   return {
     key: `business-${textValue(shop.slug) || shop.name}`,
     href: "/business-directory",
+    brand: "Business",
     title: textValue(shop.name, "Business"),
     subtitle: textValue(shop.category, "Business"),
     meta: [shop.city, shop.country].filter(Boolean).join(", ") || "Online",
-    image: textValue(shop.logo ?? shop.coverImage, brand.logo),
+    image: textValue(shop.coverImage ?? offerImage ?? shop.logo, brand.logo),
     icon: Building2,
     badge: `${Number(shop.rating ?? 0).toFixed(1)} rating`,
     verified: Boolean(shop.isVerified),
-    media: "logo",
+    media: shop.coverImage || offerImage ? "cover" : "logo",
     weight: 1
   };
 }
@@ -237,14 +270,15 @@ function gigRecord(gig: RankedItem): HomeRecord {
   return {
     key: `gig-${textValue(gig.slug) || gig.title}`,
     href: "/freelancers",
+    brand: "Gig",
     title: textValue(gig.title, "Freelancer gig"),
     subtitle: textValue(gig.ownerName ?? gig.packageName, "Gig"),
     meta: `${numberValue(gig.deliveryDays) || 1} day delivery`,
-    image: textValue(gig.ownerImage ?? gig.image, brand.logo),
+    image: textValue(gig.image ?? gig.ownerImage, brand.logo),
     icon: Sparkles,
     badge: textValue(gig.category, "Gig"),
     verified: Boolean(gig.isVerified),
-    media: "logo",
+    media: "cover",
     weight: 1
   };
 }
@@ -268,7 +302,7 @@ function SectionTitle({ title, href }: { title: string; href: string }) {
   );
 }
 
-function HomeCard({ record }: { record: HomeRecord }) {
+function HomeCard({ record, priority = false }: { record: HomeRecord; priority?: boolean }) {
   const Icon = record.icon;
 
   return (
@@ -280,11 +314,16 @@ function HomeCard({ record }: { record: HomeRecord }) {
             alt={record.title}
             fill
             sizes="(min-width: 1024px) 28vw, 90vw"
+            priority={priority}
+            fetchPriority={priority ? "high" : undefined}
             className={record.media === "logo" ? "object-contain p-4" : "object-cover"}
           />
         ) : (
           <Icon className="absolute left-4 top-4 size-10 text-[hsl(var(--primary))]" />
         )}
+        <span className={`absolute left-2 top-2 rounded-md border px-2 py-1 text-[0.66rem] font-black uppercase tracking-wide shadow-lg ${brandBadgeClass(record.brand)}`}>
+          {record.brand}
+        </span>
         <span className="absolute bottom-2 right-2 rounded bg-black/80 px-2 py-1 text-[0.68rem] font-black text-white">
           {record.badge || "Featured"}
         </span>
@@ -331,7 +370,7 @@ function HomeFillCard({ href, title, index }: { href: string; title: string; ind
   );
 }
 
-function SectionGrid({ title, href, records }: { title: string; href: string; records: HomeRecord[] }) {
+function SectionGrid({ title, href, records, priority = false }: { title: string; href: string; records: HomeRecord[]; priority?: boolean }) {
   if (!records.length) return null;
   const fillerCount = (4 - (records.length % 4)) % 4;
 
@@ -339,8 +378,8 @@ function SectionGrid({ title, href, records }: { title: string; href: string; re
     <section>
       <SectionTitle title={title} href={href} />
       <div className="home-section-grid">
-        {records.map((record) => (
-          <HomeCard key={record.key} record={record} />
+        {records.map((record, index) => (
+          <HomeCard key={record.key} record={record} priority={priority && index < 8} />
         ))}
         {Array.from({ length: fillerCount }).map((_, index) => (
           <HomeFillCard key={`${title}-home-fill-${index}`} href={href} title={title} index={index} />
@@ -352,7 +391,7 @@ function SectionGrid({ title, href, records }: { title: string; href: string; re
 
 export default async function HomePage() {
   const [courses, products, freelancers, jobs, shops, gigs] = await Promise.all([
-    getCourses({ includeImage: false, limit: HOME_QUERY_LIMIT }),
+    getCourses({ includeImage: true, limit: HOME_QUERY_LIMIT }),
     getProducts({ includeImages: false, limit: HOME_QUERY_LIMIT }),
     getFreelancers({ limit: HOME_QUERY_LIMIT }),
     getJobPosts({ limit: HOME_QUERY_LIMIT }),
@@ -367,7 +406,7 @@ export default async function HomePage() {
   const businessRecords = randomItems(topItems(shops, freshFeaturedScore), HOME_SECTION_LIMIT).map(businessRecord);
   const gigRecords = randomItems(topItems(gigs.filter((gig: RankedItem) => gig.status === "published"), freshFeaturedScore), HOME_SECTION_LIMIT).map(gigRecord);
   const popularRecords = pickWeighted(
-    [...courseRecords, ...jobRecords, ...freelancerRecords, ...gigRecords, ...businessRecords, ...productRecords],
+    [...courseRecords, ...gigRecords, ...productRecords, ...jobRecords, ...freelancerRecords, ...businessRecords],
     HOME_SECTION_LIMIT
   );
   const ratingValues = [...courseRecords, ...freelancerRecords, ...productRecords, ...businessRecords]
@@ -431,8 +470,8 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <SectionGrid title="Popular Now" href="/courses" records={popularRecords} />
-      <SectionGrid title="Featured Courses" href="/courses" records={courseRecords} />
+      <SectionGrid title="Popular Now" href="/search" records={popularRecords} priority />
+      <SectionGrid title="Featured Courses" href="/courses" records={courseRecords} priority />
       <SectionGrid title="Top Gigs" href="/freelancers" records={gigRecords} />
       <SectionGrid title="Popular Products" href="/marketplace" records={productRecords} />
       <SectionGrid title="Find Work" href="/jobs" records={jobRecords} />

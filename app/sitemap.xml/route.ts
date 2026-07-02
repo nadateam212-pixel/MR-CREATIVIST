@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
-import { getBlogPosts, getConsultingServices, getCourses, getProducts, slugify } from "@/lib/platform-db";
+import { getBlogPosts, getConsultingServices, getCourses, getFreelancers, getGigs, getJobPosts, getProducts, getShopProfiles, slugify } from "@/lib/platform-db";
+import connectMongoDB from "@/lib/mongodb";
 import { getSiteUrl } from "@/lib/site-url";
+import Product from "@/models/Product";
 
 const routes = [
   "",
@@ -29,6 +31,9 @@ const routes = [
 type SitemapRecord = {
   slug?: string;
   category?: string;
+  profileId?: string;
+  id?: string;
+  updatedAt?: string | Date;
 };
 
 export const revalidate = 3600;
@@ -50,13 +55,34 @@ function urlNode(baseUrl: string, route: string, priority = route === "" ? "1.0"
   </url>`;
 }
 
+async function getSitemapProducts() {
+  const products = await getProducts({ includeImages: false, limit: 200 });
+  if (products.length) return products;
+
+  try {
+    await connectMongoDB();
+    return Product.find({ status: { $ne: "archived" } })
+      .select("slug category updatedAt")
+      .sort({ isFeatured: -1, updatedAt: -1, createdAt: -1 })
+      .limit(200)
+      .lean();
+  } catch (error) {
+    console.warn("Sitemap product query failed", error);
+    return products;
+  }
+}
+
 export async function GET() {
   const baseUrl = getSiteUrl();
-  const [courses, products, posts, consultants] = await Promise.all([
+  const [courses, products, posts, consultants, freelancers, jobs, shops, gigs] = await Promise.all([
     getCourses({ limit: 200 }),
-    getProducts({ limit: 200 }),
+    getSitemapProducts(),
     getBlogPosts({ limit: 200 }),
-    getConsultingServices({ limit: 200 })
+    getConsultingServices({ limit: 200 }),
+    getFreelancers({ limit: 200 }),
+    getJobPosts({ limit: 200 }),
+    getShopProfiles({ limit: 200 }),
+    getGigs({ limit: 200 })
   ]);
   const courseCategoryRoutes = Array.from(
     new Set(courses.map((course: SitemapRecord) => course.category).filter((category: unknown): category is string => Boolean(category)))
@@ -80,7 +106,19 @@ export async function GET() {
       .map((post: SitemapRecord) => `/blog/${post.slug}`),
     ...consultants
       .filter((consultant: SitemapRecord) => Boolean(consultant.slug))
-      .map((consultant: SitemapRecord) => `/consulting/${consultant.slug}`)
+      .map((consultant: SitemapRecord) => `/consulting/${consultant.slug}`),
+    ...freelancers
+      .filter((freelancer: SitemapRecord) => Boolean(freelancer.slug ?? freelancer.profileId ?? freelancer.id))
+      .map((freelancer: SitemapRecord) => `/freelancers/${freelancer.slug ?? freelancer.profileId ?? freelancer.id}`),
+    ...jobs
+      .filter((job: SitemapRecord) => Boolean(job.slug))
+      .map((job: SitemapRecord) => `/jobs?q=${encodeURIComponent(String(job.slug))}`),
+    ...shops
+      .filter((shop: SitemapRecord) => Boolean(shop.slug))
+      .map((shop: SitemapRecord) => `/business-directory?q=${encodeURIComponent(String(shop.slug))}`),
+    ...gigs
+      .filter((gig: SitemapRecord) => Boolean(gig.slug))
+      .map((gig: SitemapRecord) => `/freelancers?q=${encodeURIComponent(String(gig.slug))}`)
   ].filter(Boolean);
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

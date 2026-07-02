@@ -676,7 +676,11 @@ async function postProxy(action: string, fields: Record<string, string>) {
           const response = await fetch(url, {
             method: "POST",
             headers,
-            body: JSON.stringify({ action, ...fields }),
+            body: JSON.stringify({
+              action,
+              proxySecret: secret,
+              ...fields
+            }),
             signal: controller.signal
           });
           const parsed = await readIntouchResponse(response);
@@ -899,6 +903,7 @@ export async function requestIntouchPayment(input: IntouchPaymentInput) {
     input.requestTransactionId || createIntouchRequestId("MRC-RCV");
   const proxyFields = {
     amount: formatIntouchAmount(input.amount),
+    mobilephone: mobilePhone,
     mobilephoneno: mobilePhone,
     requesttransactionid: requestTransactionId,
     callbackurl: input.callbackUrl || getIntouchCallbackUrl()
@@ -933,6 +938,7 @@ export async function requestIntouchDeposit(input: IntouchDepositInput) {
     withdrawcharge: "1",
     reason: input.reason || "MR Creativist payout",
     sid: "1",
+    mobilephone: mobilePhone,
     mobilephoneno: mobilePhone,
     requesttransactionid: requestTransactionId
   };
@@ -955,15 +961,15 @@ export async function requestIntouchDeposit(input: IntouchDepositInput) {
 }
 
 export async function getIntouchTransactionStatus(input: IntouchStatusInput) {
-  if (!input.requestTransactionId && !input.transactionId) {
+  if (!input.requestTransactionId || !input.transactionId) {
     throw new Error(
-      "A request transaction ID or provider transaction ID is required."
+      "IntouchPay status sync requires both the request transaction ID and provider transaction ID."
     );
   }
 
   const proxyFields = {
-    requesttransactionid: input.requestTransactionId ?? "",
-    transactionid: input.transactionId ?? ""
+    requesttransactionid: input.requestTransactionId,
+    transactionid: input.transactionId
   };
 
   return retryWithBackoff(async () => {

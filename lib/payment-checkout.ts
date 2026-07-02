@@ -68,6 +68,25 @@ function usd(value: number, currency: string) {
   return convertMoney(Number(value ?? 0), currency === "FRW" ? "FRW" : "USD", "USD");
 }
 
+function responseField(response: { data?: LooseRecord } & LooseRecord, ...keys: string[]) {
+  const data = asRecord(response?.data);
+  for (const key of keys) {
+    const value = data[key] ?? response?.[key];
+    if (value !== undefined && value !== null && String(value).trim() !== "") {
+      return String(value).trim();
+    }
+  }
+  return "";
+}
+
+function providerReference(response: { data?: LooseRecord } & LooseRecord) {
+  return responseField(response, "referenceid", "referenceId", "referenceno", "referenceNo", "reference_no");
+}
+
+function providerTransaction(response: { data?: LooseRecord } & LooseRecord) {
+  return responseField(response, "transactionid", "transactionId", "transaction_id", "providerTransactionId");
+}
+
 async function productAllowsCheckout(product: LooseRecord) {
   const sellerId =
     product.sellerId && typeof product.sellerId === "object" && "_id" in product.sellerId
@@ -214,7 +233,8 @@ export async function processProductCheckout(session: CheckoutSession, body: Loo
       await WalletTransaction.findByIdAndUpdate(transaction._id, {
         $set: {
           status: "failed",
-          providerReference: response.data?.referenceno ?? response.data?.referenceid,
+          providerTransactionId: providerTransaction(response),
+          providerReference: providerReference(response),
           metadata: { ...(transaction.metadata ?? {}), responseCode: response.code, responseMessage: response.message, response: response.data }
         }
       });
@@ -224,8 +244,14 @@ export async function processProductCheckout(session: CheckoutSession, body: Loo
     await Order.findByIdAndUpdate(order._id, { paymentReference: requestTransactionId });
     await WalletTransaction.findByIdAndUpdate(transaction._id, {
       $set: {
-        providerReference: response.data?.referenceno ?? response.data?.referenceid,
-        metadata: { ...(transaction.metadata ?? {}), responseCode: response.code, responseMessage: response.message, response: response.data }
+        providerTransactionId: providerTransaction(response),
+        providerReference: providerReference(response),
+        metadata: {
+          ...(transaction.metadata ?? {}),
+          responseCode: response.code,
+          responseMessage: response.message,
+          response: response.data
+        }
       }
     });
 
@@ -381,7 +407,8 @@ export async function processCourseCheckout(session: CheckoutSession, body: Loos
       await WalletTransaction.findByIdAndUpdate(transaction._id, {
         $set: {
           status: "failed",
-          providerReference: response.data?.referenceno ?? response.data?.referenceid,
+          providerTransactionId: providerTransaction(response),
+          providerReference: providerReference(response),
           metadata: { ...(transaction.metadata ?? {}), responseCode: response.code, responseMessage: response.message, response: response.data }
         }
       });
@@ -390,8 +417,14 @@ export async function processCourseCheckout(session: CheckoutSession, body: Loos
 
     await WalletTransaction.findByIdAndUpdate(transaction._id, {
       $set: {
-        providerReference: response.data?.referenceno ?? response.data?.referenceid,
-        metadata: { ...(transaction.metadata ?? {}), responseCode: response.code, responseMessage: response.message, response: response.data }
+        providerTransactionId: providerTransaction(response),
+        providerReference: providerReference(response),
+        metadata: {
+          ...(transaction.metadata ?? {}),
+          responseCode: response.code,
+          responseMessage: response.message,
+          response: response.data
+        }
       }
     });
 

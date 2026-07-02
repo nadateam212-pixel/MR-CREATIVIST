@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { MailCheck, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { resendOtpAction, verifyOtpAction, type OtpFormState } from "@/app/(auth)/actions";
@@ -26,6 +27,7 @@ export function OtpVerificationForm({
   callbackUrl?: string;
   canSkip?: boolean;
 }) {
+  const router = useRouter();
   const [verifyState, verifyAction] = useActionState(verifyOtpAction, { ...initialState, email });
   const [resendState, resendAction, resending] = useActionState(resendOtpAction, { ...initialState, email });
 
@@ -33,7 +35,11 @@ export function OtpVerificationForm({
     if (verifyState.message) {
       toast[verifyState.ok ? "success" : "error"](verifyState.message);
     }
-  }, [verifyState]);
+    if (verifyState.ok && verifyState.redirectTo) {
+      router.replace(verifyState.redirectTo);
+      router.refresh();
+    }
+  }, [router, verifyState]);
 
   useEffect(() => {
     if (resendState.message) {

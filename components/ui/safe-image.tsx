@@ -8,7 +8,7 @@ type SafeImageProps = ImageProps & {
   fallbackSrc?: string;
 };
 
-export function SafeImage({ src, alt, fallbackSrc = DEFAULT_COURSE_IMAGE, onError, ...props }: SafeImageProps) {
+export function SafeImage({ src, alt, fallbackSrc = DEFAULT_COURSE_IMAGE, onError, unoptimized = true, ...props }: SafeImageProps) {
   const [currentSrc, setCurrentSrc] = useState(src);
 
   return (
@@ -16,6 +16,7 @@ export function SafeImage({ src, alt, fallbackSrc = DEFAULT_COURSE_IMAGE, onErro
       {...props}
       src={currentSrc}
       alt={alt}
+      unoptimized={unoptimized}
       onError={(event) => {
         if (currentSrc !== fallbackSrc) {
           setCurrentSrc(fallbackSrc);

@@ -21,6 +21,7 @@ export type FormState = {
 
 export type OtpFormState = FormState & {
   email?: string;
+  redirectTo?: string;
 };
 
 export type PasswordResetFormState = FormState & {
@@ -250,7 +251,12 @@ export async function verifyOtpAction(_state: OtpFormState, formData: FormData):
     redirectTo = callbackUrl || "/dashboard";
   }
 
-  redirect(redirectTo);
+  return {
+    ok: true,
+    email,
+    redirectTo,
+    message: "OTP verified. Redirecting..."
+  };
 }
 
 export async function resendOtpAction(_state: OtpFormState, formData: FormData): Promise<OtpFormState> {

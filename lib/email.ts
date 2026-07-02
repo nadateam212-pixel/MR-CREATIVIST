@@ -94,13 +94,14 @@ function isSmtpConfigured() {
 }
 
 function getEmailSetupMessage() {
-  return "Email provider is not configured. Add RESEND_API_KEY or SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_PORT, and EMAIL_FROM in Vercel.";
+  return "Email provider is not configured. Add RESEND_API_KEY or SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_PORT, and EMAIL_FROM on cPanel.";
 }
 
 function transactionalHeaders(input?: Record<string, string>) {
   return {
     "X-Auto-Response-Suppress": "All",
     "X-MRCreativist-Mail": "transactional",
+    "X-Entity-Ref-ID": crypto.randomUUID(),
     ...input
   };
 }

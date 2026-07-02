@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   title: "Verify OTP"
 };
 
+export const dynamic = "force-dynamic";
+
 function cleanCallback(value: string | string[] | undefined) {
   const raw = Array.isArray(value) ? value[0] : value;
   if (!raw?.startsWith("/") || raw.startsWith("//") || raw.includes("://")) return "";
@@ -23,9 +25,15 @@ export default async function VerifyOtpPage({
   searchParams: Promise<{ email?: string; mode?: string; callbackUrl?: string }>;
 }) {
   const params = await searchParams;
-  const session = await auth();
+  let session: { user?: unknown } | null = null;
   const email = String(params.email ?? "").trim().toLowerCase();
   const mode = params.mode === "register" ? "register" : "login";
+
+  try {
+    session = (await auth()) as { user?: unknown } | null;
+  } catch {
+    session = null;
+  }
 
   if (!email) redirect(mode === "register" ? "/register" : "/login");
 

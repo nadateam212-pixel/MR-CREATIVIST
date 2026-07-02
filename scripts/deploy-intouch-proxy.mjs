@@ -467,12 +467,15 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     respond(405, ['success' => false, 'message' => 'Method not allowed.']);
 }
 
-$providedSecret = isset($_SERVER['HTTP_X_INTOUCH_PROXY_SECRET']) ? $_SERVER['HTTP_X_INTOUCH_PROXY_SECRET'] : '';
+$input = read_input();
+$providedSecret = isset($_SERVER['HTTP_X_INTOUCH_PROXY_SECRET']) ? trim((string) $_SERVER['HTTP_X_INTOUCH_PROXY_SECRET']) : '';
+if ($providedSecret === '') {
+    $providedSecret = required_string($input, ['proxySecret', 'proxysecret', 'secret']);
+}
 if ($providedSecret === '' || !proxy_secret_matches(PROXY_SECRET, $providedSecret)) {
     respond(401, ['success' => false, 'message' => 'Unauthorized proxy request.']);
 }
 
-$input = read_input();
 $action = strtolower(required_string($input, ['action']));
 
 if ($action === 'ping') {
@@ -495,8 +498,8 @@ if ($action === 'getbalance') {
 if ($action === 'gettransactionstatus') {
     $requestTransactionId = required_string($input, ['requestTransactionId', 'requesttransactionid', 'request_transaction_id']);
     $transactionId = required_string($input, ['transactionId', 'transactionid', 'transaction_id']);
-    if ($requestTransactionId === '' && $transactionId === '') {
-        respond(400, ['success' => false, 'message' => 'A transaction reference is required.']);
+    if ($requestTransactionId === '' || $transactionId === '') {
+        respond(400, ['success' => false, 'message' => 'Both requesttransactionid and transactionid are required for IntouchPay status sync.']);
     }
 
     respond(200, intouch_call('/api/gettransactionstatus/', signed_fields() + [
@@ -530,6 +533,7 @@ if ($action === 'requestpayment' || $action === 'requestdeposit') {
         $callbackUrl = required_string($input, ['callbackUrl', 'callbackurl', 'callback_url']);
         respond(200, intouch_call('/api/requestpayment/', signed_fields() + [
             'amount' => (string) $amount,
+            'mobilephone' => $mobilePhone,
             'mobilephoneno' => $mobilePhone,
             'requesttransactionid' => $requestTransactionId,
             'callbackurl' => $callbackUrl,
@@ -542,6 +546,7 @@ if ($action === 'requestpayment' || $action === 'requestdeposit') {
         'withdrawcharge' => required_string($input, ['withdrawcharge']) ?: '1',
         'reason' => $reason,
         'sid' => required_string($input, ['sid']) ?: '1',
+        'mobilephone' => $mobilePhone,
         'mobilephoneno' => $mobilePhone,
         'requesttransactionid' => $requestTransactionId,
     ]));

@@ -43,7 +43,10 @@ function otpBody(code: string, purpose: AuthOtpPurpose) {
       <div style="margin:0;background:#f4f7fb;padding:28px 0;font-family:Arial,Helvetica,sans-serif;color:#101827">
         <div style="margin:0 auto;max-width:560px;background:#ffffff;border:1px solid #d9e5f6;border-radius:14px;overflow:hidden">
           <div style="padding:26px 30px 18px;border-bottom:1px solid #e5edf8">
-            <img src="${logoUrl}" width="58" height="58" alt="${escapeHtml(brand.name)}" style="display:block;border-radius:12px;margin-bottom:16px" />
+            <div style="margin-bottom:16px">
+              <img src="${logoUrl}" width="58" height="58" alt="${escapeHtml(brand.name)} logo" style="display:block;width:58px;height:58px;border-radius:12px;background:#ffffff;border:1px solid #d9e5f6;padding:4px" />
+              <div style="margin-top:8px;font-size:13px;font-weight:800;color:#101827">${escapeHtml(brand.name)}</div>
+            </div>
             <div style="font-size:12px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase;color:#1d5bd8">Secure account verification</div>
             <h1 style="margin:10px 0 0;font-size:24px;line-height:1.25;color:#101827">Your verification code</h1>
           </div>
@@ -55,7 +58,7 @@ function otpBody(code: string, purpose: AuthOtpPurpose) {
             <a href="${dashboardUrl}" style="display:inline-block;background:#1d5bd8;color:#ffffff;padding:12px 18px;border-radius:8px;font-weight:700;text-decoration:none">Open Mr Creativist</a>
           </div>
           <div style="padding:18px 30px;background:#f8fafc;border-top:1px solid #e5edf8;font-size:12px;line-height:1.6;color:#64748b">
-            ${escapeHtml(brand.name)} · ${escapeHtml(brand.address)} · ${escapeHtml(brand.email)}
+            ${escapeHtml(brand.name)} &middot; ${escapeHtml(brand.address)} &middot; ${escapeHtml(brand.email)}
           </div>
         </div>
       </div>

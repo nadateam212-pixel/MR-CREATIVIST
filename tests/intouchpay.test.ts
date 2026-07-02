@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   formatRwandaMobilePhone,
   getIntouchBalance,
+  getIntouchTransactionStatus,
   requestIntouchDeposit,
   requestIntouchPayment
 } from "@/lib/intouchpay";
@@ -44,7 +45,7 @@ describe("IntouchPay request payloads", () => {
     expect(formatRwandaMobilePhone("250788819111000")).toBe("");
   });
 
-  it("sends mobilephoneno to the cPanel proxy for customer payment requests", async () => {
+  it("sends both Intouch phone aliases to the cPanel proxy for customer payment requests", async () => {
     configureIntouchEnv({
       INTOUCH_USE_PROXY: "true",
       INTOUCH_PROXY_URL: "https://proxy.example.test/intouch-pay/index.php",
@@ -68,11 +69,11 @@ describe("IntouchPay request payloads", () => {
     expect(body).toMatchObject({
       action: "requestpayment",
       amount: "500",
+      mobilephone: "250788819111",
       mobilephoneno: "250788819111",
       requesttransactionid: "MRC-RCV-TEST",
       callbackurl: "https://mrcreativist.ca/api/intouchpay/callback"
     });
-    expect(body).not.toHaveProperty("mobilephone");
   });
 
   it("tries the sibling cPanel proxy file when the configured endpoint is blocked", async () => {
@@ -189,7 +190,7 @@ describe("IntouchPay request payloads", () => {
     expect(response.data.proxy_attempts).toHaveLength(2);
   });
 
-  it("sends mobilephoneno directly to IntouchPay when no proxy is configured", async () => {
+  it("sends both Intouch phone aliases directly when no proxy is configured", async () => {
     configureIntouchEnv({ INTOUCH_USE_PROXY: "false" });
 
     const fetchMock = vi
@@ -208,9 +209,40 @@ describe("IntouchPay request payloads", () => {
     const body = fetchMock.mock.calls[0]?.[1]?.body;
     expect(body).toBeInstanceOf(URLSearchParams);
     const params = body as URLSearchParams;
+    expect(params.get("mobilephone")).toBe("250788819111");
     expect(params.get("mobilephoneno")).toBe("250788819111");
-    expect(params.has("mobilephone")).toBe(false);
     expect(params.get("requesttransactionid")).toBe("MRC-SND-TEST");
+  });
+
+  it("requires both request and provider transaction IDs before status sync", async () => {
+    configureIntouchEnv({ INTOUCH_USE_PROXY: "false" });
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+
+    await expect(
+      getIntouchTransactionStatus({ requestTransactionId: "MRC-ORD-TEST" })
+    ).rejects.toThrow(/both the request transaction ID and provider transaction ID/i);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("sends both transaction IDs for direct status sync", async () => {
+    configureIntouchEnv({ INTOUCH_USE_PROXY: "false" });
+
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(() =>
+        jsonResponse({ success: true, responsecode: "1000", status: "Pending" })
+      );
+
+    await getIntouchTransactionStatus({
+      requestTransactionId: "MRC-ORD-TEST",
+      transactionId: "1425"
+    });
+
+    const body = fetchMock.mock.calls[0]?.[1]?.body;
+    expect(typeof body).toBe("string");
+    const payload = JSON.parse(String(body));
+    expect(payload.requesttransactionid).toBe("MRC-ORD-TEST");
+    expect(payload.transactionid).toBe("1425");
   });
 
   it("rejects a swapped phone-like value as the payment amount", async () => {

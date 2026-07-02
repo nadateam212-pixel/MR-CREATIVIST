@@ -36,11 +36,11 @@ export async function GET(request: Request) {
         .limit(8)
         .lean(),
       JobPost.find(term ? { ...publicFilter, $or: [{ title: term }, { companyName: term }, { category: term }, { location: term }, { skills: term }] } : publicFilter)
-        .select("title slug companyName category location workplaceType employmentType skills")
+        .select("title slug companyName category location workplaceType employmentType skills companyLogo")
         .limit(8)
         .lean(),
       ShopProfile.find(term ? { ...publicFilter, $or: [{ name: term }, { category: term }, { city: term }, { country: term }, { tags: term }, { description: term }] } : publicFilter)
-        .select("name slug category city country tagline logo coverImage rating")
+        .select("name slug category city country tagline logo coverImage productsOrServices.image rating")
         .limit(8)
         .lean(),
       FreelancerProfile.find(term ? { ...publicFilter, $or: [{ name: term }, { role: term }, { specialty: term }, { location: term }, { skills: term }] } : publicFilter)
@@ -91,7 +91,8 @@ export async function GET(request: Request) {
         title: item.title,
         subtitle: `${item.companyName} - ${item.location}`,
         description: [item.employmentType, item.workplaceType, item.category].filter(Boolean).join(" / "),
-        href: `/jobs?q=${encodeURIComponent(item.title ?? "")}`
+        href: `/jobs?q=${encodeURIComponent(item.title ?? "")}`,
+        image: databaseMediaUrl("jobs", item)
       })),
       ...shops.map((item) => ({
         id: String(item._id),
@@ -100,7 +101,7 @@ export async function GET(request: Request) {
         subtitle: [item.category, item.city, item.country].filter(Boolean).join(" - "),
         description: item.tagline,
         href: `/business-directory?q=${encodeURIComponent(item.name ?? "")}`,
-        image: item.logo || item.coverImage
+        image: databaseMediaUrl("shops", item)
       })),
       ...freelancers.map((item) => ({
         id: String(item._id),
@@ -109,7 +110,7 @@ export async function GET(request: Request) {
         subtitle: `${item.role} - ${item.location}`,
         description: [item.specialty, ...(item.skills ?? []).slice(0, 3)].filter(Boolean).join(", "),
         href: `/freelancers?q=${encodeURIComponent(item.name ?? "")}`,
-        image: item.image
+        image: databaseMediaUrl("freelancers", item)
       })),
       ...posts.map((item) => ({
         id: String(item._id),

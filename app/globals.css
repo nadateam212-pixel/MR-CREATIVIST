@@ -37,6 +37,20 @@ select {
   font: inherit;
 }
 
+img,
+video,
+canvas,
+svg {
+  max-width: 100%;
+}
+
+main,
+section,
+article,
+form {
+  min-width: 0;
+}
+
 input:required:user-invalid,
 textarea:required:user-invalid,
 select:required:user-invalid,
@@ -302,5 +316,47 @@ select option:checked {
   textarea,
   select {
     font-size: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --app-page-gutter: 0.75rem;
+  }
+
+  .app-frame {
+    padding-inline: 0.75rem;
+  }
+
+  .reference-card,
+  .rounded-lg,
+  .rounded-md {
+    max-width: 100%;
+  }
+
+  .reference-card-title,
+  h1,
+  h2,
+  h3,
+  p,
+  label,
+  button,
+  a {
+    overflow-wrap: anywhere;
+  }
+
+  .reference-filter-row {
+    margin-inline: -0.25rem;
+    padding-inline: 0.25rem;
+  }
+
+  .business-actions-grid {
+    grid-template-columns: 1fr;
+  }
+
+  table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
   }
 }

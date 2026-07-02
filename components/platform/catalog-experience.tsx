@@ -69,6 +69,7 @@ type CatalogProduct = {
   stock: number;
   rating: number;
   downloads: number;
+  soldCount?: number;
   delivery: string;
   image: string;
   images?: string[];
@@ -334,7 +335,7 @@ export function CatalogExperience({
               </CardContent>
             </Card>
           ) : isCourses
-            ? filteredCourses.map((course) => {
+            ? filteredCourses.map((course, index) => {
                 const enrolled = enrolledCourseSlugs.includes(course.slug);
                 const courseHref = `/courses/${course.slug}`;
                 const accessType = courseAccessType(course);
@@ -353,6 +354,8 @@ export function CatalogExperience({
                         alt={course.title}
                         fill
                         sizes="(min-width: 1024px) 22rem, 100vw"
+                        priority={index < 8}
+                        fetchPriority={index < 8 ? "high" : undefined}
                         className="object-cover"
                       />
                         <span className="absolute bottom-2 right-2 rounded bg-black/85 px-2 py-1 text-xs font-black text-white">
@@ -403,7 +406,7 @@ export function CatalogExperience({
                   </Card>
                 );
               })
-            : filteredProducts.map((product) => {
+            : filteredProducts.map((product, index) => {
                 const productHref = `/marketplace/product/${product.slug}`;
                 const verifiedCheckout = canCheckoutProduct(product);
 
@@ -411,7 +414,15 @@ export function CatalogExperience({
                 <Card key={product.slug} className="h-full overflow-hidden rounded-md">
                   <Link href={productHref} className="block">
                     <div className="relative aspect-[4/3] bg-[hsl(var(--muted))]">
-                      <SafeImage src={product.image} alt={product.name} fill sizes="(min-width: 1024px) 14rem, 50vw" className="object-cover" />
+                      <SafeImage
+                        src={product.image}
+                        alt={product.name}
+                        fill
+                        sizes="(min-width: 1024px) 14rem, 50vw"
+                        priority={index < 8}
+                        fetchPriority={index < 8 ? "high" : undefined}
+                        className="object-cover"
+                      />
                       {product.isFeatured ? <Badge className="absolute left-2 top-2 bg-[hsl(var(--card))]/95 text-[hsl(var(--foreground))]">Just listed</Badge> : null}
                     </div>
                   </Link>
@@ -441,7 +452,10 @@ export function CatalogExperience({
                       )}
                     </div>
                     <div className="flex items-center justify-between gap-2 pt-1">
-                      <span className="flex items-center gap-1 text-xs text-[hsl(var(--muted-foreground))]"><Star className="size-3.5 fill-amber-400 text-amber-400" />{product.rating.toFixed(1)}</span>
+                      <span className="flex items-center gap-2 text-xs text-[hsl(var(--muted-foreground))]">
+                        <span className="flex items-center gap-1"><Star className="size-3.5 fill-amber-400 text-amber-400" />{product.rating.toFixed(1)}</span>
+                        <span>{compactCount(Number(product.soldCount ?? product.downloads ?? 0))} sold</span>
+                      </span>
                       {verifiedCheckout ? <Button size="icon" className="size-8" aria-label={`Add ${product.name} to cart`} onClick={() => handleAddToCart(product)}><ShoppingCart className="size-4" /></Button> : <Button asChild size="sm" variant="outline" className="h-8"><Link href={productHref}>View</Link></Button>}
                     </div>
                   </CardContent>
