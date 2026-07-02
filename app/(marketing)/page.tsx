@@ -283,14 +283,6 @@ function gigRecord(gig: RankedItem): HomeRecord {
   };
 }
 
-function pickWeighted(records: HomeRecord[], limit: number) {
-  return records
-    .map((record) => ({ record, rank: Math.pow(Math.random(), 1 / record.weight) }))
-    .sort((left, right) => right.rank - left.rank)
-    .map(({ record }) => record)
-    .slice(0, limit);
-}
-
 function SectionTitle({ title, href }: { title: string; href: string }) {
   return (
     <div className="mb-3 flex items-center justify-between gap-4">
@@ -405,10 +397,6 @@ export default async function HomePage() {
   const jobRecords = randomItems(topItems(jobs, freshFeaturedScore), HOME_SECTION_LIMIT).map(jobRecord);
   const businessRecords = randomItems(topItems(shops, freshFeaturedScore), HOME_SECTION_LIMIT).map(businessRecord);
   const gigRecords = randomItems(topItems(gigs.filter((gig: RankedItem) => gig.status === "published"), freshFeaturedScore), HOME_SECTION_LIMIT).map(gigRecord);
-  const popularRecords = pickWeighted(
-    [...courseRecords, ...gigRecords, ...productRecords, ...jobRecords, ...freelancerRecords, ...businessRecords],
-    HOME_SECTION_LIMIT
-  );
   const ratingValues = [...courseRecords, ...freelancerRecords, ...productRecords, ...businessRecords]
     .map((item) => Number(String(item.badge ?? "").replace(/[^0-9.]/g, "")))
     .filter((rating) => rating > 0);
@@ -470,7 +458,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <SectionGrid title="Popular Now" href="/search" records={popularRecords} priority />
       <SectionGrid title="Featured Courses" href="/courses" records={courseRecords} priority />
       <SectionGrid title="Top Gigs" href="/freelancers" records={gigRecords} />
       <SectionGrid title="Popular Products" href="/marketplace" records={productRecords} />
