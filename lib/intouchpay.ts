@@ -41,7 +41,7 @@ export type IntouchStatusInput = {
   transactionId?: string;
 };
 
-const paymentRequestSuccessCodes = new Set(["1000"]);
+const paymentRequestSuccessCodes = new Set(["1000", "01"]);
 const completedPaymentCodes = new Set(["01"]);
 const completedDepositCodes = new Set(["2001"]);
 const successfulResponseCodes = new Set([
@@ -200,7 +200,7 @@ function intouchConfig() {
     username: env("INTOUCH_USERNAME"),
     accountNo: env("INTOUCH_ACCOUNT_NO"),
     partnerPassword: env("INTOUCH_PARTNER_PASSWORD"),
-    timeoutMs: envNumber("INTOUCH_TIMEOUT_MS", 20_000)
+    timeoutMs: Math.max(80_000, envNumber("INTOUCH_TIMEOUT_MS", 20_000))
   };
 }
 
@@ -635,9 +635,12 @@ function withDirectFallbackDiagnostics(
 async function postProxy(action: string, fields: Record<string, string>) {
   const config = assertProxyConfig();
   if (!config) return null;
-  const timeoutMs = envNumber(
-    "INTOUCH_PROXY_TIMEOUT_MS",
-    envNumber("INTOUCH_TIMEOUT_MS", 20_000)
+  const timeoutMs = Math.max(
+    100_000,
+    envNumber(
+      "INTOUCH_PROXY_TIMEOUT_MS",
+      envNumber("INTOUCH_TIMEOUT_MS", 100_000)
+    )
   );
   const attempts: ProxyAttempt[] = [];
 
@@ -903,7 +906,6 @@ export async function requestIntouchPayment(input: IntouchPaymentInput) {
     input.requestTransactionId || createIntouchRequestId("MRC-RCV");
   const proxyFields = {
     amount: formatIntouchAmount(input.amount),
-    mobilephone: mobilePhone,
     mobilephoneno: mobilePhone,
     requesttransactionid: requestTransactionId,
     callbackurl: input.callbackUrl || getIntouchCallbackUrl()
@@ -938,7 +940,6 @@ export async function requestIntouchDeposit(input: IntouchDepositInput) {
     withdrawcharge: "1",
     reason: input.reason || "MR Creativist payout",
     sid: "1",
-    mobilephone: mobilePhone,
     mobilephoneno: mobilePhone,
     requesttransactionid: requestTransactionId
   };

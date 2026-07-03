@@ -1,11 +1,14 @@
 const paymentInfrastructurePatterns = [
   /IntouchPay proxy endpoints failed/i,
+  /Proxy could not reach IntouchPay/i,
   /bot verification/i,
   /verifycaptcha|lsrecaptcha|recaptcha|captcha/i,
   /proxy could not be reached/i,
   /proxy timed out/i,
-  /proxy-network|proxy-timeout|proxy-html|proxy-bot-verification/i,
-  /server IP .*whitelist|IP .*Not Allowed/i
+  /proxy-curl|proxy-network|proxy-timeout|proxy-html|proxy-bot-verification/i,
+  /connection timed out/i,
+  /server IP .*whitelist|IP .*Not Allowed/i,
+  /Ask IntouchPay to whitelist/i
 ];
 
 const pendingProviderReferencePatterns = [
@@ -28,7 +31,7 @@ export function publicPaymentErrorMessage(
   }
 
   if (paymentInfrastructurePatterns.some((pattern) => pattern.test(message))) {
-    return "MTN MoMo is temporarily unavailable while the provider connection is being restored. Choose PayPal or Wallet, or try again later.";
+    return "MTN MoMo is blocked by the IntouchPay server allowlist. Ask IntouchPay to whitelist the MR Creativist cPanel server IP 194.163.174.55, then try again. Use PayPal or Wallet meanwhile.";
   }
 
   return message.length > 260 ? fallback : message;

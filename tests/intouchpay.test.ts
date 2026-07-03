@@ -45,7 +45,7 @@ describe("IntouchPay request payloads", () => {
     expect(formatRwandaMobilePhone("250788819111000")).toBe("");
   });
 
-  it("sends both Intouch phone aliases to the cPanel proxy for customer payment requests", async () => {
+  it("sends the old-project Intouch mobilephoneno field to the cPanel proxy for customer payment requests", async () => {
     configureIntouchEnv({
       INTOUCH_USE_PROXY: "true",
       INTOUCH_PROXY_URL: "https://proxy.example.test/intouch-pay/index.php",
@@ -69,11 +69,11 @@ describe("IntouchPay request payloads", () => {
     expect(body).toMatchObject({
       action: "requestpayment",
       amount: "500",
-      mobilephone: "250788819111",
       mobilephoneno: "250788819111",
       requesttransactionid: "MRC-RCV-TEST",
       callbackurl: "https://mrcreativist.ca/api/intouchpay/callback"
     });
+    expect(body.mobilephone).toBeUndefined();
   });
 
   it("tries the sibling cPanel proxy file when the configured endpoint is blocked", async () => {
@@ -190,7 +190,7 @@ describe("IntouchPay request payloads", () => {
     expect(response.data.proxy_attempts).toHaveLength(2);
   });
 
-  it("sends both Intouch phone aliases directly when no proxy is configured", async () => {
+  it("sends only the old-project Intouch mobilephoneno field directly when no proxy is configured", async () => {
     configureIntouchEnv({ INTOUCH_USE_PROXY: "false" });
 
     const fetchMock = vi
@@ -209,9 +209,30 @@ describe("IntouchPay request payloads", () => {
     const body = fetchMock.mock.calls[0]?.[1]?.body;
     expect(body).toBeInstanceOf(URLSearchParams);
     const params = body as URLSearchParams;
-    expect(params.get("mobilephone")).toBe("250788819111");
+    expect(params.get("mobilephone")).toBeNull();
     expect(params.get("mobilephoneno")).toBe("250788819111");
     expect(params.get("requesttransactionid")).toBe("MRC-SND-TEST");
+  });
+
+  it("accepts immediate successful requestpayment responses as started payments", async () => {
+    configureIntouchEnv({
+      INTOUCH_USE_PROXY: "true",
+      INTOUCH_PROXY_URL: "https://proxy.example.test/intouch-pay/index.php",
+      INTOUCH_PROXY_SECRET: "secret"
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      jsonResponse({ success: true, responsecode: "01", status: "Successful" })
+    );
+
+    const response = await requestIntouchPayment({
+      amount: 500,
+      mobilePhone: "0788819111",
+      requestTransactionId: "MRC-RCV-TEST"
+    });
+
+    expect(response.ok).toBe(true);
+    expect(response.code).toBe("01");
   });
 
   it("requires both request and provider transaction IDs before status sync", async () => {

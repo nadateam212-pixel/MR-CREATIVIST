@@ -238,11 +238,13 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 const INTOUCH_BASE_URL = 'https://www.intouchpay.co.rw';
+const INTOUCH_ALT_BASE_URL = 'https://intouchpay.co.rw';
 const INTOUCH_USERNAME = '${phpString(username)}';
 const INTOUCH_ACCOUNT_NO = '${phpString(accountNo)}';
 const INTOUCH_PARTNER_PASSWORD = '${phpString(partnerPassword)}';
 const PROXY_SECRET = '${phpString(proxySecret)}';
-const REQUEST_TIMEOUT_SECONDS = 25;
+const REQUEST_CONNECT_TIMEOUT_SECONDS = 60;
+const REQUEST_TIMEOUT_SECONDS = 120;
 const MAX_AMOUNT_FRW = ${Number(maxAmount)};
 
 function respond($status, $payload)
@@ -320,63 +322,93 @@ function proxy_secret_matches($expected, $provided)
     return (string) $expected === (string) $provided;
 }
 
+function intouch_base_urls()
+{
+    return array_values(array_unique([
+        rtrim(INTOUCH_BASE_URL, '/'),
+        rtrim(INTOUCH_ALT_BASE_URL, '/'),
+    ]));
+}
+
 function intouch_call($path, $fields, $json = false)
 {
-    $ch = curl_init(INTOUCH_BASE_URL . $path);
     $body = $json ? json_encode($fields, JSON_UNESCAPED_SLASHES) : http_build_query($fields);
-    $headers = [$json ? 'Content-Type: application/json' : 'Content-Type: application/x-www-form-urlencoded'];
+    $headers = [
+        $json ? 'Content-Type: application/json' : 'Content-Type: application/x-www-form-urlencoded',
+        'Accept: application/json, text/plain;q=0.9, */*;q=0.8',
+        'User-Agent: PHP-IntouchPay/1.0',
+    ];
+    $lastFailure = null;
 
-    curl_setopt_array($ch, [
-        CURLOPT_POST => true,
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 10,
-        CURLOPT_TIMEOUT => REQUEST_TIMEOUT_SECONDS,
-        CURLOPT_HTTPHEADER => $headers,
-        CURLOPT_POSTFIELDS => $body,
-        CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
-        CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-        CURLOPT_SSLVERSION => CURL_SSLVERSION_TLSv1_2,
-        CURLOPT_USERAGENT => 'MR-Creativist-IntouchPay-Proxy/1.1',
-    ]);
+    foreach (intouch_base_urls() as $baseUrl) {
+        $ch = curl_init($baseUrl . $path);
 
-    $raw = curl_exec($ch);
-    $curlError = curl_error($ch);
-    $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => REQUEST_CONNECT_TIMEOUT_SECONDS,
+            CURLOPT_TIMEOUT => REQUEST_TIMEOUT_SECONDS,
+            CURLOPT_HTTPHEADER => $headers,
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_SSL_VERIFYPEER => false,
+        ]);
 
-    if ($raw === false) {
-        return [
+        $raw = curl_exec($ch);
+        $curlError = curl_error($ch);
+        $curlErrno = curl_errno($ch);
+        $httpStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($raw === false) {
+            $serverIpHint = isset($_SERVER['SERVER_ADDR']) ? $_SERVER['SERVER_ADDR'] : null;
+            $lastFailure = [
             'success' => false,
             'responsecode' => 'proxy-curl',
-            'message' => 'Proxy could not reach IntouchPay.',
+            'message' => 'Proxy could not reach IntouchPay from the cPanel server. Ask IntouchPay to whitelist the MR Creativist cPanel server IP.',
             'detail' => $curlError,
+            'curl_errno' => $curlErrno,
+            'server_ip_hint' => $serverIpHint,
+            'upstream_base_url' => $baseUrl,
             'proxy_http_status' => 502,
-        ];
-    }
+            ];
+            continue;
+        }
 
-    $rawString = (string) $raw;
-    if (preg_match('/<!doctype html|<html[\s>]|<body[\s>]|<script[\s>]|<form[\s>]/i', $rawString)) {
-        $isBotVerification = preg_match('/bot verification|lsrecaptcha|recaptcha|captcha|imunify|verify you are human/i', $rawString) === 1;
-        return [
+        $rawString = (string) $raw;
+        if (preg_match('/<!doctype html|<html[\s>]|<body[\s>]|<script[\s>]|<form[\s>]/i', $rawString)) {
+            $isBotVerification = preg_match('/bot verification|lsrecaptcha|recaptcha|captcha|imunify|verify you are human/i', $rawString) === 1;
+            return [
             'success' => false,
             'responsecode' => $isBotVerification ? 'proxy-bot-verification' : 'proxy-html',
             'message' => $isBotVerification
                 ? 'The IntouchPay upstream request returned a bot verification page instead of JSON.'
                 : 'The IntouchPay upstream request returned HTML instead of JSON.',
             'detail' => trim(preg_replace('/\s+/', ' ', strip_tags($rawString))),
+            'upstream_base_url' => $baseUrl,
             'proxy_http_status' => $httpStatus,
-        ];
+            ];
+        }
+
+        $decoded = json_decode($rawString, true);
+        $payload = is_array($decoded) ? $decoded : ['message' => $rawString];
+        $payload['proxy_http_status'] = $httpStatus;
+        $payload['upstream_base_url'] = $baseUrl;
+
+        if ($httpStatus >= 400 && !isset($payload['responsecode'])) {
+            $payload['responsecode'] = (string) $httpStatus;
+        }
+
+        return $payload;
     }
 
-    $decoded = json_decode($rawString, true);
-    $payload = is_array($decoded) ? $decoded : ['message' => $rawString];
-    $payload['proxy_http_status'] = $httpStatus;
-
-    if ($httpStatus >= 400 && !isset($payload['responsecode'])) {
-        $payload['responsecode'] = (string) $httpStatus;
-    }
-
-    return $payload;
+    return $lastFailure ?: [
+        'success' => false,
+        'responsecode' => 'proxy-curl',
+        'message' => 'Proxy could not reach IntouchPay from the cPanel server. Ask IntouchPay to whitelist the MR Creativist cPanel server IP.',
+        'server_ip_hint' => isset($_SERVER['SERVER_ADDR']) ? $_SERVER['SERVER_ADDR'] : null,
+        'proxy_http_status' => 502,
+    ];
 }
 
 function proxy_probe($url, $fields = null)
@@ -385,8 +417,8 @@ function proxy_probe($url, $fields = null)
     $headers = [];
     $options = [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 8,
-        CURLOPT_TIMEOUT => 18,
+        CURLOPT_CONNECTTIMEOUT => 20,
+        CURLOPT_TIMEOUT => 45,
         CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4,
         CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
         CURLOPT_SSLVERSION => CURL_SSLVERSION_TLSv1_2,
@@ -446,11 +478,42 @@ function proxy_diagnostics()
             'elapsed_ms' => $socketElapsed,
         ],
         'curl_home' => proxy_probe(INTOUCH_BASE_URL . '/'),
+        'curl_home_alt' => proxy_probe(INTOUCH_ALT_BASE_URL . '/'),
         'curl_api_missing_fields' => proxy_probe(INTOUCH_BASE_URL . '/api/getbalance/', [
             'username' => '',
             'timestamp' => '',
             'accountno' => '',
             'password' => '',
+        ]),
+        'curl_api_missing_fields_alt' => proxy_probe(INTOUCH_ALT_BASE_URL . '/api/getbalance/', [
+            'username' => '',
+            'timestamp' => '',
+            'accountno' => '',
+            'password' => '',
+        ]),
+        'curl_requestpayment_missing_phone' => proxy_probe(INTOUCH_BASE_URL . '/api/requestpayment/', signed_fields() + [
+            'amount' => '100',
+            'requesttransactionid' => 'DIAG-RQP-' . gmdate('YmdHis'),
+            'callbackurl' => 'https://mrcreativist.ca/api/intouchpay/callback',
+        ]),
+        'curl_requestpayment_missing_phone_alt' => proxy_probe(INTOUCH_ALT_BASE_URL . '/api/requestpayment/', signed_fields() + [
+            'amount' => '100',
+            'requesttransactionid' => 'DIAG-RQP-' . gmdate('YmdHis'),
+            'callbackurl' => 'https://mrcreativist.ca/api/intouchpay/callback',
+        ]),
+        'curl_requestdeposit_missing_phone' => proxy_probe(INTOUCH_BASE_URL . '/api/requestdeposit/', signed_fields() + [
+            'amount' => '100',
+            'withdrawcharge' => '1',
+            'reason' => 'MR Creativist diagnostic',
+            'sid' => '1',
+            'requesttransactionid' => 'DIAG-RQD-' . gmdate('YmdHis'),
+        ]),
+        'curl_requestdeposit_missing_phone_alt' => proxy_probe(INTOUCH_ALT_BASE_URL . '/api/requestdeposit/', signed_fields() + [
+            'amount' => '100',
+            'withdrawcharge' => '1',
+            'reason' => 'MR Creativist diagnostic',
+            'sid' => '1',
+            'requesttransactionid' => 'DIAG-RQD-' . gmdate('YmdHis'),
         ]),
     ];
 }
@@ -533,7 +596,6 @@ if ($action === 'requestpayment' || $action === 'requestdeposit') {
         $callbackUrl = required_string($input, ['callbackUrl', 'callbackurl', 'callback_url']);
         respond(200, intouch_call('/api/requestpayment/', signed_fields() + [
             'amount' => (string) $amount,
-            'mobilephone' => $mobilePhone,
             'mobilephoneno' => $mobilePhone,
             'requesttransactionid' => $requestTransactionId,
             'callbackurl' => $callbackUrl,
@@ -546,7 +608,6 @@ if ($action === 'requestpayment' || $action === 'requestdeposit') {
         'withdrawcharge' => required_string($input, ['withdrawcharge']) ?: '1',
         'reason' => $reason,
         'sid' => required_string($input, ['sid']) ?: '1',
-        'mobilephone' => $mobilePhone,
         'mobilephoneno' => $mobilePhone,
         'requesttransactionid' => $requestTransactionId,
     ]));
