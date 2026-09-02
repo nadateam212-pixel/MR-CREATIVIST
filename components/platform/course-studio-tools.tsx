@@ -294,15 +294,17 @@ export function CourseStudioTools({
   }
 
   return (
-    <div className="content-frame space-y-6">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+    <div className="content-frame space-y-6" data-publisher-version="guided-2026">
+      <div className="rounded-2xl border border-[hsl(var(--primary))]/25 bg-gradient-to-br from-[hsl(var(--primary))]/15 via-[hsl(var(--card))] to-[hsl(var(--card))] p-5 sm:p-7">
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex flex-wrap gap-2">
             <Badge className={statusTone(course.status)}>{course.status.replaceAll("_", " ")}</Badge>
             <Badge>{totalLessons} lessons</Badge>
             <Badge>{course.category}</Badge>
           </div>
-          <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{course.title}</h1>
+          <p className="mt-3 text-xs font-black uppercase tracking-[0.18em] text-[hsl(var(--primary))]">Course editing studio</p>
+          <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">{course.title}</h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-[hsl(var(--muted-foreground))]">{course.shortDescription}</p>
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-[hsl(var(--muted-foreground))]"><span>First published: {course.publishedAt ? formatDate(course.publishedAt) : "Not published yet"}</span><span>Last updated: {formatDate(course.updatedAt)}</span></div>
         </div>
@@ -335,8 +337,9 @@ export function CourseStudioTools({
           </Button>
         </div>
       </div>
+      </div>
 
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-3 md:grid-cols-4">
         {[
           { label: "Modules", value: course.modules.length, icon: BookOpen },
           { label: "Lessons", value: totalLessons, icon: Video },
