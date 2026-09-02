@@ -268,18 +268,8 @@ export function EasyCoursePublisher({
         description,
         outcomes: Array.isArray(result.learningOutcomes) ? result.learningOutcomes.join("\n") : current.outcomes
       }));
-      if (Array.isArray(result.modules) && result.modules.length) {
-        setSections(result.modules.map((module: { title?: string; lessons?: string[] }) => ({
-          title: String(module.title || "Course chapter"),
-          description: "",
-          lessons: (Array.isArray(module.lessons) ? module.lessons : []).map((title) => ({
-            title: String(title), description: "", videoUrl: "", durationMinutes: "", freePreview: false,
-            previewStartSeconds: "0", previewEndSeconds: "90"
-          }))
-        })));
-      }
       setSaveState("idle");
-      setMessage("AI draft added. Review and edit it before saving or publishing.");
+      setMessage("AI descriptions and learning outcomes added. Your chapters and lessons were not changed.");
     } catch {
       setSaveState("error");
       setMessage("SYSTEM IS DOWN, TRY AGAIN LATER");
@@ -747,7 +737,7 @@ export function EasyCoursePublisher({
                 <div className="flex items-center gap-3"><BookOpen className="size-5 text-[hsl(var(--primary))]" /><h2 className="text-xl font-black">Basic Information</h2></div>
                 <Button type="button" variant="outline" onClick={() => void writeCourseWithAI()} disabled={aiBusy}>
                   <Sparkles className={cn("size-4", aiBusy && "animate-pulse")} />
-                  {aiBusy ? "Writing course..." : "AI assist from title"}
+                  {aiBusy ? "Writing descriptions..." : "AI assist descriptions"}
                 </Button>
               </div>
               <div className="grid gap-4 md:grid-cols-2">
