@@ -28,7 +28,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { courseCategories } from "@/lib/course-categories";
 import {
-  googleDriveFileIdFromUrl,
   normalizedExternalVideoUrl
 } from "@/lib/video-sources";
 import { cn } from "@/lib/utils";
@@ -93,8 +92,13 @@ function friendlyCourseError(error: unknown) {
   return "SYSTEM IS DOWN, TRY AGAIN LATER";
 }
 
-function isDriveLink(value: string) {
-  return Boolean(googleDriveFileIdFromUrl(value));
+function isSupportedVideoLink(value: string) {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
 }
 
 function firstLesson(sections: SectionDraft[]) {
@@ -290,8 +294,8 @@ export function EasyCoursePublisher({
   const previewSource = normalizedExternalVideoUrl(
     preview.customPreviewUrl || previewLesson?.videoUrl || ""
   );
-  const driveLessonCount = allLessons.filter((lesson) =>
-    isDriveLink(lesson.videoUrl)
+  const linkedVideoCount = allLessons.filter((lesson) =>
+    isSupportedVideoLink(lesson.videoUrl)
   ).length;
 
   const checks = useMemo(() => {
@@ -302,12 +306,12 @@ export function EasyCoursePublisher({
       );
     const curriculumComplete = sections.length > 0 && allLessons.length > 0 &&
       sections.every((section) => section.title.trim().length >= 2 && section.lessons.length > 0 &&
-        section.lessons.every((lesson) => lesson.title.trim().length >= 2 && isDriveLink(lesson.videoUrl) && Number(lesson.durationMinutes) > 0));
+        section.lessons.every((lesson) => lesson.title.trim().length >= 2 && isSupportedVideoLink(lesson.videoUrl) && Number(lesson.durationMinutes) > 0));
     const previewComplete =
       preview.type === "none" ||
       (preview.type === "custom" &&
         (!preview.customPreviewUrl.trim() ||
-          isDriveLink(preview.customPreviewUrl))) ||
+          isSupportedVideoLink(preview.customPreviewUrl))) ||
       preview.type === "smart";
     const pricingComplete = pricing.type === "free" || Number(pricing.price) > 0;
     const resourcesComplete = true;
@@ -335,7 +339,7 @@ export function EasyCoursePublisher({
     ...sections.flatMap((section) => [
       section.title.trim().length < 2,
       section.lessons.length === 0,
-      ...section.lessons.flatMap((lesson) => [lesson.title.trim().length < 2, !isDriveLink(lesson.videoUrl), Number(lesson.durationMinutes) <= 0])
+      ...section.lessons.flatMap((lesson) => [lesson.title.trim().length < 2, !isSupportedVideoLink(lesson.videoUrl), Number(lesson.durationMinutes) <= 0])
     ]),
     !checks.previewComplete,
     !checks.pricingComplete
@@ -507,7 +511,11 @@ export function EasyCoursePublisher({
         return {
           title: lesson.title.trim() || "Untitled lesson",
           type: videoUrl ? "video" : "article",
-          sourceType: videoUrl ? "google-drive" : "text",
+          sourceType: videoUrl
+            ? normalized.provider === "google-drive"
+              ? "google-drive"
+              : "external-link"
+            : "text",
           durationMinutes: Number(lesson.durationMinutes) || 0,
           durationSeconds: (Number(lesson.durationMinutes) || 0) * 60,
           summary: lesson.description,
@@ -1040,24 +1048,23 @@ export function EasyCoursePublisher({
                           </label>
                           <label className="grid gap-2">
                             <FieldLabel required>
-                              Google Drive video link
+                              Video URL
                             </FieldLabel>
                             <Input
-                              aria-invalid={showValidation && !isDriveLink(lesson.videoUrl)}
-                              className={showValidation && !isDriveLink(lesson.videoUrl) ? "border-red-500 bg-red-500/5" : undefined}
+                              aria-invalid={showValidation && !isSupportedVideoLink(lesson.videoUrl)}
+                              className={showValidation && !isSupportedVideoLink(lesson.videoUrl) ? "border-red-500 bg-red-500/5" : undefined}
                               value={lesson.videoUrl}
                               onChange={(event) =>
                                 updateLesson(sectionIndex, lessonIndex, {
                                   videoUrl: event.target.value
                                 })
                               }
-                              placeholder="https://drive.google.com/file/d/..."
+                              placeholder="YouTube, Vimeo, Google Drive, MP4..."
                             />
                             {lesson.videoUrl &&
-                            !isDriveLink(lesson.videoUrl) ? (
+                            !isSupportedVideoLink(lesson.videoUrl) ? (
                               <span className="text-xs font-semibold text-amber-500">
-                                Paste a Google Drive file link for video
-                                lessons.
+                                Paste a valid YouTube, Vimeo, Google Drive, or direct video URL.
                               </span>
                             ) : null}
                           </label>
@@ -1521,7 +1528,7 @@ export function EasyCoursePublisher({
                   <div className="mt-4 grid gap-2 text-sm text-[hsl(var(--muted-foreground))]">
                     <span>{sections.length} sections</span>
                     <span>{allLessons.length} lessons</span>
-                    <span>{driveLessonCount} Google Drive video links</span>
+                    <span>{linkedVideoCount} video links</span>
                     <span>
                       {minutesToDuration(totalMinutes)} total duration
                     </span>
@@ -1566,7 +1573,7 @@ export function EasyCoursePublisher({
                 ok={allLessons.length > 0}
               />
               <CheckRow
-                label={`${driveLessonCount}/${allLessons.length || 1} Drive links`}
+                label={`${linkedVideoCount}/${allLessons.length || 1} video links`}
                 ok={checks.curriculumComplete}
               />
               <CheckRow
