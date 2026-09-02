@@ -213,11 +213,10 @@ export function JobsDirectory({ jobs, initialSelectedSlug }: { jobs: PublicJobPo
             {filtered.map((job) => (
               <article
                 key={job.slug}
-                className="reference-card flex min-h-0 flex-col p-4"
+                className="reference-card flex min-h-0 flex-col overflow-hidden"
               >
-                <div className="flex flex-1 flex-col gap-3">
-                  <div className="flex items-start gap-3">
-                    <span className="relative grid aspect-square size-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--muted))] text-lg font-black text-[hsl(var(--primary))] shadow-sm">
+                <div className="relative aspect-square w-full overflow-hidden bg-[hsl(var(--muted))]">
+                    <span className="grid size-full place-items-center text-4xl font-black text-[hsl(var(--primary))]">
                       {job.companyLogo ? (
                         <img
                           src={job.companyLogo}
@@ -229,8 +228,13 @@ export function JobsDirectory({ jobs, initialSelectedSlug }: { jobs: PublicJobPo
                         job.companyName?.[0] ?? "M"
                       )}
                     </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="reference-card-meta flex items-center gap-1 font-bold">
+                </div>
+                <div className="flex flex-1 flex-col gap-2.5 p-3">
+                    <div className="min-w-0">
+                      <h2 className="reference-card-title line-clamp-2 min-h-10">
+                        {job.title}
+                      </h2>
+                      <p className="reference-card-meta mt-1 flex items-center gap-1 font-bold">
                         <span className="truncate">{job.companyName}</span>
                         {job.isFeatured ? (
                           <VerifiedMark
@@ -239,34 +243,22 @@ export function JobsDirectory({ jobs, initialSelectedSlug }: { jobs: PublicJobPo
                           />
                         ) : null}
                       </p>
-                      <h2 className="reference-card-title mt-1 line-clamp-2 min-h-10">
-                        {job.title}
-                      </h2>
                     </div>
-                  </div>
-                  <div className="reference-card-meta grid gap-2">
+                  <div className="reference-card-meta flex items-center justify-between gap-3 border-t border-[hsl(var(--border))] pt-2">
                     <span className="flex items-center gap-1">
                       <MapPin className="size-3.5 text-[hsl(var(--primary))]" />
-                      {job.location}
+                      <span className="line-clamp-1">{job.location}</span>
                     </span>
-                    <span className="flex items-center gap-1">
+                    <span className="flex shrink-0 items-center gap-1 text-right">
                       <CalendarDays className="size-3.5 text-[hsl(var(--primary))]" />
                       {job.applicationDeadline
                         ? new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(job.applicationDeadline))
                         : "Open until filled"}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedJob(job)}
-                    className="flex w-full items-center justify-between rounded-lg border border-[hsl(var(--border))] px-3 py-2 text-left text-sm font-bold transition hover:border-[hsl(var(--primary))] hover:text-[hsl(var(--primary))]"
-                  >
-                    <span>Job Description</span>
-                    <ExternalLink className="size-3.5" />
-                  </button>
                   <div className="mt-auto">
                     <Button
-                      className="h-12 w-full rounded-xl bg-[hsl(var(--primary))] text-sm font-black tracking-[0.16em] text-[hsl(var(--primary-foreground))] shadow-lg shadow-[hsl(var(--primary))]/25 transition hover:-translate-y-0.5 hover:shadow-xl"
+                      className="h-9 w-full rounded-lg bg-[hsl(var(--primary))] text-xs font-black tracking-[0.12em] text-[hsl(var(--primary-foreground))] shadow-sm transition hover:-translate-y-0.5"
                       onClick={() => setSelectedJob(job)}
                     >
                       <ExternalLink className="size-4" />
