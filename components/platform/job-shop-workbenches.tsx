@@ -216,9 +216,18 @@ export function JobsDirectory({ jobs, initialSelectedSlug }: { jobs: PublicJobPo
                 className="reference-card flex min-h-0 flex-col p-4"
               >
                 <div className="flex flex-1 flex-col gap-3">
-                  <div className="flex items-start gap-2">
-                    <span className="grid size-7 shrink-0 place-items-center rounded bg-[hsl(var(--muted))] text-xs font-black text-[hsl(var(--primary))]">
-                      {job.companyName?.[0] ?? "M"}
+                  <div className="flex items-start gap-3">
+                    <span className="relative grid aspect-square size-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--muted))] text-lg font-black text-[hsl(var(--primary))] shadow-sm">
+                      {job.companyLogo ? (
+                        <img
+                          src={job.companyLogo}
+                          alt={`${job.companyName} job image`}
+                          className="size-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        job.companyName?.[0] ?? "M"
+                      )}
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="reference-card-meta flex items-center gap-1 font-bold">
