@@ -215,13 +215,15 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
   }
 
   return (
-    <div className="content-frame space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="content-frame space-y-6" data-publisher-version="guided-2026">
+      <div className="rounded-2xl border border-[hsl(var(--primary))]/25 bg-gradient-to-br from-[hsl(var(--primary))]/15 via-[hsl(var(--card))] to-[hsl(var(--card))] p-5 sm:p-7">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Badge>{form.status.replaceAll("_", " ")}</Badge>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight">
-            Edit product
+          <h1 className="mt-3 text-3xl font-black tracking-tight">
+            Product publishing studio
           </h1>
+          <p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">Update the listing, preview it, then save a draft or send it for review.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
@@ -240,11 +242,24 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
           </Button>
         </div>
       </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[
+          ["1", "Listing", "Name, category and description"],
+          ["2", "Price & delivery", "Price, stock and location"],
+          ["3", "Media & publish", "Images, preview and status"]
+        ].map(([number, title, detail]) => (
+          <div key={number} className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4">
+            <div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-full bg-[hsl(var(--primary))] text-sm font-black text-[hsl(var(--primary-foreground))]">{number}</span><div><p className="font-black">{title}</p><p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{detail}</p></div></div>
+          </div>
+        ))}
+      </div>
 
       <section className="grid gap-5 lg:grid-cols-[1fr_24rem]">
-        <Card>
+        <Card className="overflow-hidden rounded-2xl">
           <CardHeader>
-            <CardTitle>Listing details</CardTitle>
+            <CardTitle>Product information</CardTitle>
           </CardHeader>
           <CardContent>
             <form className="grid gap-4 md:grid-cols-2" onSubmit={submit}>
@@ -443,7 +458,7 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
           </CardContent>
         </Card>
 
-        <Card className="h-max">
+        <Card className="h-max overflow-hidden rounded-2xl lg:sticky lg:top-5">
           <CardHeader>
             <CardTitle>Image and preview</CardTitle>
           </CardHeader>

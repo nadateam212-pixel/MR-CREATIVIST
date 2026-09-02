@@ -64,16 +64,34 @@ function splitLines(value: string) {
     .filter(Boolean);
 }
 
-function currencyFromPrice(value?: string, fallback: StudioCurrency = "USD"): StudioCurrency {
-  const normalized = String(value ?? "").trim().toUpperCase();
-  if (normalized.startsWith("FRW") || normalized.endsWith("FRW") || normalized.includes(" FRW")) return "FRW";
-  if (normalized.startsWith("$") || normalized.startsWith("USD") || normalized.endsWith("USD")) return "USD";
+function currencyFromPrice(
+  value?: string,
+  fallback: StudioCurrency = "USD"
+): StudioCurrency {
+  const normalized = String(value ?? "")
+    .trim()
+    .toUpperCase();
+  if (
+    normalized.startsWith("FRW") ||
+    normalized.endsWith("FRW") ||
+    normalized.includes(" FRW")
+  )
+    return "FRW";
+  if (
+    normalized.startsWith("$") ||
+    normalized.startsWith("USD") ||
+    normalized.endsWith("USD")
+  )
+    return "USD";
 
   return fallback;
 }
 
 function price(value: string, currency: StudioCurrency = "USD") {
-  const normalized = value.trim().replace(/^(USD|FRW|\$)\s*/i, "").replace(/\s*(USD|FRW)$/i, "");
+  const normalized = value
+    .trim()
+    .replace(/^(USD|FRW|\$)\s*/i, "")
+    .replace(/\s*(USD|FRW)$/i, "");
   if (/^free$/i.test(normalized)) return currency === "FRW" ? "FRW 0" : "$0";
   const amount = normalized || "0";
   return currency === "FRW" ? `FRW ${amount}` : `$${amount}`;
@@ -87,14 +105,26 @@ function studioMoney(value: string) {
   return `$${trimmed}`;
 }
 
-function StudioMoney({ value, className = "" }: { value: string; className?: string }) {
-  return <span className={`font-semibold ${className}`}>{studioMoney(value)}</span>;
+function StudioMoney({
+  value,
+  className = ""
+}: {
+  value: string;
+  className?: string;
+}) {
+  return (
+    <span className={`font-semibold ${className}`}>{studioMoney(value)}</span>
+  );
 }
 
-function safeImage(value: string, fallback: string) {
-  const clean = value.trim();
-  if (clean.startsWith("data:image/")) return clean;
-  if (clean.startsWith("https://images.unsplash.com") || clean.startsWith("https://res.cloudinary.com")) return clean;
+function safeImage(value: unknown, fallback = "") {
+  const clean = String(value ?? "").trim();
+  if (
+    clean.startsWith("data:image/") ||
+    clean.startsWith("/") ||
+    /^https?:\/\//i.test(clean)
+  )
+    return clean;
 
   return fallback;
 }
@@ -143,13 +173,24 @@ type CourseCatalogRow = {
   status?: PublishingStatus | "base";
 };
 
-function persistedCourseLessonCount(course: { lessons?: unknown; lessonsCount?: unknown; modules?: { lessons?: unknown[] }[] }) {
+function persistedCourseLessonCount(course: {
+  lessons?: unknown;
+  lessonsCount?: unknown;
+  modules?: { lessons?: unknown[] }[];
+}) {
   const directLessons = Number(course.lessons ?? course.lessonsCount ?? 0);
   const moduleLessons = Array.isArray(course.modules)
-    ? course.modules.reduce((total, module) => total + (Array.isArray(module.lessons) ? module.lessons.length : 0), 0)
+    ? course.modules.reduce(
+        (total, module) =>
+          total + (Array.isArray(module.lessons) ? module.lessons.length : 0),
+        0
+      )
     : 0;
 
-  return Math.max(Number.isFinite(directLessons) ? directLessons : 0, moduleLessons);
+  return Math.max(
+    Number.isFinite(directLessons) ? directLessons : 0,
+    moduleLessons
+  );
 }
 
 export function ProductBuilder({
@@ -160,19 +201,19 @@ export function ProductBuilder({
   const [lastSlug, setLastSlug] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
-  const [productImages, setProductImages] = useState<string[]>([productImage]);
+  const [productImages, setProductImages] = useState<string[]>([]);
   const [form, setForm] = useState({
-    name: "Digital Creator Product",
-    type: "Digital",
-    category: "Templates",
-    price: "49",
-    compareAt: "89",
-    currency: "USD" as StudioCurrency,
-    stock: "250",
-    delivery: "Instant download",
-    location: "Kigali, Rwanda",
-    description: "A professionally prepared creator product with clear delivery instructions and seller support.",
-    tools: "Download file\nLicense key\nBuyer instructions\nSupport notes"
+    name: "",
+    type: "",
+    category: "",
+    price: "",
+    compareAt: "",
+    currency: "FRW" as StudioCurrency,
+    stock: "",
+    delivery: "",
+    location: "",
+    description: "",
+    tools: ""
   });
 
   function update(field: keyof typeof form, value: string) {
@@ -181,7 +222,9 @@ export function ProductBuilder({
 
   function uploadProductImage(file?: File) {
     if (!file) return;
-    readFileAsDataUrl(file, (value) => setProductImages((current) => [...current, value]));
+    readFileAsDataUrl(file, (value) =>
+      setProductImages((current) => [...current, value])
+    );
   }
 
   async function submit(status: "draft" | "submitted") {
@@ -194,9 +237,12 @@ export function ProductBuilder({
       ["Description", form.description],
       ["Price", form.price],
       ["Stock", form.stock],
-      ["Included tools", form.tools]
+      ["Included tools", form.tools],
+      ["Product image", productImages[0]]
     ];
-    const missing = requiredFields.filter(([, value]) => !String(value ?? "").trim()).map(([label]) => label);
+    const missing = requiredFields
+      .filter(([, value]) => !String(value ?? "").trim())
+      .map(([label]) => label);
     if (missing.length) {
       const nextMessage = `Missing required fields: ${missing.join(", ")}.`;
       setMessage(nextMessage);
@@ -205,7 +251,11 @@ export function ProductBuilder({
     }
 
     setBusy(status);
-    setMessage(status === "submitted" ? "Submitting product for admin review..." : "Saving product draft...");
+    setMessage(
+      status === "submitted"
+        ? "Submitting product for admin review..."
+        : "Saving product draft..."
+    );
 
     try {
       const response = await fetch("/api/products", {
@@ -216,13 +266,16 @@ export function ProductBuilder({
           type: form.type,
           category: form.category,
           price: Number(String(form.price).replace(/[^\d.]/g, "")) || 0,
-          compareAtPrice: Number(String(form.compareAt).replace(/[^\d.]/g, "")) || undefined,
+          compareAtPrice:
+            Number(String(form.compareAt).replace(/[^\d.]/g, "")) || undefined,
           currency: form.currency,
           sellerName,
           stock: Number(form.stock) || 0,
           delivery: form.delivery,
           location: form.location,
-          images: productImages.map((image) => safeImage(image, productImage)),
+          images: productImages
+            .map((image) => safeImage(image))
+            .filter(Boolean),
           description: form.description,
           tools: splitLines(form.tools),
           tags: splitLines(form.tools).slice(0, 4),
@@ -231,14 +284,19 @@ export function ProductBuilder({
       });
       const product = await response.json();
 
-      if (!response.ok) throw new Error(product.error ?? "Product save failed.");
+      if (!response.ok)
+        throw new Error(product.error ?? "Product save failed.");
 
       setLastSlug(product.slug);
-      const nextMessage = status === "submitted" ? "Product submitted. Admin can approve, verify, and publish it." : "Product draft saved.";
+      const nextMessage =
+        status === "submitted"
+          ? "Product submitted. Admin can approve, verify, and publish it."
+          : "Product draft saved.";
       setMessage(nextMessage);
       toast.success(nextMessage);
     } catch (error) {
-      const nextMessage = error instanceof Error ? error.message : "Product save failed.";
+      const nextMessage =
+        error instanceof Error ? error.message : "Product save failed.";
       setMessage(nextMessage);
       toast.error(nextMessage);
     } finally {
@@ -247,13 +305,32 @@ export function ProductBuilder({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-publisher-version="guided-2026">
+      <div className="rounded-2xl border border-[hsl(var(--primary))]/25 bg-gradient-to-br from-[hsl(var(--primary))]/15 via-[hsl(var(--card))] to-[hsl(var(--card))] p-5 sm:p-7">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <Badge>Private draft</Badge>
+            <h1 className="mt-3 text-3xl font-black tracking-tight">Product publishing studio</h1>
+            <p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">Add the essentials, preview the listing, then save it or send it for review.</p>
+          </div>
+          <Button type="button" variant="outline" onClick={() => void submit("draft")} disabled={Boolean(busy)}>
+            <Save className="size-4" /> Save draft
+          </Button>
+        </div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[["1", "Describe it"], ["2", "Price & delivery"], ["3", "Preview & submit"]].map(([number, label]) => (
+          <div key={number} className="flex items-center gap-3 rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 font-black">
+            <span className="grid size-8 place-items-center rounded-full bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]">{number}</span>{label}
+          </div>
+        ))}
+      </div>
       <section className="grid gap-4 lg:grid-cols-[1fr_0.75fr]">
-        <Card>
+        <Card className="overflow-hidden rounded-2xl">
           <CardHeader>
             <div className="flex items-center gap-3">
               <Package className="size-5 text-[hsl(var(--primary))]" />
-              <CardTitle>Create product</CardTitle>
+              <CardTitle>Product information</CardTitle>
             </div>
           </CardHeader>
           <CardContent className="grid gap-4 md:grid-cols-2">
@@ -262,6 +339,7 @@ export function ProductBuilder({
               <Input
                 value={form.name}
                 onChange={(event) => update("name", event.target.value)}
+                placeholder="Product name"
                 required
                 minLength={3}
               />
@@ -271,6 +349,7 @@ export function ProductBuilder({
               <Input
                 value={form.category}
                 onChange={(event) => update("category", event.target.value)}
+                placeholder="Product category"
                 required
                 minLength={2}
               />
@@ -283,6 +362,9 @@ export function ProductBuilder({
                 required
                 className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
               >
+                <option value="" disabled>
+                  Select product type
+                </option>
                 {[
                   "Digital",
                   "Physical",
@@ -299,13 +381,20 @@ export function ProductBuilder({
               <Input
                 value={form.delivery}
                 onChange={(event) => update("delivery", event.target.value)}
+                placeholder="Delivery method"
                 required
                 minLength={2}
               />
             </label>
             <label className="grid gap-2 text-sm font-medium">
               Location
-              <Input value={form.location} onChange={(event) => update("location", event.target.value)} required minLength={2} placeholder="Kigali, Rwanda" />
+              <Input
+                value={form.location}
+                onChange={(event) => update("location", event.target.value)}
+                required
+                minLength={2}
+                placeholder="Product location"
+              />
             </label>
             <label className="grid gap-2 text-sm font-medium">
               Price
@@ -313,6 +402,7 @@ export function ProductBuilder({
                 value={form.price}
                 onChange={(event) => update("price", event.target.value)}
                 inputMode="decimal"
+                placeholder="Price"
                 required
               />
             </label>
@@ -322,13 +412,19 @@ export function ProductBuilder({
                 value={form.compareAt}
                 onChange={(event) => update("compareAt", event.target.value)}
                 inputMode="decimal"
+                placeholder="Compare price (optional)"
               />
             </label>
             <label className="grid gap-2 text-sm font-medium">
               Currency
               <select
                 value={form.currency}
-                onChange={(event) => setForm((current) => ({ ...current, currency: event.target.value as StudioCurrency }))}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    currency: event.target.value as StudioCurrency
+                  }))
+                }
                 className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
               >
                 <option value="USD">USD</option>
@@ -341,19 +437,69 @@ export function ProductBuilder({
                 value={form.stock}
                 onChange={(event) => update("stock", event.target.value)}
                 inputMode="numeric"
+                placeholder="Available stock"
                 required
               />
             </label>
             <div className="grid gap-2 text-sm font-medium md:col-span-2">
               Product gallery
               <div className="grid grid-cols-2 gap-3 rounded-md border border-[hsl(var(--border))] p-3 sm:grid-cols-4">
-                {productImages.map((image, index) => <div key={`${image}-${index}`} className="relative overflow-hidden rounded-md border border-[hsl(var(--border))]"><img src={safeImage(image, productImage)} alt="" className="aspect-square w-full object-cover" /><button type="button" onClick={() => setProductImages((current) => current.filter((_, itemIndex) => itemIndex !== index))} className="absolute right-1 top-1 grid size-7 place-items-center rounded-md bg-black/70 text-white" aria-label={`Remove image ${index + 1}`}><Trash2 className="size-3.5" /></button>{index === 0 ? <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">Cover</span> : null}</div>)}
-                <label className="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-[hsl(var(--border))]"><Plus className="size-5" /><span className="text-xs">Add images</span><input type="file" accept="image/*" multiple className="sr-only" onChange={(event) => Array.from(event.target.files ?? []).forEach(uploadProductImage)} /></label>
+                {productImages.map((image, index) => (
+                  <div
+                    key={`${image}-${index}`}
+                    className="relative overflow-hidden rounded-md border border-[hsl(var(--border))]"
+                  >
+                    <img
+                      src={safeImage(image, productImage)}
+                      alt=""
+                      className="aspect-square w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProductImages((current) =>
+                          current.filter((_, itemIndex) => itemIndex !== index)
+                        )
+                      }
+                      className="absolute right-1 top-1 grid size-7 place-items-center rounded-md bg-black/70 text-white"
+                      aria-label={`Remove image ${index + 1}`}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                    {index === 0 ? (
+                      <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        Cover
+                      </span>
+                    ) : null}
+                  </div>
+                ))}
+                <label className="grid aspect-square cursor-pointer place-items-center rounded-md border border-dashed border-[hsl(var(--border))]">
+                  <Plus className="size-5" />
+                  <span className="text-xs">Add images</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="sr-only"
+                    onChange={(event) =>
+                      Array.from(event.target.files ?? []).forEach(
+                        uploadProductImage
+                      )
+                    }
+                  />
+                </label>
               </div>
             </div>
             <label className="grid gap-2 text-sm font-medium md:col-span-2">
               Product description
-              <textarea value={form.description} onChange={(event) => update("description", event.target.value)} required minLength={20} className="min-h-32 rounded-md border border-[hsl(var(--border))] bg-transparent p-3 outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]" />
+              <textarea
+                value={form.description}
+                onChange={(event) => update("description", event.target.value)}
+                required
+                minLength={20}
+                placeholder="Describe the product, delivery, and buyer support"
+                className="min-h-32 rounded-md border border-[hsl(var(--border))] bg-transparent p-3 outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+              />
             </label>
             <label className="grid gap-2 text-sm font-medium md:col-span-2">
               Included tools
@@ -361,6 +507,7 @@ export function ProductBuilder({
                 value={form.tools}
                 onChange={(event) => update("tools", event.target.value)}
                 required
+                placeholder="One included item per line"
                 className="min-h-32 rounded-md border border-[hsl(var(--border))] bg-transparent p-3 outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
               />
             </label>
@@ -374,23 +521,58 @@ export function ProductBuilder({
           <CardContent className="space-y-4">
             <div className="rounded-lg border border-[hsl(var(--border))] p-4">
               <div className="mb-4 overflow-hidden rounded-md border border-[hsl(var(--border))]">
-                <img src={safeImage(productImages[0], productImage)} alt={form.name} className="aspect-[4/3] w-full object-cover" />
+                {productImages[0] ? (
+                  <img
+                    src={safeImage(productImages[0])}
+                    alt={form.name || "Product preview"}
+                    className="aspect-[4/3] w-full object-cover"
+                  />
+                ) : (
+                  <div className="grid aspect-[4/3] place-items-center text-sm font-semibold text-[hsl(var(--muted-foreground))]">
+                    Add a product cover image
+                  </div>
+                )}
               </div>
               <Badge>{form.type}</Badge>
-              <h2 className="mt-3 text-xl font-semibold">{form.name}</h2>
+              <h2 className="mt-3 text-xl font-semibold">
+                {form.name || "Product preview"}
+              </h2>
               <p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">
-                {price(form.price, form.currency)} - {form.location} - {form.stock || 0} in
-                stock
+                {price(form.price, form.currency)} -{" "}
+                {form.location || "Location"} - {form.stock || 0} in stock
               </p>
             </div>
             <div className="grid gap-2">
-              <Button onClick={() => void submit("submitted")} disabled={Boolean(busy)}>
-                {busy === "submitted" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-                {busy === "submitted" ? "Submitting..." : lastSlug && message.includes("submitted") ? "Submitted" : "Submit for review"}
+              <Button
+                onClick={() => void submit("submitted")}
+                disabled={Boolean(busy)}
+              >
+                {busy === "submitted" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Send className="size-4" />
+                )}
+                {busy === "submitted"
+                  ? "Submitting..."
+                  : lastSlug && message.includes("submitted")
+                    ? "Submitted"
+                    : "Submit for review"}
               </Button>
-              <Button variant="outline" onClick={() => void submit("draft")} disabled={Boolean(busy)}>
-                {busy === "draft" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                {busy === "draft" ? "Saving..." : lastSlug && message.includes("draft") ? "Saved draft" : "Save draft"}
+              <Button
+                variant="outline"
+                onClick={() => void submit("draft")}
+                disabled={Boolean(busy)}
+              >
+                {busy === "draft" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Save className="size-4" />
+                )}
+                {busy === "draft"
+                  ? "Saving..."
+                  : lastSlug && message.includes("draft")
+                    ? "Saved draft"
+                    : "Save draft"}
               </Button>
             </div>
             {lastSlug ? (
@@ -473,7 +655,9 @@ export function CourseBuilder({
       ["Chapters", form.chapters],
       ["Tools", form.tools]
     ];
-    const missing = requiredFields.filter(([, value]) => !String(value ?? "").trim()).map(([label]) => label);
+    const missing = requiredFields
+      .filter(([, value]) => !String(value ?? "").trim())
+      .map(([label]) => label);
     if (missing.length) {
       const nextMessage = `Missing required fields: ${missing.join(", ")}.`;
       setMessage(nextMessage);
@@ -482,7 +666,9 @@ export function CourseBuilder({
     }
 
     setBusy(status);
-    setMessage(status === "published" ? "Publishing course..." : "Saving course draft...");
+    setMessage(
+      status === "published" ? "Publishing course..." : "Saving course draft..."
+    );
     const slug = createCourse({
       title: form.title,
       level: form.level,
@@ -504,7 +690,8 @@ export function CourseBuilder({
 
     setLastSlug(slug);
     setBusy("");
-    const nextMessage = status === "published" ? "Course published." : "Course draft saved.";
+    const nextMessage =
+      status === "published" ? "Course published." : "Course draft saved.";
     setMessage(nextMessage);
     toast.success(nextMessage);
   }
@@ -586,7 +773,12 @@ export function CourseBuilder({
               Currency
               <select
                 value={form.currency}
-                onChange={(event) => setForm((current) => ({ ...current, currency: event.target.value as StudioCurrency }))}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    currency: event.target.value as StudioCurrency
+                  }))
+                }
                 className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
               >
                 <option value="USD">USD</option>
@@ -614,13 +806,24 @@ export function CourseBuilder({
               Cover image
               <div className="grid gap-3 rounded-md border border-[hsl(var(--border))] p-3 sm:grid-cols-[10rem_1fr] sm:items-center">
                 <div className="overflow-hidden rounded-md border border-[hsl(var(--border))]">
-                  <img src={safeImage(form.image, courseImage)} alt="" className="aspect-video w-full object-cover" />
+                  <img
+                    src={safeImage(form.image, courseImage)}
+                    alt=""
+                    className="aspect-video w-full object-cover"
+                  />
                 </div>
                 <Button asChild type="button" variant="outline">
                   <label className="cursor-pointer">
                     <FileImage className="size-4" />
                     Upload
-                    <input type="file" accept="image/*" className="sr-only" onChange={(event) => uploadCourseImage(event.target.files?.[0])} />
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={(event) =>
+                        uploadCourseImage(event.target.files?.[0])
+                      }
+                    />
                   </label>
                 </Button>
               </div>
@@ -672,8 +875,8 @@ export function CourseBuilder({
               <Badge>{form.level}</Badge>
               <h2 className="mt-3 text-xl font-semibold">{form.title}</h2>
               <p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">
-                {price(form.price, form.currency)} - {form.duration} - {form.lessons || 0}{" "}
-                lessons
+                {price(form.price, form.currency)} - {form.duration} -{" "}
+                {form.lessons || 0} lessons
               </p>
             </div>
             <div className="grid gap-2">
@@ -681,13 +884,36 @@ export function CourseBuilder({
                 <Sparkles className="size-4" />
                 Generate outline and quiz plan
               </Button>
-              <Button onClick={() => submit("published")} disabled={Boolean(busy)}>
-                {busy === "published" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-                {busy === "published" ? "Publishing..." : lastSlug && message.includes("published") ? "Published" : "Publish to courses"}
+              <Button
+                onClick={() => submit("published")}
+                disabled={Boolean(busy)}
+              >
+                {busy === "published" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Send className="size-4" />
+                )}
+                {busy === "published"
+                  ? "Publishing..."
+                  : lastSlug && message.includes("published")
+                    ? "Published"
+                    : "Publish to courses"}
               </Button>
-              <Button variant="outline" onClick={() => submit("draft")} disabled={Boolean(busy)}>
-                {busy === "draft" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-                {busy === "draft" ? "Saving..." : lastSlug && message.includes("draft") ? "Saved draft" : "Save draft"}
+              <Button
+                variant="outline"
+                onClick={() => submit("draft")}
+                disabled={Boolean(busy)}
+              >
+                {busy === "draft" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Save className="size-4" />
+                )}
+                {busy === "draft"
+                  ? "Saving..."
+                  : lastSlug && message.includes("draft")
+                    ? "Saved draft"
+                    : "Save draft"}
               </Button>
             </div>
             {lastSlug ? (
@@ -814,7 +1040,8 @@ export function InstructorCourseStudio({
     title: "New lesson",
     durationMinutes: "20",
     summary: "What learners should understand after this lesson.",
-    content: "Add instructor notes, step-by-step guidance, examples, and learner instructions.",
+    content:
+      "Add instructor notes, step-by-step guidance, examples, and learner instructions.",
     videoUrl: "",
     imageUrl: "",
     assetId: ""
@@ -842,7 +1069,8 @@ export function InstructorCourseStudio({
     optionC: "Memorize only the title",
     optionD: "Disable progress tracking",
     correctIndex: "0",
-    explanation: "The learner should prove understanding through practical application."
+    explanation:
+      "The learner should prove understanding through practical application."
   });
   const [outlineLoading, setOutlineLoading] = useState(false);
   const [aiQuizLoading, setAiQuizLoading] = useState(false);
@@ -852,27 +1080,37 @@ export function InstructorCourseStudio({
   const [lastSyncedAt, setLastSyncedAt] = useState("");
 
   const selectedCourse = useMemo(
-    () => (selectedSlug ? createdCourses.find((course) => course.slug === selectedSlug) ?? null : null),
+    () =>
+      selectedSlug
+        ? (createdCourses.find((course) => course.slug === selectedSlug) ??
+          null)
+        : null,
     [createdCourses, selectedSlug]
   );
   const selectedChapters = useMemo(
-    () => (selectedSlug ? courseChapters[selectedSlug] ?? [] : []),
+    () => (selectedSlug ? (courseChapters[selectedSlug] ?? []) : []),
     [courseChapters, selectedSlug]
   );
   const selectedLessons = useMemo(
-    () => (selectedSlug ? courseLessons[selectedSlug] ?? [] : []),
+    () => (selectedSlug ? (courseLessons[selectedSlug] ?? []) : []),
     [courseLessons, selectedSlug]
   );
   const selectedAssets = useMemo(
-    () => (selectedSlug ? courseAssets.filter((asset) => asset.courseSlug === selectedSlug) : []),
+    () =>
+      selectedSlug
+        ? courseAssets.filter((asset) => asset.courseSlug === selectedSlug)
+        : [],
     [courseAssets, selectedSlug]
   );
   const selectedQuizzes = useMemo(
-    () => (selectedSlug ? courseQuizzes.filter((quiz) => quiz.courseSlug === selectedSlug) : []),
+    () =>
+      selectedSlug
+        ? courseQuizzes.filter((quiz) => quiz.courseSlug === selectedSlug)
+        : [],
     [courseQuizzes, selectedSlug]
   );
   const selectedStudents = useMemo(
-    () => (selectedSlug ? studentCourseRecords[selectedSlug] ?? [] : []),
+    () => (selectedSlug ? (studentCourseRecords[selectedSlug] ?? []) : []),
     [selectedSlug, studentCourseRecords]
   );
   const publishReady =
@@ -891,7 +1129,13 @@ export function InstructorCourseStudio({
       assets: selectedAssets,
       quizzes: selectedQuizzes
     });
-  }, [selectedAssets, selectedChapters, selectedCourse, selectedLessons, selectedQuizzes]);
+  }, [
+    selectedAssets,
+    selectedChapters,
+    selectedCourse,
+    selectedLessons,
+    selectedQuizzes
+  ]);
 
   function update(field: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -912,7 +1156,11 @@ export function InstructorCourseStudio({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           topic: `${form.title}. Category: ${form.category}. Build chapters, lessons, outcomes, quiz checkpoints, and document resources.`,
-          level: form.level.toLowerCase().includes("advanced") ? "advanced" : form.level.toLowerCase().includes("intermediate") ? "intermediate" : "beginner"
+          level: form.level.toLowerCase().includes("advanced")
+            ? "advanced"
+            : form.level.toLowerCase().includes("intermediate")
+              ? "intermediate"
+              : "beginner"
         })
       });
       const result = await response.json();
@@ -927,12 +1175,26 @@ export function InstructorCourseStudio({
         title: result.title || current.title,
         duration: result.duration || current.duration,
         level: result.level || current.level,
-        outcomes: (result.learningOutcomes ?? []).join("\n") || current.outcomes,
-        chapters: modules.map((module: { title?: string }) => module.title).filter(Boolean).join("\n") || current.chapters,
-        lessons: String(modules.reduce((total: number, module: { lessons?: string[] }) => total + (module.lessons?.length ?? 0), 0) || current.lessons),
-        tools: "MrCreativist.AI outline\nChapter documents\nVideo uploads\nImage uploads\nAuto quiz generation\nFinal tests\nAssignments\nCertificate"
+        outcomes:
+          (result.learningOutcomes ?? []).join("\n") || current.outcomes,
+        chapters:
+          modules
+            .map((module: { title?: string }) => module.title)
+            .filter(Boolean)
+            .join("\n") || current.chapters,
+        lessons: String(
+          modules.reduce(
+            (total: number, module: { lessons?: string[] }) =>
+              total + (module.lessons?.length ?? 0),
+            0
+          ) || current.lessons
+        ),
+        tools:
+          "MrCreativist.AI outline\nChapter documents\nVideo uploads\nImage uploads\nAuto quiz generation\nFinal tests\nAssignments\nCertificate"
       }));
-      setAssetUploadMessage("MrCreativist.AI generated the course chapters, outcomes, lesson count, and tool plan.");
+      setAssetUploadMessage(
+        "MrCreativist.AI generated the course chapters, outcomes, lesson count, and tool plan."
+      );
       toast.success("AI course outline generated.");
     } catch (error) {
       setForm((current) => ({
@@ -943,95 +1205,132 @@ export function InstructorCourseStudio({
         tools:
           "Image upload\nVideo upload\nBook upload\nChapter locks\nAI quiz generation\nFinal tests\nStudent score tracking\nCertificate designer"
       }));
-      setAssetUploadMessage(error instanceof Error ? `${error.message} Local outline applied.` : "Local outline applied.");
-      toast.error(error instanceof Error ? `${error.message} Local outline applied.` : "Local outline applied.");
+      setAssetUploadMessage(
+        error instanceof Error
+          ? `${error.message} Local outline applied.`
+          : "Local outline applied."
+      );
+      toast.error(
+        error instanceof Error
+          ? `${error.message} Local outline applied.`
+          : "Local outline applied."
+      );
     } finally {
       setOutlineLoading(false);
     }
   }
 
-  const syncCourseToDatabase = useCallback(async (
-    slug = selectedSlug ?? "",
-    status?: PublishingStatus,
-    options: { silent?: boolean; successMessage?: string } = {}
-  ) => {
-    if (!slug || courseSyncing) return;
+  const syncCourseToDatabase = useCallback(
+    async (
+      slug = selectedSlug ?? "",
+      status?: PublishingStatus,
+      options: { silent?: boolean; successMessage?: string } = {}
+    ) => {
+      if (!slug || courseSyncing) return;
 
-    const state = usePlatformStore.getState();
-    const localCourse = state.createdCourses.find((course) => course.slug === slug);
-    if (!localCourse) return;
+      const state = usePlatformStore.getState();
+      const localCourse = state.createdCourses.find(
+        (course) => course.slug === slug
+      );
+      if (!localCourse) return;
 
-    const payload = buildStudioCoursePayload({
-      course: localCourse,
-      chapters: state.courseChapters[slug] ?? [],
-      lessons: state.courseLessons[slug] ?? [],
-      assets: state.courseAssets.filter((asset) => asset.courseSlug === slug),
-      quizzes: state.courseQuizzes.filter((quiz) => quiz.courseSlug === slug),
-      status: status ?? localCourse.status
-    });
-    const message =
-      options.successMessage ??
-      (payload.status === "published"
-        ? "Course published successfully."
-        : payload.status === "submitted"
-          ? "Course sent for review successfully."
-          : "Course saved to database successfully.");
-
-    setCourseSyncing(slug);
-    try {
-      let response = await fetch(`/api/courses/${encodeURIComponent(slug)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+      const payload = buildStudioCoursePayload({
+        course: localCourse,
+        chapters: state.courseChapters[slug] ?? [],
+        lessons: state.courseLessons[slug] ?? [],
+        assets: state.courseAssets.filter((asset) => asset.courseSlug === slug),
+        quizzes: state.courseQuizzes.filter((quiz) => quiz.courseSlug === slug),
+        status: status ?? localCourse.status
       });
-      let result = await response.json().catch(() => ({}));
+      const message =
+        options.successMessage ??
+        (payload.status === "published"
+          ? "Course published successfully."
+          : payload.status === "submitted"
+            ? "Course sent for review successfully."
+            : "Course saved to database successfully.");
 
-      if (response.status === 404) {
-        response = await fetch("/api/courses", {
-          method: "POST",
+      setCourseSyncing(slug);
+      try {
+        let response = await fetch(`/api/courses/${encodeURIComponent(slug)}`, {
+          method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload)
         });
-        result = await response.json().catch(() => ({}));
-      }
+        let result = await response.json().catch(() => ({}));
 
-      if (!response.ok || result.error) {
-        throw new Error(result.error ?? "Course database sync failed.");
-      }
-      const persistedLessons = persistedCourseLessonCount(result);
-      if (persistedLessons < payload.lessonsCount) {
-        throw new Error(`Course sync validation failed: MongoDB saved ${persistedLessons} of ${payload.lessonsCount} lessons.`);
-      }
+        if (response.status === 404) {
+          response = await fetch("/api/courses", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          result = await response.json().catch(() => ({}));
+        }
 
-      if (status && localCourse.status !== status) {
-        updateCourseStatus(slug, status);
-      }
+        if (!response.ok || result.error) {
+          throw new Error(result.error ?? "Course database sync failed.");
+        }
+        const persistedLessons = persistedCourseLessonCount(result);
+        if (persistedLessons < payload.lessonsCount) {
+          throw new Error(
+            `Course sync validation failed: MongoDB saved ${persistedLessons} of ${payload.lessonsCount} lessons.`
+          );
+        }
 
-      const savedAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      setLastSyncedAt(savedAt);
+        if (status && localCourse.status !== status) {
+          updateCourseStatus(slug, status);
+        }
 
-      if (!options.silent) {
-        toast.success(message);
-        setAssetUploadMessage(`${message} ${payload.lessonsCount} lessons are now available in public preview, player, and edit mode.`);
+        const savedAt = new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+        setLastSyncedAt(savedAt);
+
+        if (!options.silent) {
+          toast.success(message);
+          setAssetUploadMessage(
+            `${message} ${payload.lessonsCount} lessons are now available in public preview, player, and edit mode.`
+          );
+        }
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error
+            ? error.message
+            : "Course database sync failed.";
+        if (!options.silent) toast.error(errorMessage);
+        setAssetUploadMessage(errorMessage);
+      } finally {
+        setCourseSyncing("");
       }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : "Course database sync failed.";
-      if (!options.silent) toast.error(errorMessage);
-      setAssetUploadMessage(errorMessage);
-    } finally {
-      setCourseSyncing("");
-    }
-  }, [courseSyncing, selectedSlug, updateCourseStatus]);
+    },
+    [courseSyncing, selectedSlug, updateCourseStatus]
+  );
 
   useEffect(() => {
-    if (!selectedSlug || !selectedCourse || studioView === "setup" || !syncSignature || courseSyncing) return;
+    if (
+      !selectedSlug ||
+      !selectedCourse ||
+      studioView === "setup" ||
+      !syncSignature ||
+      courseSyncing
+    )
+      return;
 
     const timer = window.setTimeout(() => {
       void syncCourseToDatabase(selectedSlug, undefined, { silent: true });
     }, 1800);
 
     return () => window.clearTimeout(timer);
-  }, [courseSyncing, selectedCourse, selectedSlug, studioView, syncCourseToDatabase, syncSignature]);
+  }, [
+    courseSyncing,
+    selectedCourse,
+    selectedSlug,
+    studioView,
+    syncCourseToDatabase,
+    syncSignature
+  ]);
 
   async function saveCourse(status: PublishingStatus) {
     const slug = createCourse({
@@ -1055,9 +1354,16 @@ export function InstructorCourseStudio({
 
     setSelectedSlug(slug);
     setStudioView("chapters");
-    toast.success(status === "published" ? "Course created and publishing started." : "Course draft created.");
+    toast.success(
+      status === "published"
+        ? "Course created and publishing started."
+        : "Course draft created."
+    );
     await syncCourseToDatabase(slug, status, {
-      successMessage: status === "published" ? "Course published successfully." : "Course draft saved successfully."
+      successMessage:
+        status === "published"
+          ? "Course published successfully."
+          : "Course draft saved successfully."
     });
   }
 
@@ -1121,7 +1427,8 @@ export function InstructorCourseStudio({
       summary: lessonForm.summary,
       content: lessonForm.content,
       videoUrl: lessonType === "video" ? lessonForm.videoUrl || assetUrl : "",
-      imageUrl: lessonType === "image" ? lessonForm.imageUrl || asset?.url || "" : "",
+      imageUrl:
+        lessonType === "image" ? lessonForm.imageUrl || asset?.url || "" : "",
       assetIds: asset ? [asset.id] : [],
       resources,
       isPreview: selectedLessons.length === 0
@@ -1138,22 +1445,35 @@ export function InstructorCourseStudio({
       imageUrl: "",
       assetId: "",
       summary: "What learners should understand after this lesson.",
-      content: "Add instructor notes, step-by-step guidance, examples, and learner instructions."
+      content:
+        "Add instructor notes, step-by-step guidance, examples, and learner instructions."
     }));
     toast.success("Lesson added. Course sync queued.");
   }
 
-  function addLessonFromAsset(assetId: string, type: "image" | "video" | "book" | "document", title: string, url: string, chapterOverride?: string) {
+  function addLessonFromAsset(
+    assetId: string,
+    type: "image" | "video" | "book" | "document",
+    title: string,
+    url: string,
+    chapterOverride?: string
+  ) {
     if (!selectedSlug) return;
 
-    const chapterId = chapterOverride || assetForm.chapterId || selectedChapters[0]?.id;
+    const chapterId =
+      chapterOverride || assetForm.chapterId || selectedChapters[0]?.id;
     if (!chapterId) return;
 
     const lessonType: CourseLessonType =
       type === "video" ? "video" : type === "image" ? "image" : "download";
     const lessonId = addCourseLesson(selectedSlug, {
       chapterId,
-      title: type === "video" ? `Watch: ${title}` : type === "image" ? `View: ${title}` : `Download: ${title}`,
+      title:
+        type === "video"
+          ? `Watch: ${title}`
+          : type === "image"
+            ? `View: ${title}`
+            : `Download: ${title}`,
       type: lessonType,
       durationMinutes: type === "video" ? 20 : 10,
       summary:
@@ -1172,7 +1492,11 @@ export function InstructorCourseStudio({
     });
 
     attachAssetToLesson(selectedSlug, lessonId, assetId);
-    toast.success(type === "video" ? "Video lesson added. Course sync queued." : "Resource lesson added. Course sync queued.");
+    toast.success(
+      type === "video"
+        ? "Video lesson added. Course sync queued."
+        : "Resource lesson added. Course sync queued."
+    );
   }
 
   function addManualQuiz() {
@@ -1191,7 +1515,9 @@ export function InstructorCourseStudio({
     });
 
     setQuestionForm((current) => ({ ...current, quizId }));
-    toast.success(`${quizForm.kind === "test" ? "Test" : "Quiz"} added. Course sync queued.`);
+    toast.success(
+      `${quizForm.kind === "test" ? "Test" : "Quiz"} added. Course sync queued.`
+    );
   }
 
   function addManualQuestion() {
@@ -1200,7 +1526,12 @@ export function InstructorCourseStudio({
 
     addCourseQuizQuestion(quizId, {
       question: questionForm.question,
-      options: [questionForm.optionA, questionForm.optionB, questionForm.optionC, questionForm.optionD],
+      options: [
+        questionForm.optionA,
+        questionForm.optionB,
+        questionForm.optionC,
+        questionForm.optionD
+      ],
       correctIndex: Number(questionForm.correctIndex) || 0,
       explanation: questionForm.explanation
     });
@@ -1214,7 +1545,9 @@ export function InstructorCourseStudio({
     setAssetUploadMessage("");
 
     try {
-      const chapter = selectedChapters.find((item) => item.id === quizForm.chapterId) ?? selectedChapters[0];
+      const chapter =
+        selectedChapters.find((item) => item.id === quizForm.chapterId) ??
+        selectedChapters[0];
       const lessonTitles = selectedLessons
         .filter((lesson) => !chapter || lesson.chapterId === chapter.id)
         .map((lesson) => lesson.title);
@@ -1244,7 +1577,12 @@ export function InstructorCourseStudio({
         passingScore: Number(quizForm.passingScore) || 80,
         maxAttempts: Number(quizForm.maxAttempts) || 3,
         questions: (result.questions ?? []).map(
-          (question: { question: string; options: string[]; correctIndex: number; explanation?: string }) => ({
+          (question: {
+            question: string;
+            options: string[];
+            correctIndex: number;
+            explanation?: string;
+          }) => ({
             question: question.question,
             options: question.options.slice(0, 4),
             correctIndex: question.correctIndex,
@@ -1261,8 +1599,16 @@ export function InstructorCourseStudio({
     } catch (error) {
       const quizId = generateCourseQuiz(selectedSlug, quizForm.kind);
       setQuestionForm((current) => ({ ...current, quizId }));
-      setAssetUploadMessage(error instanceof Error ? `${error.message} Fallback quiz created.` : "Fallback quiz created.");
-      toast.error(error instanceof Error ? `${error.message} Fallback quiz created.` : "Fallback quiz created.");
+      setAssetUploadMessage(
+        error instanceof Error
+          ? `${error.message} Fallback quiz created.`
+          : "Fallback quiz created."
+      );
+      toast.error(
+        error instanceof Error
+          ? `${error.message} Fallback quiz created.`
+          : "Fallback quiz created."
+      );
     } finally {
       setAiQuizLoading(false);
     }
@@ -1305,7 +1651,8 @@ export function InstructorCourseStudio({
       }
 
       const asset = result.asset;
-      const hostedVideoUrl = asset.embedUrl || asset.playbackUrl || asset.secureUrl || asset.url;
+      const hostedVideoUrl =
+        asset.embedUrl || asset.playbackUrl || asset.secureUrl || asset.url;
       const assetId = addCourseAsset({
         courseSlug: selectedSlug,
         chapterId: assetForm.chapterId || selectedChapters[0]?.id,
@@ -1322,7 +1669,13 @@ export function InstructorCourseStudio({
         sizeBytes: asset.sizeBytes,
         durationSeconds: asset.durationSeconds
       });
-      addLessonFromAsset(assetId, type, file.name.replace(/\.[^.]+$/, ""), hostedVideoUrl, assetForm.chapterId);
+      addLessonFromAsset(
+        assetId,
+        type,
+        file.name.replace(/\.[^.]+$/, ""),
+        hostedVideoUrl,
+        assetForm.chapterId
+      );
       if (type === "video" && hostedVideoUrl) {
         updateCourse(selectedSlug, { trailerUrl: hostedVideoUrl });
       }
@@ -1331,9 +1684,15 @@ export function InstructorCourseStudio({
           ? `${asset.provider ?? "Hosted"} upload attached. ${result.warning}`
           : `${asset.provider ?? "Hosted"} upload saved to the media library.`
       );
-      toast.success(type === "video" ? "Video uploaded and attached." : "Course asset uploaded and attached.");
+      toast.success(
+        type === "video"
+          ? "Video uploaded and attached."
+          : "Course asset uploaded and attached."
+      );
     } catch (error) {
-      setAssetUploadMessage(error instanceof Error ? error.message : "Upload failed.");
+      setAssetUploadMessage(
+        error instanceof Error ? error.message : "Upload failed."
+      );
       toast.error(error instanceof Error ? error.message : "Upload failed.");
     } finally {
       setUploadingAsset("");
@@ -1348,10 +1707,13 @@ export function InstructorCourseStudio({
 
     try {
       const normalizedVideo =
-        assetForm.type === "video" ? normalizedExternalVideoUrl(assetForm.url) : null;
+        assetForm.type === "video"
+          ? normalizedExternalVideoUrl(assetForm.url)
+          : null;
       const assetUrl = normalizedVideo?.url ?? assetForm.url;
       const assetFileName =
-        assetForm.type === "video" && assetForm.fileName === "course-resource.pdf"
+        assetForm.type === "video" &&
+        assetForm.fileName === "course-resource.pdf"
           ? `${normalizedVideo?.providerLabel ?? "external"} video`
           : assetForm.fileName;
       const response = await fetch("/api/upload", {
@@ -1415,10 +1777,18 @@ export function InstructorCourseStudio({
           ? `${normalizedVideo?.providerLabel ?? "External"} video attached to the course player.`
           : "External media link recorded in the library."
       );
-      toast.success(assetForm.type === "video" ? "Video link attached." : "Resource link attached.");
+      toast.success(
+        assetForm.type === "video"
+          ? "Video link attached."
+          : "Resource link attached."
+      );
     } catch (error) {
-      setAssetUploadMessage(error instanceof Error ? error.message : "Asset could not be attached.");
-      toast.error(error instanceof Error ? error.message : "Asset could not be attached.");
+      setAssetUploadMessage(
+        error instanceof Error ? error.message : "Asset could not be attached."
+      );
+      toast.error(
+        error instanceof Error ? error.message : "Asset could not be attached."
+      );
     } finally {
       setUploadingAsset("");
     }
@@ -1493,7 +1863,10 @@ export function InstructorCourseStudio({
                 <span className="font-medium">{course.title}</span>
                 <div className="mt-2 flex items-center justify-between">
                   <StatusBadge status={course.status} />
-                  <StudioMoney value={course.price} className="text-sm text-[hsl(var(--muted-foreground))]" />
+                  <StudioMoney
+                    value={course.price}
+                    className="text-sm text-[hsl(var(--muted-foreground))]"
+                  />
                 </div>
               </button>
             ))}
@@ -1538,15 +1911,33 @@ export function InstructorCourseStudio({
                   type="button"
                   variant="outline"
                   disabled={Boolean(courseSyncing)}
-                  onClick={() => void syncCourseToDatabase(selectedCourse.slug, selectedCourse.status, { successMessage: "Course saved to database successfully." })}
+                  onClick={() =>
+                    void syncCourseToDatabase(
+                      selectedCourse.slug,
+                      selectedCourse.status,
+                      {
+                        successMessage: "Course saved to database successfully."
+                      }
+                    )
+                  }
                 >
-                  {courseSyncing ? <Loader2 className="size-4 animate-spin" /> : <Cloud className="size-4" />}
+                  {courseSyncing ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Cloud className="size-4" />
+                  )}
                   Sync now
                 </Button>
                 <Button
                   type="button"
                   disabled={Boolean(courseSyncing)}
-                  onClick={() => void syncCourseToDatabase(selectedCourse.slug, "submitted", { successMessage: "Review sent successfully." })}
+                  onClick={() =>
+                    void syncCourseToDatabase(
+                      selectedCourse.slug,
+                      "submitted",
+                      { successMessage: "Review sent successfully." }
+                    )
+                  }
                 >
                   <Send className="size-4" />
                   Send review
@@ -1659,7 +2050,12 @@ export function InstructorCourseStudio({
                       Currency
                       <select
                         value={form.currency}
-                        onChange={(event) => setForm((current) => ({ ...current, currency: event.target.value as StudioCurrency }))}
+                        onChange={(event) =>
+                          setForm((current) => ({
+                            ...current,
+                            currency: event.target.value as StudioCurrency
+                          }))
+                        }
                         className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
                       >
                         <option value="USD">USD</option>
@@ -1679,13 +2075,24 @@ export function InstructorCourseStudio({
                       Cover image
                       <div className="grid gap-3 rounded-md border border-[hsl(var(--border))] p-3 sm:grid-cols-[10rem_1fr] sm:items-center">
                         <div className="overflow-hidden rounded-md border border-[hsl(var(--border))]">
-                          <img src={safeImage(form.image, courseImage)} alt="" className="aspect-video w-full object-cover" />
+                          <img
+                            src={safeImage(form.image, courseImage)}
+                            alt=""
+                            className="aspect-video w-full object-cover"
+                          />
                         </div>
                         <Button asChild type="button" variant="outline">
                           <label className="cursor-pointer">
                             <FileImage className="size-4" />
                             Upload
-                            <input type="file" accept="image/*" className="sr-only" onChange={(event) => uploadStudioCourseImage(event.target.files?.[0])} />
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="sr-only"
+                              onChange={(event) =>
+                                uploadStudioCourseImage(event.target.files?.[0])
+                              }
+                            />
                           </label>
                         </Button>
                       </div>
@@ -1721,8 +2128,16 @@ export function InstructorCourseStudio({
                       />
                     </label>
                     <div className="flex flex-wrap gap-2 md:col-span-2">
-                      <Button variant="outline" onClick={() => void generateOutline()} disabled={outlineLoading}>
-                        {outlineLoading ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                      <Button
+                        variant="outline"
+                        onClick={() => void generateOutline()}
+                        disabled={outlineLoading}
+                      >
+                        {outlineLoading ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <Sparkles className="size-4" />
+                        )}
                         MrCreativist.AI outline
                       </Button>
                       <Button onClick={() => saveCourse("draft")}>
@@ -1812,8 +2227,12 @@ export function InstructorCourseStudio({
                     </div>
                     <div className="space-y-3 border-t border-[hsl(var(--border))] pt-3 lg:col-span-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold">Chapter lessons and materials</p>
-                        <Badge>{lessonsForChapter(chapter.id).length} lessons</Badge>
+                        <p className="text-sm font-semibold">
+                          Chapter lessons and materials
+                        </p>
+                        <Badge>
+                          {lessonsForChapter(chapter.id).length} lessons
+                        </Badge>
                       </div>
                       {lessonsForChapter(chapter.id).map((lesson) => (
                         <div
@@ -1823,37 +2242,59 @@ export function InstructorCourseStudio({
                           <select
                             value={lesson.type}
                             onChange={(event) =>
-                              updateCourseLesson(chapter.courseSlug, lesson.id, {
-                                type: event.target.value as CourseLessonType
-                              })
+                              updateCourseLesson(
+                                chapter.courseSlug,
+                                lesson.id,
+                                {
+                                  type: event.target.value as CourseLessonType
+                                }
+                              )
                             }
                             className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm"
                           >
-                            {["video", "article", "image", "download", "assignment", "quiz"].map((type) => (
+                            {[
+                              "video",
+                              "article",
+                              "image",
+                              "download",
+                              "assignment",
+                              "quiz"
+                            ].map((type) => (
                               <option key={type}>{type}</option>
                             ))}
                           </select>
                           <Input
                             value={lesson.title}
                             onChange={(event) =>
-                              updateCourseLesson(chapter.courseSlug, lesson.id, {
-                                title: event.target.value
-                              })
+                              updateCourseLesson(
+                                chapter.courseSlug,
+                                lesson.id,
+                                {
+                                  title: event.target.value
+                                }
+                              )
                             }
                           />
                           <Input
                             value={String(lesson.durationMinutes)}
                             inputMode="numeric"
                             onChange={(event) =>
-                              updateCourseLesson(chapter.courseSlug, lesson.id, {
-                                durationMinutes: Number(event.target.value) || 0
-                              })
+                              updateCourseLesson(
+                                chapter.courseSlug,
+                                lesson.id,
+                                {
+                                  durationMinutes:
+                                    Number(event.target.value) || 0
+                                }
+                              )
                             }
                           />
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => deleteCourseLesson(chapter.courseSlug, lesson.id)}
+                            onClick={() =>
+                              deleteCourseLesson(chapter.courseSlug, lesson.id)
+                            }
                           >
                             <Trash2 className="size-4" />
                           </Button>
@@ -1861,9 +2302,13 @@ export function InstructorCourseStudio({
                             value={lesson.videoUrl ?? ""}
                             placeholder="Video URL for this lesson"
                             onChange={(event) =>
-                              updateCourseLesson(chapter.courseSlug, lesson.id, {
-                                videoUrl: event.target.value
-                              })
+                              updateCourseLesson(
+                                chapter.courseSlug,
+                                lesson.id,
+                                {
+                                  videoUrl: event.target.value
+                                }
+                              )
                             }
                             className="md:col-span-2"
                           />
@@ -1871,19 +2316,27 @@ export function InstructorCourseStudio({
                             value={lesson.imageUrl ?? ""}
                             placeholder="Image URL for this lesson"
                             onChange={(event) =>
-                              updateCourseLesson(chapter.courseSlug, lesson.id, {
-                                imageUrl: event.target.value
-                              })
+                              updateCourseLesson(
+                                chapter.courseSlug,
+                                lesson.id,
+                                {
+                                  imageUrl: event.target.value
+                                }
+                              )
                             }
                             className="md:col-span-2"
                           />
                           <textarea
                             value={lesson.content}
                             onChange={(event) =>
-                              updateCourseLesson(chapter.courseSlug, lesson.id, {
-                                content: event.target.value,
-                                summary: event.target.value.slice(0, 220)
-                              })
+                              updateCourseLesson(
+                                chapter.courseSlug,
+                                lesson.id,
+                                {
+                                  content: event.target.value,
+                                  summary: event.target.value.slice(0, 220)
+                                }
+                              )
                             }
                             className="min-h-20 rounded-md border border-[hsl(var(--border))] bg-transparent p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))] md:col-span-4"
                           />
@@ -1891,13 +2344,19 @@ export function InstructorCourseStudio({
                             value=""
                             onChange={(event) => {
                               if (event.target.value) {
-                                attachAssetToLesson(chapter.courseSlug, lesson.id, event.target.value);
+                                attachAssetToLesson(
+                                  chapter.courseSlug,
+                                  lesson.id,
+                                  event.target.value
+                                );
                               }
                             }}
                             className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm md:col-span-4"
                             aria-label="Attach asset to lesson"
                           >
-                            <option value="">Attach uploaded video, image, or document</option>
+                            <option value="">
+                              Attach uploaded video, image, or document
+                            </option>
                             {selectedAssets.map((asset) => (
                               <option key={asset.id} value={asset.id}>
                                 {asset.type} - {asset.title}
@@ -1975,7 +2434,14 @@ export function InstructorCourseStudio({
                       }
                       className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm"
                     >
-                      {["video", "article", "image", "download", "assignment", "quiz"].map((type) => (
+                      {[
+                        "video",
+                        "article",
+                        "image",
+                        "download",
+                        "assignment",
+                        "quiz"
+                      ].map((type) => (
                         <option key={type}>{type}</option>
                       ))}
                     </select>
@@ -2078,7 +2544,12 @@ export function InstructorCourseStudio({
                       Attach uploads to chapter
                       <select
                         value={assetForm.chapterId}
-                        onChange={(event) => setAssetForm((current) => ({ ...current, chapterId: event.target.value }))}
+                        onChange={(event) =>
+                          setAssetForm((current) => ({
+                            ...current,
+                            chapterId: event.target.value
+                          }))
+                        }
                         className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm"
                       >
                         <option value="">First chapter</option>
@@ -2090,56 +2561,56 @@ export function InstructorCourseStudio({
                       </select>
                     </label>
                     <div className="grid gap-3 md:grid-cols-3">
-                    {[
-                      {
-                        label: "Image upload",
-                        type: "image" as const,
-                        icon: FileImage,
-                        accept: "image/*"
-                      },
-                      {
-                        label: "Video upload",
-                        type: "video" as const,
-                        icon: Video,
-                        accept: "video/*"
-                      },
-                      {
-                        label: "Book/PDF upload",
-                        type: "book" as const,
-                        icon: FileText,
-                        accept: ".pdf,.doc,.docx,.epub"
-                      }
-                    ].map((upload) => (
-                      <label
-                        key={upload.label}
-                        className="cursor-pointer rounded-lg border border-[hsl(var(--border))] p-4 text-sm"
-                      >
-                        <upload.icon className="mb-3 size-5 text-[hsl(var(--primary))]" />
-                        <span className="font-medium">{upload.label}</span>
-                        <input
-                          type="file"
-                          accept={upload.accept}
-                          className="sr-only"
-                          onChange={(event) =>
-                            void addAssetFromFile(
-                              upload.type,
-                              event.target.files?.[0]
-                            )
-                          }
-                        />
-                        <p className="mt-2 text-[hsl(var(--muted-foreground))]">
-                          {upload.type === "video"
-                            ? "Upload to Vimeo first, with Cloudinary fallback."
-                            : "Upload to Cloudinary and attach delivery metadata."}
-                        </p>
-                        {uploadingAsset.startsWith(`${upload.type}:`) ? (
-                          <span className="mt-3 flex items-center gap-2 text-xs text-[hsl(var(--primary))]">
-                            <Loader2 className="size-3 animate-spin" />
-                            Uploading
-                          </span>
-                        ) : null}
-                      </label>
-                    ))}
+                      {[
+                        {
+                          label: "Image upload",
+                          type: "image" as const,
+                          icon: FileImage,
+                          accept: "image/*"
+                        },
+                        {
+                          label: "Video upload",
+                          type: "video" as const,
+                          icon: Video,
+                          accept: "video/*"
+                        },
+                        {
+                          label: "Book/PDF upload",
+                          type: "book" as const,
+                          icon: FileText,
+                          accept: ".pdf,.doc,.docx,.epub"
+                        }
+                      ].map((upload) => (
+                        <label
+                          key={upload.label}
+                          className="cursor-pointer rounded-lg border border-[hsl(var(--border))] p-4 text-sm"
+                        >
+                          <upload.icon className="mb-3 size-5 text-[hsl(var(--primary))]" />
+                          <span className="font-medium">{upload.label}</span>
+                          <input
+                            type="file"
+                            accept={upload.accept}
+                            className="sr-only"
+                            onChange={(event) =>
+                              void addAssetFromFile(
+                                upload.type,
+                                event.target.files?.[0]
+                              )
+                            }
+                          />
+                          <p className="mt-2 text-[hsl(var(--muted-foreground))]">
+                            {upload.type === "video"
+                              ? "Upload to Vimeo first, with Cloudinary fallback."
+                              : "Upload to Cloudinary and attach delivery metadata."}
+                          </p>
+                          {uploadingAsset.startsWith(`${upload.type}:`) ? (
+                            <span className="mt-3 flex items-center gap-2 text-xs text-[hsl(var(--primary))]">
+                              <Loader2 className="size-3 animate-spin" />
+                              Uploading
+                            </span>
+                          ) : null}
+                        </label>
+                      ))}
                     </div>
                   </div>
                 ) : null}
@@ -2147,7 +2618,12 @@ export function InstructorCourseStudio({
                   <div className="grid gap-3 rounded-lg border border-dashed border-[hsl(var(--border))] p-4 md:grid-cols-6">
                     <select
                       value={assetForm.chapterId}
-                      onChange={(event) => setAssetForm((current) => ({ ...current, chapterId: event.target.value }))}
+                      onChange={(event) =>
+                        setAssetForm((current) => ({
+                          ...current,
+                          chapterId: event.target.value
+                        }))
+                      }
                       className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm"
                     >
                       <option value="">First chapter</option>
@@ -2205,8 +2681,15 @@ export function InstructorCourseStudio({
                         }))
                       }
                     />
-                    <Button onClick={() => void addManualAsset()} disabled={uploadingAsset === "manual"}>
-                      {uploadingAsset === "manual" ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+                    <Button
+                      onClick={() => void addManualAsset()}
+                      disabled={uploadingAsset === "manual"}
+                    >
+                      {uploadingAsset === "manual" ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <Plus className="size-4" />
+                      )}
                       Record
                     </Button>
                   </div>
@@ -2234,16 +2717,24 @@ export function InstructorCourseStudio({
                           />
                         ) : (
                           <div className="flex h-16 w-24 items-center justify-center rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted))]">
-                            {asset.type === "video" ? <Video className="size-5" /> : <FileText className="size-5" />}
+                            {asset.type === "video" ? (
+                              <Video className="size-5" />
+                            ) : (
+                              <FileText className="size-5" />
+                            )}
                           </div>
                         )}
                         <span className="min-w-0 flex-1">
                           <span className="flex flex-wrap gap-2">
                             <Badge>{asset.provider ?? "local"}</Badge>
                             <Badge>{asset.type}</Badge>
-                            {asset.status ? <Badge>{asset.status}</Badge> : null}
+                            {asset.status ? (
+                              <Badge>{asset.status}</Badge>
+                            ) : null}
                           </span>
-                          <span className="mt-2 block truncate font-medium">{asset.title}</span>
+                          <span className="mt-2 block truncate font-medium">
+                            {asset.title}
+                          </span>
                           <span className="mt-1 block truncate text-[hsl(var(--muted-foreground))]">
                             {asset.fileName}
                           </span>
@@ -2258,7 +2749,10 @@ export function InstructorCourseStudio({
                               onClick={() =>
                                 selectedCourse &&
                                 updateCourse(selectedCourse.slug, {
-                                  trailerUrl: asset.embedUrl || asset.playbackUrl || asset.url
+                                  trailerUrl:
+                                    asset.embedUrl ||
+                                    asset.playbackUrl ||
+                                    asset.url
                                 })
                               }
                             >
@@ -2268,7 +2762,14 @@ export function InstructorCourseStudio({
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => addLessonFromAsset(asset.id, asset.type, asset.title, assetPrimaryUrl(asset))}
+                              onClick={() =>
+                                addLessonFromAsset(
+                                  asset.id,
+                                  asset.type,
+                                  asset.title,
+                                  assetPrimaryUrl(asset)
+                                )
+                              }
                             >
                               <Plus className="size-4" />
                               Add lesson
@@ -2279,7 +2780,14 @@ export function InstructorCourseStudio({
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => addLessonFromAsset(asset.id, asset.type, asset.title, assetPrimaryUrl(asset))}
+                              onClick={() =>
+                                addLessonFromAsset(
+                                  asset.id,
+                                  asset.type,
+                                  asset.title,
+                                  assetPrimaryUrl(asset)
+                                )
+                              }
                             >
                               <Plus className="size-4" />
                               Add lesson
@@ -2293,7 +2801,9 @@ export function InstructorCourseStudio({
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => void navigator.clipboard?.writeText(asset.url)}
+                              onClick={() =>
+                                void navigator.clipboard?.writeText(asset.url)
+                              }
                             >
                               <Copy className="size-4" />
                               Copy
@@ -2330,13 +2840,23 @@ export function InstructorCourseStudio({
                   <div className="grid gap-3 rounded-lg border border-[hsl(var(--border))] p-4 md:grid-cols-6">
                     <Input
                       value={quizForm.title}
-                      onChange={(event) => setQuizForm((current) => ({ ...current, title: event.target.value }))}
+                      onChange={(event) =>
+                        setQuizForm((current) => ({
+                          ...current,
+                          title: event.target.value
+                        }))
+                      }
                       placeholder="Quiz title"
                       className="md:col-span-2"
                     />
                     <select
                       value={quizForm.kind}
-                      onChange={(event) => setQuizForm((current) => ({ ...current, kind: event.target.value as "quiz" | "test" }))}
+                      onChange={(event) =>
+                        setQuizForm((current) => ({
+                          ...current,
+                          kind: event.target.value as "quiz" | "test"
+                        }))
+                      }
                       className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm"
                     >
                       <option value="quiz">quiz</option>
@@ -2344,7 +2864,12 @@ export function InstructorCourseStudio({
                     </select>
                     <select
                       value={quizForm.chapterId}
-                      onChange={(event) => setQuizForm((current) => ({ ...current, chapterId: event.target.value }))}
+                      onChange={(event) =>
+                        setQuizForm((current) => ({
+                          ...current,
+                          chapterId: event.target.value
+                        }))
+                      }
                       className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm"
                     >
                       <option value="">First chapter</option>
@@ -2356,13 +2881,23 @@ export function InstructorCourseStudio({
                     </select>
                     <Input
                       value={quizForm.passingScore}
-                      onChange={(event) => setQuizForm((current) => ({ ...current, passingScore: event.target.value }))}
+                      onChange={(event) =>
+                        setQuizForm((current) => ({
+                          ...current,
+                          passingScore: event.target.value
+                        }))
+                      }
                       placeholder="Pass %"
                       inputMode="numeric"
                     />
                     <Input
                       value={quizForm.count}
-                      onChange={(event) => setQuizForm((current) => ({ ...current, count: event.target.value }))}
+                      onChange={(event) =>
+                        setQuizForm((current) => ({
+                          ...current,
+                          count: event.target.value
+                        }))
+                      }
                       placeholder="Questions"
                       inputMode="numeric"
                     />
@@ -2371,13 +2906,23 @@ export function InstructorCourseStudio({
                         <ClipboardCheck className="size-4" />
                         Create empty quiz
                       </Button>
-                      <Button onClick={() => void generateAIQuiz()} disabled={aiQuizLoading}>
-                        {aiQuizLoading ? <Loader2 className="size-4 animate-spin" /> : <Brain className="size-4" />}
+                      <Button
+                        onClick={() => void generateAIQuiz()}
+                        disabled={aiQuizLoading}
+                      >
+                        {aiQuizLoading ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <Brain className="size-4" />
+                        )}
                         Generate with MrCreativist.AI
                       </Button>
                       <Button
                         variant="outline"
-                        onClick={() => selectedCourse && generateCourseQuiz(selectedCourse.slug, quizForm.kind)}
+                        onClick={() =>
+                          selectedCourse &&
+                          generateCourseQuiz(selectedCourse.slug, quizForm.kind)
+                        }
                       >
                         <Sparkles className="size-4" />
                         Quick fallback
@@ -2389,7 +2934,12 @@ export function InstructorCourseStudio({
                   <div className="grid gap-3 rounded-lg border border-dashed border-[hsl(var(--border))] p-4 md:grid-cols-6">
                     <select
                       value={questionForm.quizId}
-                      onChange={(event) => setQuestionForm((current) => ({ ...current, quizId: event.target.value }))}
+                      onChange={(event) =>
+                        setQuestionForm((current) => ({
+                          ...current,
+                          quizId: event.target.value
+                        }))
+                      }
                       className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm md:col-span-2"
                     >
                       <option value="">Choose quiz</option>
@@ -2401,22 +2951,50 @@ export function InstructorCourseStudio({
                     </select>
                     <Input
                       value={questionForm.question}
-                      onChange={(event) => setQuestionForm((current) => ({ ...current, question: event.target.value }))}
+                      onChange={(event) =>
+                        setQuestionForm((current) => ({
+                          ...current,
+                          question: event.target.value
+                        }))
+                      }
                       placeholder="Question"
                       className="md:col-span-4"
                     />
-                    {[["optionA", "A"], ["optionB", "B"], ["optionC", "C"], ["optionD", "D"]].map(([field, label]) => (
+                    {[
+                      ["optionA", "A"],
+                      ["optionB", "B"],
+                      ["optionC", "C"],
+                      ["optionD", "D"]
+                    ].map(([field, label]) => (
                       <Input
                         key={field}
-                        value={questionForm[field as "optionA" | "optionB" | "optionC" | "optionD"]}
-                        onChange={(event) => setQuestionForm((current) => ({ ...current, [field]: event.target.value }))}
+                        value={
+                          questionForm[
+                            field as
+                              | "optionA"
+                              | "optionB"
+                              | "optionC"
+                              | "optionD"
+                          ]
+                        }
+                        onChange={(event) =>
+                          setQuestionForm((current) => ({
+                            ...current,
+                            [field]: event.target.value
+                          }))
+                        }
                         placeholder={`Option ${label}`}
                         className="md:col-span-3"
                       />
                     ))}
                     <select
                       value={questionForm.correctIndex}
-                      onChange={(event) => setQuestionForm((current) => ({ ...current, correctIndex: event.target.value }))}
+                      onChange={(event) =>
+                        setQuestionForm((current) => ({
+                          ...current,
+                          correctIndex: event.target.value
+                        }))
+                      }
                       className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm"
                     >
                       {[0, 1, 2, 3].map((index) => (
@@ -2427,7 +3005,12 @@ export function InstructorCourseStudio({
                     </select>
                     <Input
                       value={questionForm.explanation}
-                      onChange={(event) => setQuestionForm((current) => ({ ...current, explanation: event.target.value }))}
+                      onChange={(event) =>
+                        setQuestionForm((current) => ({
+                          ...current,
+                          explanation: event.target.value
+                        }))
+                      }
                       placeholder="Explanation"
                       className="md:col-span-4"
                     />
@@ -2452,7 +3035,11 @@ export function InstructorCourseStudio({
                           </div>
                           <Input
                             value={quiz.title}
-                            onChange={(event) => updateCourseQuiz(quiz.id, { title: event.target.value })}
+                            onChange={(event) =>
+                              updateCourseQuiz(quiz.id, {
+                                title: event.target.value
+                              })
+                            }
                             className="mt-3 font-semibold"
                           />
                         </div>
@@ -2472,24 +3059,41 @@ export function InstructorCourseStudio({
                           >
                             <Input
                               value={question.question}
-                              onChange={(event) => updateCourseQuizQuestion(quiz.id, question.id, { question: event.target.value })}
+                              onChange={(event) =>
+                                updateCourseQuizQuestion(quiz.id, question.id, {
+                                  question: event.target.value
+                                })
+                              }
                               className="font-medium"
                             />
                             <div className="mt-3 grid gap-2">
                               {question.options.map((option, index) => (
-                                <label key={`${question.id}-${index}`} className="flex items-center gap-2">
+                                <label
+                                  key={`${question.id}-${index}`}
+                                  className="flex items-center gap-2"
+                                >
                                   <input
                                     type="radio"
                                     name={`correct-${question.id}`}
                                     checked={question.correctIndex === index}
-                                    onChange={() => updateCourseQuizQuestion(quiz.id, question.id, { correctIndex: index })}
+                                    onChange={() =>
+                                      updateCourseQuizQuestion(
+                                        quiz.id,
+                                        question.id,
+                                        { correctIndex: index }
+                                      )
+                                    }
                                   />
                                   <Input
                                     value={option}
                                     onChange={(event) => {
                                       const nextOptions = [...question.options];
                                       nextOptions[index] = event.target.value;
-                                      updateCourseQuizQuestion(quiz.id, question.id, { options: nextOptions });
+                                      updateCourseQuizQuestion(
+                                        quiz.id,
+                                        question.id,
+                                        { options: nextOptions }
+                                      );
                                     }}
                                   />
                                 </label>
@@ -2497,14 +3101,20 @@ export function InstructorCourseStudio({
                             </div>
                             <Input
                               value={question.explanation}
-                              onChange={(event) => updateCourseQuizQuestion(quiz.id, question.id, { explanation: event.target.value })}
+                              onChange={(event) =>
+                                updateCourseQuizQuestion(quiz.id, question.id, {
+                                  explanation: event.target.value
+                                })
+                              }
                               className="mt-3"
                             />
                             <Button
                               size="sm"
                               variant="outline"
                               className="mt-3"
-                              onClick={() => deleteCourseQuizQuestion(quiz.id, question.id)}
+                              onClick={() =>
+                                deleteCourseQuizQuestion(quiz.id, question.id)
+                              }
                             >
                               <Trash2 className="size-4" />
                               Remove question
@@ -2676,7 +3286,9 @@ export function InstructorCourseStudio({
                       disabled={!selectedCourse || !publishReady}
                       onClick={() =>
                         selectedCourse &&
-                        syncCourseToDatabase(selectedCourse.slug, "published", { successMessage: "Course published successfully." })
+                        syncCourseToDatabase(selectedCourse.slug, "published", {
+                          successMessage: "Course published successfully."
+                        })
                       }
                     >
                       <Send className="size-4" />
@@ -2687,7 +3299,9 @@ export function InstructorCourseStudio({
                       variant="outline"
                       onClick={() =>
                         selectedCourse &&
-                        syncCourseToDatabase(selectedCourse.slug, "submitted", { successMessage: "Review sent successfully." })
+                        syncCourseToDatabase(selectedCourse.slug, "submitted", {
+                          successMessage: "Review sent successfully."
+                        })
                       }
                     >
                       <ClipboardCheck className="size-4" />
@@ -2698,7 +3312,9 @@ export function InstructorCourseStudio({
                       variant="outline"
                       onClick={() =>
                         selectedCourse &&
-                        syncCourseToDatabase(selectedCourse.slug, "draft", { successMessage: "Course moved to draft successfully." })
+                        syncCourseToDatabase(selectedCourse.slug, "draft", {
+                          successMessage: "Course moved to draft successfully."
+                        })
                       }
                     >
                       <Save className="size-4" />
@@ -2715,7 +3331,11 @@ export function InstructorCourseStudio({
   );
 }
 
-export function ProductManager({ initialProducts = [] }: { initialProducts?: ProductCatalogRow[] }) {
+export function ProductManager({
+  initialProducts = []
+}: {
+  initialProducts?: ProductCatalogRow[];
+}) {
   const createdProducts = usePlatformStore((state) => state.createdProducts);
   const updateProduct = usePlatformStore((state) => state.updateProduct);
   const updateProductStatus = usePlatformStore(
@@ -2723,35 +3343,50 @@ export function ProductManager({ initialProducts = [] }: { initialProducts?: Pro
   );
   const deleteProduct = usePlatformStore((state) => state.deleteProduct);
   const [editingSlug, setEditingSlug] = useState("");
-  const [editForm, setEditForm] = useState({ name: "", category: "", price: "", currency: "USD" as StudioCurrency, stock: "" });
+  const [editForm, setEditForm] = useState({
+    name: "",
+    category: "",
+    price: "",
+    currency: "USD" as StudioCurrency,
+    stock: ""
+  });
   const [hiddenSlugs, setHiddenSlugs] = useState<string[]>([]);
   const [busySlug, setBusySlug] = useState("");
   const rows = useMemo(
-    () => [
-      ...createdProducts,
-      ...initialProducts.map((product) => ({
-        ...product,
-        status: (product.status ?? "base") as PublishingStatus | "base",
-        createdAt: "Database"
-      }))
-    ].filter((product) => !hiddenSlugs.includes(product.slug)),
+    () =>
+      [
+        ...createdProducts,
+        ...initialProducts.map((product) => ({
+          ...product,
+          status: (product.status ?? "base") as PublishingStatus | "base",
+          createdAt: "Database"
+        }))
+      ].filter((product) => !hiddenSlugs.includes(product.slug)),
     [createdProducts, hiddenSlugs, initialProducts]
   );
-  const editingProduct = createdProducts.find((product) => product.slug === editingSlug);
+  const editingProduct = createdProducts.find(
+    (product) => product.slug === editingSlug
+  );
 
   function isLocalProduct(product: (typeof rows)[number]) {
     return createdProducts.some((item) => item.slug === product.slug);
   }
 
-  async function updateDatabaseProductStatus(slug: string, status: PublishingStatus) {
+  async function updateDatabaseProductStatus(
+    slug: string,
+    status: PublishingStatus
+  ) {
     setBusySlug(slug);
 
     try {
-      const response = await fetch(`/api/products/${encodeURIComponent(slug)}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status })
-      });
+      const response = await fetch(
+        `/api/products/${encodeURIComponent(slug)}`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status })
+        }
+      );
 
       if (!response.ok) throw new Error("Product update failed.");
     } finally {
@@ -2763,7 +3398,9 @@ export function ProductManager({ initialProducts = [] }: { initialProducts?: Pro
     setBusySlug(slug);
 
     try {
-      await fetch(`/api/products/${encodeURIComponent(slug)}`, { method: "DELETE" });
+      await fetch(`/api/products/${encodeURIComponent(slug)}`, {
+        method: "DELETE"
+      });
       setHiddenSlugs((current) => [...current, slug]);
     } finally {
       setBusySlug("");
@@ -2781,7 +3418,11 @@ export function ProductManager({ initialProducts = [] }: { initialProducts?: Pro
           size="sm"
           variant="outline"
           disabled={disabled}
-          onClick={() => (local ? updateProductStatus(product.slug, "archived") : void updateDatabaseProductStatus(product.slug, "archived"))}
+          onClick={() =>
+            local
+              ? updateProductStatus(product.slug, "archived")
+              : void updateDatabaseProductStatus(product.slug, "archived")
+          }
         >
           <Archive className="size-4" />
           Archive
@@ -2795,7 +3436,11 @@ export function ProductManager({ initialProducts = [] }: { initialProducts?: Pro
           size="sm"
           variant="outline"
           disabled={disabled}
-          onClick={() => (local ? updateProductStatus(product.slug, "published") : void updateDatabaseProductStatus(product.slug, "published"))}
+          onClick={() =>
+            local
+              ? updateProductStatus(product.slug, "published")
+              : void updateDatabaseProductStatus(product.slug, "published")
+          }
         >
           <Send className="size-4" />
           Publish
@@ -2808,7 +3453,11 @@ export function ProductManager({ initialProducts = [] }: { initialProducts?: Pro
         size="sm"
         variant="outline"
         disabled={disabled}
-        onClick={() => (local ? updateProductStatus(product.slug, "submitted") : void updateDatabaseProductStatus(product.slug, "submitted"))}
+        onClick={() =>
+          local
+            ? updateProductStatus(product.slug, "submitted")
+            : void updateDatabaseProductStatus(product.slug, "submitted")
+        }
       >
         <Send className="size-4" />
         Submit
@@ -2840,7 +3489,9 @@ export function ProductManager({ initialProducts = [] }: { initialProducts?: Pro
   }
 
   function shareProduct(slug: string) {
-    void navigator.clipboard?.writeText(`${window.location.origin}/marketplace/product/${slug}`);
+    void navigator.clipboard?.writeText(
+      `${window.location.origin}/marketplace/product/${slug}`
+    );
   }
 
   return (
@@ -2865,20 +3516,65 @@ export function ProductManager({ initialProducts = [] }: { initialProducts?: Pro
             <CardTitle>Quick edit product</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-[1fr_1fr_10rem_8rem_8rem_auto]">
-            <Input value={editForm.name} onChange={(event) => setEditForm((current) => ({ ...current, name: event.target.value }))} />
-            <Input value={editForm.category} onChange={(event) => setEditForm((current) => ({ ...current, category: event.target.value }))} />
-            <Input value={editForm.price} onChange={(event) => setEditForm((current) => ({ ...current, price: event.target.value }))} inputMode="decimal" />
-            <select value={editForm.currency} onChange={(event) => setEditForm((current) => ({ ...current, currency: event.target.value as StudioCurrency }))} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm">
+            <Input
+              value={editForm.name}
+              onChange={(event) =>
+                setEditForm((current) => ({
+                  ...current,
+                  name: event.target.value
+                }))
+              }
+            />
+            <Input
+              value={editForm.category}
+              onChange={(event) =>
+                setEditForm((current) => ({
+                  ...current,
+                  category: event.target.value
+                }))
+              }
+            />
+            <Input
+              value={editForm.price}
+              onChange={(event) =>
+                setEditForm((current) => ({
+                  ...current,
+                  price: event.target.value
+                }))
+              }
+              inputMode="decimal"
+            />
+            <select
+              value={editForm.currency}
+              onChange={(event) =>
+                setEditForm((current) => ({
+                  ...current,
+                  currency: event.target.value as StudioCurrency
+                }))
+              }
+              className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm"
+            >
               <option value="USD">USD</option>
               <option value="FRW">FRW</option>
             </select>
-            <Input value={editForm.stock} onChange={(event) => setEditForm((current) => ({ ...current, stock: event.target.value }))} inputMode="numeric" />
+            <Input
+              value={editForm.stock}
+              onChange={(event) =>
+                setEditForm((current) => ({
+                  ...current,
+                  stock: event.target.value
+                }))
+              }
+              inputMode="numeric"
+            />
             <div className="flex gap-2">
               <Button onClick={saveProductEdit}>
                 <Save className="size-4" />
                 Save
               </Button>
-              <Button variant="outline" onClick={() => setEditingSlug("")}>Cancel</Button>
+              <Button variant="outline" onClick={() => setEditingSlug("")}>
+                Cancel
+              </Button>
             </div>
           </CardContent>
         </Card>
@@ -2896,86 +3592,101 @@ export function ProductManager({ initialProducts = [] }: { initialProducts?: Pro
               </tr>
             </thead>
             <tbody className="divide-y divide-[hsl(var(--border))]">
-              {rows.length > 0 ? rows.map((product) => (
-                <tr key={product.slug}>
-                  <td className="p-4 font-medium">
-                    <div className="flex min-w-52 items-center gap-3">
-                      <img
-                        src={product.image ?? product.images?.[0] ?? productImage}
-                        alt={product.name}
-                        className="size-14 rounded-md border border-[hsl(var(--border))] object-cover"
-                      />
-                      <span className="min-w-0">
-                        <span className="block truncate font-semibold">{product.name}</span>
-                        <span className="block truncate text-xs text-[hsl(var(--muted-foreground))]">{product.type ?? "Product"}</span>
-                      </span>
-                    </div>
-                  </td>
-                  <td className="p-4 text-[hsl(var(--muted-foreground))]">
-                    {product.category}
-                  </td>
-                  <td className="p-4">
-                    <StudioMoney value={product.price} className="text-sm" />
-                  </td>
-                  <td className="p-4">
-                    <StatusBadge status={product.status} />
-                  </td>
-                  <td className="p-4">
-                    <div className="flex flex-wrap justify-end gap-2">
-                      {isLocalProduct(product) ? (
+              {rows.length > 0 ? (
+                rows.map((product) => (
+                  <tr key={product.slug}>
+                    <td className="p-4 font-medium">
+                      <div className="flex min-w-52 items-center gap-3">
+                        <img
+                          src={
+                            product.image ?? product.images?.[0] ?? productImage
+                          }
+                          alt={product.name}
+                          className="size-14 rounded-md border border-[hsl(var(--border))] object-cover"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate font-semibold">
+                            {product.name}
+                          </span>
+                          <span className="block truncate text-xs text-[hsl(var(--muted-foreground))]">
+                            {product.type ?? "Product"}
+                          </span>
+                        </span>
+                      </div>
+                    </td>
+                    <td className="p-4 text-[hsl(var(--muted-foreground))]">
+                      {product.category}
+                    </td>
+                    <td className="p-4">
+                      <StudioMoney value={product.price} className="text-sm" />
+                    </td>
+                    <td className="p-4">
+                      <StatusBadge status={product.status} />
+                    </td>
+                    <td className="p-4">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        {isLocalProduct(product) ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              startProductEdit(product as PlatformProductDraft)
+                            }
+                          >
+                            <Edit3 className="size-4" />
+                            Edit
+                          </Button>
+                        ) : (
+                          <Button asChild size="sm" variant="outline">
+                            <Link
+                              href={`/seller/products/${product.slug}/edit`}
+                            >
+                              <Edit3 className="size-4" />
+                              Edit
+                            </Link>
+                          </Button>
+                        )}
+                        {primaryProductAction(product)}
+                        <Button asChild size="sm" variant="outline">
+                          <Link href={`/marketplace/product/${product.slug}`}>
+                            <Eye className="size-4" />
+                            View
+                          </Link>
+                        </Button>
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => startProductEdit(product as PlatformProductDraft)}
+                          onClick={() => shareProduct(product.slug)}
                         >
-                          <Edit3 className="size-4" />
-                          Edit
+                          <Share2 className="size-4" />
+                          Share
                         </Button>
-                      ) : (
-                        <Button asChild size="sm" variant="outline">
-                          <Link href={`/seller/products/${product.slug}/edit`}>
-                            <Edit3 className="size-4" />
-                            Edit
-                          </Link>
-                        </Button>
-                      )}
-                      {primaryProductAction(product)}
-                      <Button asChild size="sm" variant="outline">
-                        <Link href={`/marketplace/product/${product.slug}`}>
-                          <Eye className="size-4" />
-                          View
-                        </Link>
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => shareProduct(product.slug)}
-                      >
-                        <Share2 className="size-4" />
-                        Share
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busySlug === product.slug}
-                        onClick={() => {
-                          if (isLocalProduct(product)) {
-                            deleteProduct(product.slug);
-                            return;
-                          }
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busySlug === product.slug}
+                          onClick={() => {
+                            if (isLocalProduct(product)) {
+                              deleteProduct(product.slug);
+                              return;
+                            }
 
-                          void archiveDatabaseProduct(product.slug);
-                        }}
-                      >
-                        <Trash2 className="size-4" />
-                        Delete
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              )) : (
+                            void archiveDatabaseProduct(product.slug);
+                          }}
+                        >
+                          <Trash2 className="size-4" />
+                          Delete
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
                 <tr>
-                  <td className="p-6 text-center text-[hsl(var(--muted-foreground))]" colSpan={5}>
+                  <td
+                    className="p-6 text-center text-[hsl(var(--muted-foreground))]"
+                    colSpan={5}
+                  >
                     No products found yet.
                   </td>
                 </tr>
@@ -2988,27 +3699,30 @@ export function ProductManager({ initialProducts = [] }: { initialProducts?: Pro
   );
 }
 
-export function CourseManager({ initialCourses = [] }: { initialCourses?: CourseCatalogRow[] }) {
+export function CourseManager({
+  initialCourses = []
+}: {
+  initialCourses?: CourseCatalogRow[];
+}) {
   const createdCourses = usePlatformStore((state) => state.createdCourses);
   const updateCourseStatus = usePlatformStore(
     (state) => state.updateCourseStatus
   );
   const deleteCourse = usePlatformStore((state) => state.deleteCourse);
-  const [databaseCourses, setDatabaseCourses] = useState(
-    () =>
-      initialCourses.map((course) => ({
-        ...course,
-        status: (course.status ?? "base") as PublishingStatus | "base",
-        createdAt: "Database"
-      }))
+  const [databaseCourses, setDatabaseCourses] = useState(() =>
+    initialCourses.map((course) => ({
+      ...course,
+      status: (course.status ?? "base") as PublishingStatus | "base",
+      createdAt: "Database"
+    }))
   );
   const [hiddenSlugs, setHiddenSlugs] = useState<string[]>([]);
   const [busySlug, setBusySlug] = useState("");
   const rows = useMemo(
-    () => [
-      ...createdCourses,
-      ...databaseCourses
-    ].filter((course) => !hiddenSlugs.includes(course.slug)),
+    () =>
+      [...createdCourses, ...databaseCourses].filter(
+        (course) => !hiddenSlugs.includes(course.slug)
+      ),
     [createdCourses, databaseCourses, hiddenSlugs]
   );
 
@@ -3019,7 +3733,9 @@ export function CourseManager({ initialCourses = [] }: { initialCourses?: Course
           ? {
               ...course,
               ...patch,
-              status: (patch.status ?? course.status ?? "base") as PublishingStatus | "base",
+              status: (patch.status ?? course.status ?? "base") as
+                | PublishingStatus
+                | "base",
               createdAt: "Database"
             }
           : course
@@ -3027,7 +3743,10 @@ export function CourseManager({ initialCourses = [] }: { initialCourses?: Course
     );
   }
 
-  async function updateDatabaseCourseStatus(slug: string, status: PublishingStatus) {
+  async function updateDatabaseCourseStatus(
+    slug: string,
+    status: PublishingStatus
+  ) {
     setBusySlug(slug);
 
     try {
@@ -3038,11 +3757,20 @@ export function CourseManager({ initialCourses = [] }: { initialCourses?: Course
       });
       const result = await response.json().catch(() => ({}));
 
-      if (!response.ok || result.error) throw new Error(result.error ?? "Course update failed.");
+      if (!response.ok || result.error)
+        throw new Error(result.error ?? "Course update failed.");
       mergeDatabaseCourse(slug, result);
-      toast.success(status === "published" ? "Course published successfully." : status === "submitted" ? "Review sent successfully." : "Course updated successfully.");
+      toast.success(
+        status === "published"
+          ? "Course published successfully."
+          : status === "submitted"
+            ? "Review sent successfully."
+            : "Course updated successfully."
+      );
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Course update failed.");
+      toast.error(
+        error instanceof Error ? error.message : "Course update failed."
+      );
     } finally {
       setBusySlug("");
     }
@@ -3053,7 +3781,9 @@ export function CourseManager({ initialCourses = [] }: { initialCourses?: Course
 
     try {
       const state = usePlatformStore.getState();
-      const localCourse = state.createdCourses.find((course) => course.slug === slug);
+      const localCourse = state.createdCourses.find(
+        (course) => course.slug === slug
+      );
       if (!localCourse) throw new Error("Local course was not found.");
 
       const payload = buildStudioCoursePayload({
@@ -3080,16 +3810,27 @@ export function CourseManager({ initialCourses = [] }: { initialCourses?: Course
         result = await response.json().catch(() => ({}));
       }
 
-      if (!response.ok || result.error) throw new Error(result.error ?? "Course sync failed.");
+      if (!response.ok || result.error)
+        throw new Error(result.error ?? "Course sync failed.");
       const persistedLessons = persistedCourseLessonCount(result);
       if (persistedLessons < payload.lessonsCount) {
-        throw new Error(`Course sync validation failed: MongoDB saved ${persistedLessons} of ${payload.lessonsCount} lessons.`);
+        throw new Error(
+          `Course sync validation failed: MongoDB saved ${persistedLessons} of ${payload.lessonsCount} lessons.`
+        );
       }
 
       updateCourseStatus(slug, status);
-      toast.success(status === "published" ? "Course published successfully." : status === "submitted" ? "Review sent successfully." : "Course synced successfully.");
+      toast.success(
+        status === "published"
+          ? "Course published successfully."
+          : status === "submitted"
+            ? "Review sent successfully."
+            : "Course synced successfully."
+      );
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Course sync failed.");
+      toast.error(
+        error instanceof Error ? error.message : "Course sync failed."
+      );
     } finally {
       setBusySlug("");
     }
@@ -3099,7 +3840,9 @@ export function CourseManager({ initialCourses = [] }: { initialCourses?: Course
     setBusySlug(slug);
 
     try {
-      await fetch(`/api/courses/${encodeURIComponent(slug)}`, { method: "DELETE" });
+      await fetch(`/api/courses/${encodeURIComponent(slug)}`, {
+        method: "DELETE"
+      });
       setHiddenSlugs((current) => [...current, slug]);
     } finally {
       setBusySlug("");
@@ -3125,7 +3868,11 @@ export function CourseManager({ initialCourses = [] }: { initialCourses?: Course
           size="sm"
           variant="outline"
           disabled={disabled}
-          onClick={() => (local ? void syncLocalCourseStatus(course.slug, "archived") : void updateDatabaseCourseStatus(course.slug, "archived"))}
+          onClick={() =>
+            local
+              ? void syncLocalCourseStatus(course.slug, "archived")
+              : void updateDatabaseCourseStatus(course.slug, "archived")
+          }
         >
           <Archive className="size-4" />
           Archive
@@ -3139,7 +3886,11 @@ export function CourseManager({ initialCourses = [] }: { initialCourses?: Course
           size="sm"
           variant="outline"
           disabled={disabled}
-          onClick={() => (local ? void syncLocalCourseStatus(course.slug, "published") : void updateDatabaseCourseStatus(course.slug, "published"))}
+          onClick={() =>
+            local
+              ? void syncLocalCourseStatus(course.slug, "published")
+              : void updateDatabaseCourseStatus(course.slug, "published")
+          }
         >
           <Send className="size-4" />
           Publish
@@ -3152,7 +3903,11 @@ export function CourseManager({ initialCourses = [] }: { initialCourses?: Course
         size="sm"
         variant="outline"
         disabled={disabled}
-        onClick={() => (local ? void syncLocalCourseStatus(course.slug, "published") : void updateDatabaseCourseStatus(course.slug, "published"))}
+        onClick={() =>
+          local
+            ? void syncLocalCourseStatus(course.slug, "published")
+            : void updateDatabaseCourseStatus(course.slug, "published")
+        }
       >
         <Send className="size-4" />
         Publish
@@ -3189,84 +3944,95 @@ export function CourseManager({ initialCourses = [] }: { initialCourses?: Course
               </tr>
             </thead>
             <tbody className="divide-y divide-[hsl(var(--border))]">
-              {rows.length > 0 ? rows.map((course) => (
-                <tr key={course.slug}>
-                  <td className="p-4 font-medium">
-                    <span className="flex min-w-64 items-center gap-3">
-                      <img
-                        src={course.image ?? courseImage}
-                        alt={course.title}
-                        className="size-14 rounded-md border border-[hsl(var(--border))] object-cover"
-                      />
-                      <span className="min-w-0">
-                        <span className="flex items-center gap-2">
-                          <BookOpen className="size-4 shrink-0 text-[hsl(var(--primary))]" />
-                          <span className="truncate">{course.title}</span>
-                        </span>
-                        <span className="mt-1 block text-xs font-medium text-[hsl(var(--muted-foreground))]">
-                          {savedLessonCount(course)} lessons saved
+              {rows.length > 0 ? (
+                rows.map((course) => (
+                  <tr key={course.slug}>
+                    <td className="p-4 font-medium">
+                      <span className="flex min-w-64 items-center gap-3">
+                        <img
+                          src={course.image ?? courseImage}
+                          alt={course.title}
+                          className="size-14 rounded-md border border-[hsl(var(--border))] object-cover"
+                        />
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-2">
+                            <BookOpen className="size-4 shrink-0 text-[hsl(var(--primary))]" />
+                            <span className="truncate">{course.title}</span>
+                          </span>
+                          <span className="mt-1 block text-xs font-medium text-[hsl(var(--muted-foreground))]">
+                            {savedLessonCount(course)} lessons saved
+                          </span>
                         </span>
                       </span>
-                    </span>
-                  </td>
-                  <td className="p-4 text-[hsl(var(--muted-foreground))]">
-                    {course.category}
-                  </td>
-                  <td className="p-4">
-                    <StudioMoney value={course.price} className="text-sm" />
-                  </td>
-                  <td className="p-4">
-                    <StatusBadge status={course.status} />
-                  </td>
-                  <td className="p-4">
-                    <div className="flex flex-wrap justify-end gap-2">
-                      <Button asChild size="sm" variant="outline">
-                        <Link href={`/instructor/courses/${course.slug}/edit`}>
-                          <Edit3 className="size-4" />
-                          Edit
-                        </Link>
-                      </Button>
-                      <Button asChild size="sm" variant="outline">
-                        <Link href={`/instructor/courses/${course.slug}/curriculum`}>
-                          <BookOpen className="size-4" />
-                          Lessons
-                        </Link>
-                      </Button>
-                      <Button asChild size="sm" variant="outline">
-                        <Link href={`/instructor/courses/${course.slug}/analytics`}>
-                          <BarChart3 className="size-4" />
-                          Analytics
-                        </Link>
-                      </Button>
-                      <Button asChild size="sm" variant="outline">
-                        <Link href={`/courses/${course.slug}`}>
-                          <Eye className="size-4" />
-                          View
-                        </Link>
-                      </Button>
-                      {primaryStatusAction(course)}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busySlug === course.slug}
-                        onClick={() => {
-                          if (isLocalCourse(course)) {
-                            deleteCourse(course.slug);
-                            return;
-                          }
+                    </td>
+                    <td className="p-4 text-[hsl(var(--muted-foreground))]">
+                      {course.category}
+                    </td>
+                    <td className="p-4">
+                      <StudioMoney value={course.price} className="text-sm" />
+                    </td>
+                    <td className="p-4">
+                      <StatusBadge status={course.status} />
+                    </td>
+                    <td className="p-4">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button asChild size="sm" variant="outline">
+                          <Link
+                            href={`/instructor/courses/${course.slug}/edit`}
+                          >
+                            <Edit3 className="size-4" />
+                            Edit
+                          </Link>
+                        </Button>
+                        <Button asChild size="sm" variant="outline">
+                          <Link
+                            href={`/instructor/courses/${course.slug}/curriculum`}
+                          >
+                            <BookOpen className="size-4" />
+                            Lessons
+                          </Link>
+                        </Button>
+                        <Button asChild size="sm" variant="outline">
+                          <Link
+                            href={`/instructor/courses/${course.slug}/analytics`}
+                          >
+                            <BarChart3 className="size-4" />
+                            Analytics
+                          </Link>
+                        </Button>
+                        <Button asChild size="sm" variant="outline">
+                          <Link href={`/courses/${course.slug}`}>
+                            <Eye className="size-4" />
+                            View
+                          </Link>
+                        </Button>
+                        {primaryStatusAction(course)}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busySlug === course.slug}
+                          onClick={() => {
+                            if (isLocalCourse(course)) {
+                              deleteCourse(course.slug);
+                              return;
+                            }
 
-                          void archiveDatabaseCourse(course.slug);
-                        }}
-                      >
-                        <Trash2 className="size-4" />
-                        Delete
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              )) : (
+                            void archiveDatabaseCourse(course.slug);
+                          }}
+                        >
+                          <Trash2 className="size-4" />
+                          Delete
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              ) : (
                 <tr>
-                  <td className="p-6 text-center text-[hsl(var(--muted-foreground))]" colSpan={5}>
+                  <td
+                    className="p-6 text-center text-[hsl(var(--muted-foreground))]"
+                    colSpan={5}
+                  >
                     No courses found yet.
                   </td>
                 </tr>

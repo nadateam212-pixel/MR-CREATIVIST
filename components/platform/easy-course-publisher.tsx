@@ -243,6 +243,50 @@ export function EasyCoursePublisher({
   });
   const [resourcesEnabled, setResourcesEnabled] = useState(false);
   const [resources, setResources] = useState<ResourceDraft[]>([]);
+  const [aiBusy, setAiBusy] = useState(false);
+
+  async function writeCourseWithAI() {
+    if (basic.title.trim().length < 3) {
+      setSaveState("error");
+      setMessage("Enter a course title first, then ask AI to prepare the course.");
+      return;
+    }
+    setAiBusy(true);
+    setMessage("AI is preparing editable course content...");
+    try {
+      const response = await fetch("/api/ai-tools/course", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic: basic.title, level: basic.level.toLowerCase() })
+      });
+      const result = await response.json();
+      if (!response.ok || result.error) throw new Error(result.error || "AI generation failed");
+      const description = String(result.description || "").trim();
+      setBasic((current) => ({
+        ...current,
+        shortDescription: description.slice(0, 180),
+        description,
+        outcomes: Array.isArray(result.learningOutcomes) ? result.learningOutcomes.join("\n") : current.outcomes
+      }));
+      if (Array.isArray(result.modules) && result.modules.length) {
+        setSections(result.modules.map((module: { title?: string; lessons?: string[] }) => ({
+          title: String(module.title || "Course chapter"),
+          description: "",
+          lessons: (Array.isArray(module.lessons) ? module.lessons : []).map((title) => ({
+            title: String(title), description: "", videoUrl: "", durationMinutes: "", freePreview: false,
+            previewStartSeconds: "0", previewEndSeconds: "90"
+          }))
+        })));
+      }
+      setSaveState("idle");
+      setMessage("AI draft added. Review and edit it before saving or publishing.");
+    } catch {
+      setSaveState("error");
+      setMessage("SYSTEM IS DOWN, TRY AGAIN LATER");
+    } finally {
+      setAiBusy(false);
+    }
+  }
 
   const allLessons = sections.flatMap((section) => section.lessons);
   const totalMinutes = allLessons.reduce(
@@ -588,8 +632,9 @@ export function EasyCoursePublisher({
   }
 
   return (
-    <div className="content-frame space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+    <div className="content-frame space-y-6" data-publisher-version="guided-2026">
+      <div className="overflow-hidden rounded-2xl border border-[hsl(var(--primary))]/25 bg-gradient-to-br from-[hsl(var(--primary))]/15 via-[hsl(var(--card))] to-[hsl(var(--card))] p-5 sm:p-7">
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <Badge className="border-[hsl(var(--primary))]/35 text-[hsl(var(--primary))]">
@@ -604,8 +649,11 @@ export function EasyCoursePublisher({
             </Badge>
           </div>
           <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
-            Create course
+            Course publishing studio
           </h1>
+          <p className="mt-2 max-w-2xl text-sm text-[hsl(var(--muted-foreground))]">
+            Build your listing one clear step at a time. Drafts stay private until you publish.
+          </p>
         </div>
         <div className="mobile-action-strip flex flex-wrap gap-2">
           {publicSlug ? (
@@ -621,29 +669,25 @@ export function EasyCoursePublisher({
             <Save className="size-4" />
             Save Draft
           </Button>
-          <Button
-            type="button"
-            disabled={!checks.reviewReady}
-            onClick={() => void saveCourse("submitted")}
-          >
-            <Send className="size-4" />
-            Submit Review
-          </Button>
-          <Button
-            type="button"
-            disabled={!checks.reviewReady}
-            onClick={() => void saveCourse("published")}
-          >
-            <Sparkles className="size-4" />
-            Publish
+          <Button type="button" onClick={() => setStep(Math.min(steps.length - 1, step + 1))}>
+            Continue <ArrowRight className="size-4" />
           </Button>
         </div>
       </div>
+      </div>
 
       <div
-        className="mobile-step-strip grid gap-2 md:grid-cols-6"
+        className="mobile-step-strip rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3"
         aria-label="Course creation steps"
       >
+        <div className="mb-3 flex items-center justify-between px-1 text-xs font-bold uppercase tracking-[0.18em] text-[hsl(var(--muted-foreground))]">
+          <span>Step {step + 1} of {steps.length}</span>
+          <span>{Math.round(((step + 1) / steps.length) * 100)}% complete</span>
+        </div>
+        <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-[hsl(var(--muted))]">
+          <div className="h-full rounded-full bg-[hsl(var(--primary))] transition-all" style={{ width: `${((step + 1) / steps.length) * 100}%` }} />
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
         {steps.map((item, index) => {
           const Icon = item.icon;
           const done =
@@ -663,9 +707,9 @@ export function EasyCoursePublisher({
               type="button"
               onClick={() => setStep(index)}
               className={cn(
-                "flex min-h-14 items-center gap-3 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-3 text-left text-sm font-bold transition-colors",
+                "flex min-h-12 items-center gap-2 rounded-xl border border-transparent bg-[hsl(var(--muted))]/45 px-3 text-left text-sm font-bold transition-all",
                 step === index &&
-                  "border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10 text-[hsl(var(--primary))]"
+                  "border-[hsl(var(--primary))] bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] shadow-sm"
               )}
             >
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[hsl(var(--muted))]">
@@ -679,6 +723,7 @@ export function EasyCoursePublisher({
             </button>
           );
         })}
+        </div>
       </div>
 
       {message ? (
@@ -698,9 +743,12 @@ export function EasyCoursePublisher({
         <div className="space-y-5">
           {step === 0 ? (
             <StudioPanel>
-              <div className="mb-5 flex items-center gap-3">
-                <BookOpen className="size-5 text-[hsl(var(--primary))]" />
-                <h2 className="text-xl font-black">Basic Information</h2>
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3"><BookOpen className="size-5 text-[hsl(var(--primary))]" /><h2 className="text-xl font-black">Basic Information</h2></div>
+                <Button type="button" variant="outline" onClick={() => void writeCourseWithAI()} disabled={aiBusy}>
+                  <Sparkles className={cn("size-4", aiBusy && "animate-pulse")} />
+                  {aiBusy ? "Writing course..." : "AI assist from title"}
+                </Button>
               </div>
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="grid gap-2 md:col-span-2">
