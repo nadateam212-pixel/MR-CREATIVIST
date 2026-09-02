@@ -27,11 +27,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { courseCategories } from "@/lib/course-categories";
-import { googleDriveFileIdFromUrl, normalizedExternalVideoUrl } from "@/lib/video-sources";
+import {
+  googleDriveFileIdFromUrl,
+  normalizedExternalVideoUrl
+} from "@/lib/video-sources";
 import { cn } from "@/lib/utils";
-
-const defaultThumbnail =
-  "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1200&q=85";
 
 const steps = [
   { title: "Basic Information", icon: BookOpen },
@@ -82,6 +82,17 @@ function splitTags(value: string) {
     .filter(Boolean);
 }
 
+function friendlyCourseError(error: unknown) {
+  const message = error instanceof Error ? error.message : "";
+  if (/outcomes?\.\d+|180 characters/i.test(message)) {
+    return "Each learning outcome must be 180 characters or less. Shorten the highlighted content and try again.";
+  }
+  if (/required|invalid|too small|too big|expected/i.test(message)) {
+    return "Some course information is not filled correctly. Review the fields marked in red.";
+  }
+  return "SYSTEM IS DOWN, TRY AGAIN LATER";
+}
+
 function isDriveLink(value: string) {
   return Boolean(googleDriveFileIdFromUrl(value));
 }
@@ -99,16 +110,33 @@ function readImageAsDataUrl(file: File) {
   });
 }
 
-function savedLessonCount(payload: { lessons?: unknown; lessonsCount?: unknown; modules?: Array<{ lessons?: unknown[] }> }) {
+function savedLessonCount(payload: {
+  lessons?: unknown;
+  lessonsCount?: unknown;
+  modules?: Array<{ lessons?: unknown[] }>;
+}) {
   const moduleLessons = Array.isArray(payload.modules)
-    ? payload.modules.reduce((total, module) => total + (Array.isArray(module.lessons) ? module.lessons.length : 0), 0)
+    ? payload.modules.reduce(
+        (total, module) =>
+          total + (Array.isArray(module.lessons) ? module.lessons.length : 0),
+        0
+      )
     : 0;
   const reportedLessons = Number(payload.lessons ?? payload.lessonsCount ?? 0);
 
-  return Math.max(moduleLessons, Number.isFinite(reportedLessons) ? reportedLessons : 0);
+  return Math.max(
+    moduleLessons,
+    Number.isFinite(reportedLessons) ? reportedLessons : 0
+  );
 }
 
-function FieldLabel({ children, required }: { children: React.ReactNode; required?: boolean }) {
+function FieldLabel({
+  children,
+  required
+}: {
+  children: React.ReactNode;
+  required?: boolean;
+}) {
   return (
     <span className="text-xs font-black uppercase tracking-[0.12em] text-[hsl(var(--muted-foreground))]">
       {children}
@@ -117,7 +145,13 @@ function FieldLabel({ children, required }: { children: React.ReactNode; require
   );
 }
 
-function StudioPanel({ children, className }: { children: React.ReactNode; className?: string }) {
+function StudioPanel({
+  children,
+  className
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
     <div
       className={cn(
@@ -133,15 +167,32 @@ function StudioPanel({ children, className }: { children: React.ReactNode; class
 function CheckRow({ label, ok }: { label: string; ok: boolean }) {
   return (
     <div className="flex items-center gap-2 text-sm">
-      <CheckCircle2 className={cn("size-4", ok ? "text-[hsl(var(--primary))]" : "text-[hsl(var(--muted-foreground))]")} />
-      <span className={ok ? "font-semibold" : "text-[hsl(var(--muted-foreground))]"}>{label}</span>
+      <CheckCircle2
+        className={cn(
+          "size-4",
+          ok
+            ? "text-[hsl(var(--primary))]"
+            : "text-[hsl(var(--muted-foreground))]"
+        )}
+      />
+      <span
+        className={ok ? "font-semibold" : "text-[hsl(var(--muted-foreground))]"}
+      >
+        {label}
+      </span>
     </div>
   );
 }
 
-export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor" }: { instructorName?: string }) {
+export function EasyCoursePublisher({
+  instructorName = "MR Creativist Instructor"
+}: {
+  instructorName?: string;
+}) {
   const [step, setStep] = useState(0);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saveState, setSaveState] = useState<
+    "idle" | "saving" | "saved" | "error"
+  >("idle");
   const [message, setMessage] = useState("");
   const [courseId, setCourseId] = useState("");
   const [publicSlug, setPublicSlug] = useState("");
@@ -149,11 +200,11 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
     title: "",
     shortDescription: "",
     description: "",
-    category: "AI and Education",
+    category: "",
     subcategory: "",
     level: "Beginner",
     language: "English",
-    thumbnail: defaultThumbnail,
+    thumbnail: "",
     instructor: instructorName,
     outcomes: "",
     audience: "",
@@ -161,15 +212,15 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
   });
   const [sections, setSections] = useState<SectionDraft[]>([
     {
-      title: "Getting Started",
+      title: "",
       description: "",
       lessons: [
         {
-          title: "Introduction",
+          title: "",
           description: "",
           videoUrl: "",
-          durationMinutes: "10",
-          freePreview: true,
+          durationMinutes: "",
+          freePreview: false,
           previewStartSeconds: "0",
           previewEndSeconds: "90"
         }
@@ -180,12 +231,13 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
     type: "smart",
     duration: "90",
     applyTo: "first",
-    paywallMessage: "This is a preview. Enroll now to continue watching the full lesson.",
+    paywallMessage:
+      "This is a preview. Enroll now to continue watching the full lesson.",
     customPreviewUrl: ""
   });
   const [pricing, setPricing] = useState({
     type: "paid",
-    price: "49",
+    price: "",
     compareAtPrice: "",
     currency: "USD"
   });
@@ -193,22 +245,35 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
   const [resources, setResources] = useState<ResourceDraft[]>([]);
 
   const allLessons = sections.flatMap((section) => section.lessons);
-  const totalMinutes = allLessons.reduce((total, lesson) => total + (Number(lesson.durationMinutes) || 0), 0);
-  const previewLesson = allLessons.find((lesson) => lesson.videoUrl.trim()) ?? firstLesson(sections);
-  const previewSource = normalizedExternalVideoUrl(preview.customPreviewUrl || previewLesson?.videoUrl || "");
-  const driveLessonCount = allLessons.filter((lesson) => isDriveLink(lesson.videoUrl)).length;
+  const totalMinutes = allLessons.reduce(
+    (total, lesson) => total + (Number(lesson.durationMinutes) || 0),
+    0
+  );
+  const previewLesson =
+    allLessons.find((lesson) => lesson.videoUrl.trim()) ??
+    firstLesson(sections);
+  const previewSource = normalizedExternalVideoUrl(
+    preview.customPreviewUrl || previewLesson?.videoUrl || ""
+  );
+  const driveLessonCount = allLessons.filter((lesson) =>
+    isDriveLink(lesson.videoUrl)
+  ).length;
 
   const checks = useMemo(() => {
     const basicComplete =
       basic.title.trim().length >= 2 &&
-      Boolean(basic.category && basic.level && basic.language);
+      Boolean(
+        basic.category && basic.level && basic.language && basic.thumbnail
+      );
     const curriculumComplete =
       sections.length > 0 &&
       allLessons.length > 0 &&
       allLessons.some((lesson) => lesson.title.trim().length >= 2);
     const previewComplete =
       preview.type === "none" ||
-      (preview.type === "custom" && (!preview.customPreviewUrl.trim() || isDriveLink(preview.customPreviewUrl))) ||
+      (preview.type === "custom" &&
+        (!preview.customPreviewUrl.trim() ||
+          isDriveLink(preview.customPreviewUrl))) ||
       preview.type === "smart";
     const pricingComplete = true;
     const resourcesComplete = true;
@@ -219,7 +284,12 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
       previewComplete,
       pricingComplete,
       resourcesComplete,
-      reviewReady: basicComplete && curriculumComplete && previewComplete && pricingComplete && resourcesComplete
+      reviewReady:
+        basicComplete &&
+        curriculumComplete &&
+        previewComplete &&
+        pricingComplete &&
+        resourcesComplete
     };
   }, [allLessons, basic, preview, sections]);
 
@@ -252,7 +322,10 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
       data.set("ownerType", "course");
       data.set("metadata", JSON.stringify({ module: "course-thumbnail" }));
 
-      const response = await fetch("/api/upload", { method: "POST", body: data });
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        body: data
+      });
       const payload = await response.json();
       const hostedImage = payload.asset?.secureUrl ?? payload.asset?.url;
 
@@ -269,17 +342,29 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
         setMessage("Thumbnail uploaded and preview updated.");
       } catch (error) {
         setSaveState("error");
-        setMessage(error instanceof Error ? error.message : "Thumbnail could not be uploaded.");
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Thumbnail could not be uploaded."
+        );
       }
     }
   }
 
   function updateSection(sectionIndex: number, patch: Partial<SectionDraft>) {
-    setSections((current) => current.map((section, index) => (index === sectionIndex ? { ...section, ...patch } : section)));
+    setSections((current) =>
+      current.map((section, index) =>
+        index === sectionIndex ? { ...section, ...patch } : section
+      )
+    );
     setSaveState("idle");
   }
 
-  function updateLesson(sectionIndex: number, lessonIndex: number, patch: Partial<LessonDraft>) {
+  function updateLesson(
+    sectionIndex: number,
+    lessonIndex: number,
+    patch: Partial<LessonDraft>
+  ) {
     setSections((current) =>
       current.map((section, index) =>
         index === sectionIndex
@@ -299,7 +384,7 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
     setSections((current) => [
       ...current,
       {
-        title: `Section ${current.length + 1}`,
+        title: "",
         description: "",
         lessons: []
       }
@@ -311,7 +396,7 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
       lessons: [
         ...sections[sectionIndex].lessons,
         {
-          title: "New lesson",
+          title: "",
           description: "",
           videoUrl: "",
           durationMinutes: "10",
@@ -327,7 +412,12 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
     setSections((current) =>
       current.map((section, index) =>
         index === sectionIndex
-          ? { ...section, lessons: section.lessons.filter((_, innerIndex) => innerIndex !== lessonIndex) }
+          ? {
+              ...section,
+              lessons: section.lessons.filter(
+                (_, innerIndex) => innerIndex !== lessonIndex
+              )
+            }
           : section
       )
     );
@@ -338,7 +428,7 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
     setResources((current) => [
       ...current,
       {
-        title: "Course resource",
+        title: "",
         type: "PDF",
         url: "",
         accessRule: "enrolled",
@@ -348,10 +438,13 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
     ]);
   }
 
-  function buildPayload(status: "draft" | "submitted" | "published" | "unlisted") {
+  function buildPayload(
+    status: "draft" | "submitted" | "published" | "unlisted"
+  ) {
     const title = basic.title.trim() || "Untitled course";
     const shortDescription =
-      basic.shortDescription.trim() || `${title} gives learners a clear, practical path to complete the topic.`;
+      basic.shortDescription.trim() ||
+      `${title} gives learners a clear, practical path to complete the topic.`;
     const description =
       basic.description.trim() ||
       `${title} is a practical MR Creativist course with guided lessons, resources, and a simple completion path for learners.`;
@@ -375,7 +468,8 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
           freePreview: lesson.freePreview,
           isPreview: lesson.freePreview,
           previewStartSeconds: Number(lesson.previewStartSeconds) || 0,
-          previewEndSeconds: Number(lesson.previewEndSeconds) || Number(preview.duration) || 90,
+          previewEndSeconds:
+            Number(lesson.previewEndSeconds) || Number(preview.duration) || 90,
           resources: []
         };
       })
@@ -393,47 +487,76 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
       price: pricing.type === "free" ? 0 : Number(pricing.price) || 0,
       compareAtPrice: Number(pricing.compareAtPrice) || undefined,
       currency: pricing.currency,
-      image: basic.thumbnail || defaultThumbnail,
-      trailerUrl: preview.type === "custom" ? preview.customPreviewUrl : undefined,
+      image: basic.thumbnail,
+      trailerUrl:
+        preview.type === "custom" ? preview.customPreviewUrl : undefined,
       duration: minutesToDuration(totalMinutes),
       lessonsCount: allLessons.length,
       outcomes: basic.outcomes
         .split("\n")
         .map((item) => item.trim())
-        .filter(Boolean)
-        .concat(basic.outcomes.trim() ? [] : [`Complete ${title}`, "Use the course resources", "Earn a completion certificate"]),
-      tools: ["Google Drive video", "Smart preview", "Resources", "Certificate"],
-      tags: splitTags(basic.tags).length ? splitTags(basic.tags) : [basic.category, basic.level],
+        .filter(Boolean),
+      tools: [
+        "Google Drive video",
+        "Smart preview",
+        "Resources",
+        "Certificate"
+      ],
+      tags: splitTags(basic.tags).length
+        ? splitTags(basic.tags)
+        : [basic.category, basic.level],
       modules: mappedSections,
       previewType: preview.type,
       defaultPreviewDuration: Number(preview.duration) || 90,
       previewApplyTo: preview.applyTo,
-      paywallMessage: preview.paywallMessage.trim() || "Enroll to continue watching the full course.",
+      paywallMessage:
+        preview.paywallMessage.trim() ||
+        "Enroll to continue watching the full course.",
       pricingType: pricing.type,
       targetAudience: basic.audience,
       resources: resourcesEnabled
-        ? resources.filter((resource) => resource.url.trim()).map((resource) => ({
-            ...resource,
-            label: resource.title,
-            downloadable: resource.downloadable
-          }))
+        ? resources
+            .filter((resource) => resource.url.trim())
+            .map((resource) => ({
+              ...resource,
+              label: resource.title,
+              downloadable: resource.downloadable
+            }))
         : [],
       status,
       isFeatured: false
     };
   }
 
-  async function saveCourse(status: "draft" | "submitted" | "published" | "unlisted") {
+  async function saveCourse(
+    status: "draft" | "submitted" | "published" | "unlisted"
+  ) {
     setSaveState("saving");
     setMessage("");
 
+    if (status !== "draft") {
+      const invalidOutcome = basic.outcomes
+        .split("\n")
+        .map((item) => item.trim())
+        .find((item) => item.length > 180);
+      if (invalidOutcome) {
+        setSaveState("error");
+        setStep(0);
+        setMessage("Each learning outcome must be 180 characters or less. Shorten the highlighted content and try again.");
+        return;
+      }
+    }
+
     try {
       const payloadToSave = buildPayload(status);
-      const response = await fetch(courseId ? `/api/courses/${courseId}` : "/api/courses", {
-        method: courseId ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payloadToSave)
-      });
+      const response = await fetch(
+        courseId ? `/api/courses/${courseId}` : "/api/courses",
+        {
+          method: courseId ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payloadToSave)
+        }
+      );
       const payload = await response.json();
 
       if (!response.ok) {
@@ -443,7 +566,9 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
       const persistedLessons = savedLessonCount(payload);
 
       if (persistedLessons < expectedLessons) {
-        throw new Error(`Publish validation failed: MongoDB saved ${persistedLessons} of ${expectedLessons} lessons. Please try again before leaving this page.`);
+        throw new Error(
+          `Publish validation failed: MongoDB saved ${persistedLessons} of ${expectedLessons} lessons. Please try again before leaving this page.`
+        );
       }
 
       setCourseId(String(payload.id ?? payload._id ?? courseId));
@@ -458,7 +583,7 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
       );
     } catch (error) {
       setSaveState("error");
-      setMessage(error instanceof Error ? error.message : "Course could not be saved.");
+      setMessage(friendlyCourseError(error));
     }
   }
 
@@ -467,36 +592,70 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge className="border-[hsl(var(--primary))]/35 text-[hsl(var(--primary))]">MrC. Studio</Badge>
-            <Badge>{saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : "Draft"}</Badge>
+            <Badge className="border-[hsl(var(--primary))]/35 text-[hsl(var(--primary))]">
+              MrC. Studio
+            </Badge>
+            <Badge>
+              {saveState === "saving"
+                ? "Saving..."
+                : saveState === "saved"
+                  ? "Saved"
+                  : "Draft"}
+            </Badge>
           </div>
-          <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Create course</h1>
+          <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
+            Create course
+          </h1>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="mobile-action-strip flex flex-wrap gap-2">
           {publicSlug ? (
             <Button asChild variant="outline">
               <Link href={`/courses/${publicSlug}`}>View course</Link>
             </Button>
           ) : null}
-          <Button type="button" variant="outline" onClick={() => void saveCourse("draft")}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void saveCourse("draft")}
+          >
             <Save className="size-4" />
             Save Draft
           </Button>
-          <Button type="button" disabled={!checks.reviewReady} onClick={() => void saveCourse("submitted")}>
+          <Button
+            type="button"
+            disabled={!checks.reviewReady}
+            onClick={() => void saveCourse("submitted")}
+          >
             <Send className="size-4" />
             Submit Review
           </Button>
-          <Button type="button" disabled={!checks.reviewReady} onClick={() => void saveCourse("published")}>
+          <Button
+            type="button"
+            disabled={!checks.reviewReady}
+            onClick={() => void saveCourse("published")}
+          >
             <Sparkles className="size-4" />
             Publish
           </Button>
         </div>
       </div>
 
-      <div className="grid gap-2 md:grid-cols-6">
+      <div
+        className="mobile-step-strip grid gap-2 md:grid-cols-6"
+        aria-label="Course creation steps"
+      >
         {steps.map((item, index) => {
           const Icon = item.icon;
-          const done = index < step || [checks.basicComplete, checks.curriculumComplete, checks.previewComplete, checks.pricingComplete, checks.resourcesComplete, checks.reviewReady][index];
+          const done =
+            index < step ||
+            [
+              checks.basicComplete,
+              checks.curriculumComplete,
+              checks.previewComplete,
+              checks.pricingComplete,
+              checks.resourcesComplete,
+              checks.reviewReady
+            ][index];
 
           return (
             <button
@@ -505,11 +664,16 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
               onClick={() => setStep(index)}
               className={cn(
                 "flex min-h-14 items-center gap-3 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-3 text-left text-sm font-bold transition-colors",
-                step === index && "border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10 text-[hsl(var(--primary))]"
+                step === index &&
+                  "border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10 text-[hsl(var(--primary))]"
               )}
             >
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[hsl(var(--muted))]">
-                {done ? <CheckCircle2 className="size-4" /> : <Icon className="size-4" />}
+                {done ? (
+                  <CheckCircle2 className="size-4" />
+                ) : (
+                  <Icon className="size-4" />
+                )}
               </span>
               <span className="leading-tight">{item.title}</span>
             </button>
@@ -541,24 +705,49 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
               <div className="grid gap-4 md:grid-cols-2">
                 <label className="grid gap-2 md:col-span-2">
                   <FieldLabel required>Course title</FieldLabel>
-                  <Input value={basic.title} onChange={(event) => updateBasic("title", event.target.value)} maxLength={100} placeholder="Video Editing with Premiere Pro" />
+                  <Input
+                    value={basic.title}
+                    onChange={(event) =>
+                      updateBasic("title", event.target.value)
+                    }
+                    maxLength={100}
+                    placeholder="Video Editing with Premiere Pro"
+                  />
                 </label>
                 <label className="grid gap-2 md:col-span-2">
                   <FieldLabel>Short description</FieldLabel>
-                  <Input value={basic.shortDescription} onChange={(event) => updateBasic("shortDescription", event.target.value)} maxLength={180} placeholder="A clear one-line promise for the course card" />
+                  <Input
+                    value={basic.shortDescription}
+                    onChange={(event) =>
+                      updateBasic("shortDescription", event.target.value)
+                    }
+                    maxLength={180}
+                    placeholder="A clear one-line promise for the course card"
+                  />
                 </label>
                 <label className="grid gap-2 md:col-span-2">
                   <FieldLabel>Full description</FieldLabel>
                   <textarea
                     value={basic.description}
-                    onChange={(event) => updateBasic("description", event.target.value)}
+                    onChange={(event) =>
+                      updateBasic("description", event.target.value)
+                    }
                     className="min-h-32 rounded-md border border-[hsl(var(--border))] bg-transparent p-3 outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
                     placeholder="What students will learn, who it is for, and the outcome."
                   />
                 </label>
                 <label className="grid gap-2">
                   <FieldLabel required>Category</FieldLabel>
-                  <select value={basic.category} onChange={(event) => updateBasic("category", event.target.value)} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3">
+                  <select
+                    value={basic.category}
+                    onChange={(event) =>
+                      updateBasic("category", event.target.value)
+                    }
+                    className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+                  >
+                    <option value="" disabled>
+                      Select a category
+                    </option>
                     {courseCategories.map((item) => (
                       <option key={item}>{item}</option>
                     ))}
@@ -566,53 +755,140 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
                 </label>
                 <label className="grid gap-2">
                   <FieldLabel>Subcategory</FieldLabel>
-                  <Input value={basic.subcategory} onChange={(event) => updateBasic("subcategory", event.target.value)} placeholder="Premiere Pro, APIs, Branding..." />
+                  <Input
+                    value={basic.subcategory}
+                    onChange={(event) =>
+                      updateBasic("subcategory", event.target.value)
+                    }
+                    placeholder="Premiere Pro, APIs, Branding..."
+                  />
                 </label>
                 <label className="grid gap-2">
                   <FieldLabel required>Level</FieldLabel>
-                  <select value={basic.level} onChange={(event) => updateBasic("level", event.target.value)} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3">
-                    {["Beginner", "Intermediate", "Advanced", "All levels", "Expert"].map((item) => (
+                  <select
+                    value={basic.level}
+                    onChange={(event) =>
+                      updateBasic("level", event.target.value)
+                    }
+                    className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+                  >
+                    {[
+                      "Beginner",
+                      "Intermediate",
+                      "Advanced",
+                      "All levels",
+                      "Expert"
+                    ].map((item) => (
                       <option key={item}>{item}</option>
                     ))}
                   </select>
                 </label>
                 <label className="grid gap-2">
                   <FieldLabel required>Language</FieldLabel>
-                  <select value={basic.language} onChange={(event) => updateBasic("language", event.target.value)} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3">
-                    {["English", "Kinyarwanda", "French", "Other"].map((item) => (
-                      <option key={item}>{item}</option>
-                    ))}
+                  <select
+                    value={basic.language}
+                    onChange={(event) =>
+                      updateBasic("language", event.target.value)
+                    }
+                    className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+                  >
+                    {["English", "Kinyarwanda", "French", "Other"].map(
+                      (item) => (
+                        <option key={item}>{item}</option>
+                      )
+                    )}
                   </select>
                 </label>
                 <div className="grid gap-2 md:col-span-2">
-                  <FieldLabel>Thumbnail</FieldLabel>
+                  <FieldLabel required>Thumbnail</FieldLabel>
                   <div className="grid gap-3 rounded-md border border-[hsl(var(--border))] p-3 sm:grid-cols-[12rem_1fr] sm:items-center">
                     <div className="overflow-hidden rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted))]">
-                      <img src={basic.thumbnail || defaultThumbnail} alt="" className="aspect-video w-full object-cover" />
+                      {basic.thumbnail ? (
+                        <img
+                          src={basic.thumbnail}
+                          alt=""
+                          className="aspect-video w-full object-cover"
+                        />
+                      ) : (
+                        <span className="grid aspect-video place-items-center text-[hsl(var(--muted-foreground))]">
+                          <ImageIcon className="size-6" />
+                        </span>
+                      )}
                     </div>
                     <div className="grid gap-2">
-                      <p className="text-sm text-[hsl(var(--muted-foreground))]">Upload a course cover. Only the preview is shown.</p>
-                      <Button asChild variant="outline" className="shrink-0 cursor-pointer">
+                      <p className="text-sm text-[hsl(var(--muted-foreground))]">
+                        Upload a course cover. Only the preview is shown.
+                      </p>
+                      <Button
+                        asChild
+                        variant="outline"
+                        className="shrink-0 cursor-pointer"
+                      >
                         <label>
                           <ImageIcon className="size-4" />
                           Upload image
-                          <input type="file" accept="image/*" className="sr-only" onChange={uploadThumbnail} />
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="sr-only"
+                            onChange={uploadThumbnail}
+                          />
                         </label>
                       </Button>
+                      {basic.thumbnail ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => updateBasic("thumbnail", "")}
+                        >
+                          <Trash2 className="size-4" />
+                          Remove image
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
                 </div>
                 <label className="grid gap-2">
                   <FieldLabel>Students will learn</FieldLabel>
-                  <textarea value={basic.outcomes} onChange={(event) => updateBasic("outcomes", event.target.value)} className="min-h-28 rounded-md border border-[hsl(var(--border))] bg-transparent p-3 outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]" placeholder="One outcome per line" />
+                  <textarea
+                    aria-invalid={basic.outcomes.split("\n").some((item) => item.trim().length > 180)}
+                    aria-describedby="course-outcomes-help"
+                    value={basic.outcomes}
+                    onChange={(event) =>
+                      updateBasic("outcomes", event.target.value)
+                    }
+                    className={cn(
+                      "min-h-28 rounded-md border bg-transparent p-3 outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]",
+                      basic.outcomes.split("\n").some((item) => item.trim().length > 180)
+                        ? "border-red-500 bg-red-500/5"
+                        : "border-[hsl(var(--border))]"
+                    )}
+                    placeholder="One outcome per line"
+                  />
+                  <p id="course-outcomes-help" className={cn("text-xs", basic.outcomes.split("\n").some((item) => item.trim().length > 180) ? "font-bold text-red-500" : "text-[hsl(var(--muted-foreground))]")}>
+                    One outcome per line. Maximum 180 characters for each outcome.
+                  </p>
                 </label>
                 <label className="grid gap-2">
                   <FieldLabel>Target audience</FieldLabel>
-                  <textarea value={basic.audience} onChange={(event) => updateBasic("audience", event.target.value)} className="min-h-28 rounded-md border border-[hsl(var(--border))] bg-transparent p-3 outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]" placeholder="Who should take this course?" />
+                  <textarea
+                    value={basic.audience}
+                    onChange={(event) =>
+                      updateBasic("audience", event.target.value)
+                    }
+                    className="min-h-28 rounded-md border border-[hsl(var(--border))] bg-transparent p-3 outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+                    placeholder="Who should take this course?"
+                  />
                 </label>
                 <label className="grid gap-2 md:col-span-2">
                   <FieldLabel>Tags</FieldLabel>
-                  <Input value={basic.tags} onChange={(event) => updateBasic("tags", event.target.value)} placeholder="AI, video, business, creator" />
+                  <Input
+                    value={basic.tags}
+                    onChange={(event) =>
+                      updateBasic("tags", event.target.value)
+                    }
+                    placeholder="AI, video, business, creator"
+                  />
                 </label>
               </div>
             </StudioPanel>
@@ -632,18 +908,41 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
               </div>
               <div className="space-y-4">
                 {sections.map((section, sectionIndex) => (
-                  <div key={sectionIndex} className="rounded-md border border-[hsl(var(--border))] p-4">
+                  <div
+                    key={sectionIndex}
+                    className="rounded-md border border-[hsl(var(--border))] p-4"
+                  >
                     <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto]">
                       <label className="grid gap-2">
                         <FieldLabel required>Section title</FieldLabel>
-                        <Input value={section.title} onChange={(event) => updateSection(sectionIndex, { title: event.target.value })} />
+                        <Input
+                          value={section.title}
+                          placeholder="Section title"
+                          onChange={(event) =>
+                            updateSection(sectionIndex, {
+                              title: event.target.value
+                            })
+                          }
+                        />
                       </label>
                       <label className="grid gap-2">
                         <FieldLabel>Section description</FieldLabel>
-                        <Input value={section.description} onChange={(event) => updateSection(sectionIndex, { description: event.target.value })} />
+                        <Input
+                          value={section.description}
+                          placeholder="Section description"
+                          onChange={(event) =>
+                            updateSection(sectionIndex, {
+                              description: event.target.value
+                            })
+                          }
+                        />
                       </label>
                       <div className="flex items-end">
-                        <Button type="button" variant="outline" onClick={() => addLesson(sectionIndex)}>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => addLesson(sectionIndex)}
+                        >
                           <Plus className="size-4" />
                           Lesson
                         </Button>
@@ -652,28 +951,77 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
 
                     <div className="mt-4 space-y-3">
                       {section.lessons.map((lesson, lessonIndex) => (
-                        <div key={lessonIndex} className="grid gap-3 rounded-md bg-[hsl(var(--muted))]/45 p-3 lg:grid-cols-[1.1fr_1.35fr_7rem_8rem_auto]">
+                        <div
+                          key={lessonIndex}
+                          className="grid gap-3 rounded-md bg-[hsl(var(--muted))]/45 p-3 lg:grid-cols-[1.1fr_1.35fr_7rem_8rem_auto]"
+                        >
                           <label className="grid gap-2">
                             <FieldLabel required>Lesson title</FieldLabel>
-                            <Input value={lesson.title} onChange={(event) => updateLesson(sectionIndex, lessonIndex, { title: event.target.value })} />
+                            <Input
+                              value={lesson.title}
+                              placeholder="Lesson title"
+                              onChange={(event) =>
+                                updateLesson(sectionIndex, lessonIndex, {
+                                  title: event.target.value
+                                })
+                              }
+                            />
                           </label>
                           <label className="grid gap-2">
-                            <FieldLabel required>Google Drive video link</FieldLabel>
-                            <Input value={lesson.videoUrl} onChange={(event) => updateLesson(sectionIndex, lessonIndex, { videoUrl: event.target.value })} placeholder="https://drive.google.com/file/d/..." />
-                            {lesson.videoUrl && !isDriveLink(lesson.videoUrl) ? (
-                              <span className="text-xs font-semibold text-amber-500">Paste a Google Drive file link for video lessons.</span>
+                            <FieldLabel required>
+                              Google Drive video link
+                            </FieldLabel>
+                            <Input
+                              value={lesson.videoUrl}
+                              onChange={(event) =>
+                                updateLesson(sectionIndex, lessonIndex, {
+                                  videoUrl: event.target.value
+                                })
+                              }
+                              placeholder="https://drive.google.com/file/d/..."
+                            />
+                            {lesson.videoUrl &&
+                            !isDriveLink(lesson.videoUrl) ? (
+                              <span className="text-xs font-semibold text-amber-500">
+                                Paste a Google Drive file link for video
+                                lessons.
+                              </span>
                             ) : null}
                           </label>
                           <label className="grid gap-2">
                             <FieldLabel required>Minutes</FieldLabel>
-                            <Input value={lesson.durationMinutes} onChange={(event) => updateLesson(sectionIndex, lessonIndex, { durationMinutes: event.target.value })} inputMode="numeric" />
+                            <Input
+                              value={lesson.durationMinutes}
+                              onChange={(event) =>
+                                updateLesson(sectionIndex, lessonIndex, {
+                                  durationMinutes: event.target.value
+                                })
+                              }
+                              inputMode="numeric"
+                            />
                           </label>
                           <label className="flex items-center gap-2 pt-6 text-sm font-semibold">
-                            <input type="checkbox" checked={lesson.freePreview} onChange={(event) => updateLesson(sectionIndex, lessonIndex, { freePreview: event.target.checked })} />
+                            <input
+                              type="checkbox"
+                              checked={lesson.freePreview}
+                              onChange={(event) =>
+                                updateLesson(sectionIndex, lessonIndex, {
+                                  freePreview: event.target.checked
+                                })
+                              }
+                            />
                             Preview
                           </label>
                           <div className="flex items-end">
-                            <Button type="button" variant="outline" size="icon" aria-label="Remove lesson" onClick={() => removeLesson(sectionIndex, lessonIndex)}>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              aria-label="Remove lesson"
+                              onClick={() =>
+                                removeLesson(sectionIndex, lessonIndex)
+                              }
+                            >
                               <Trash2 className="size-4" />
                             </Button>
                           </div>
@@ -694,28 +1042,76 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
               </div>
               <div className="grid gap-4">
                 {[
-                  ["smart", "Smart Lesson Preview", "Recommended. Student watches part of a real lesson before the paywall."],
-                  ["custom", "Custom Preview Video", "Use a trailer or overview video from Google Drive."],
-                  ["none", "No Preview", "Course details only until enrollment."]
+                  [
+                    "smart",
+                    "Smart Lesson Preview",
+                    "Recommended. Student watches part of a real lesson before the paywall."
+                  ],
+                  [
+                    "custom",
+                    "Custom Preview Video",
+                    "Use a trailer or overview video from Google Drive."
+                  ],
+                  [
+                    "none",
+                    "No Preview",
+                    "Course details only until enrollment."
+                  ]
                 ].map(([value, label, body]) => (
-                  <label key={value} className={cn("flex cursor-pointer items-start gap-3 rounded-md border border-[hsl(var(--border))] p-4", preview.type === value && "border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10")}>
-                    <input type="radio" name="previewType" checked={preview.type === value} onChange={() => setPreview((current) => ({ ...current, type: value }))} />
+                  <label
+                    key={value}
+                    className={cn(
+                      "flex cursor-pointer items-start gap-3 rounded-md border border-[hsl(var(--border))] p-4",
+                      preview.type === value &&
+                        "border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10"
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="previewType"
+                      checked={preview.type === value}
+                      onChange={() =>
+                        setPreview((current) => ({ ...current, type: value }))
+                      }
+                    />
                     <span>
                       <span className="block font-black">{label}</span>
-                      <span className="mt-1 block text-sm text-[hsl(var(--muted-foreground))]">{body}</span>
+                      <span className="mt-1 block text-sm text-[hsl(var(--muted-foreground))]">
+                        {body}
+                      </span>
                     </span>
                   </label>
                 ))}
                 {preview.type === "custom" ? (
                   <label className="grid gap-2">
-                    <FieldLabel required>Custom Google Drive preview link</FieldLabel>
-                    <Input value={preview.customPreviewUrl} onChange={(event) => setPreview((current) => ({ ...current, customPreviewUrl: event.target.value }))} placeholder="https://drive.google.com/file/d/..." />
+                    <FieldLabel required>
+                      Custom Google Drive preview link
+                    </FieldLabel>
+                    <Input
+                      value={preview.customPreviewUrl}
+                      onChange={(event) =>
+                        setPreview((current) => ({
+                          ...current,
+                          customPreviewUrl: event.target.value
+                        }))
+                      }
+                      placeholder="https://drive.google.com/file/d/..."
+                    />
                   </label>
                 ) : null}
                 <div className="grid gap-4 md:grid-cols-3">
                   <label className="grid gap-2">
                     <FieldLabel>Default duration</FieldLabel>
-                    <select value={preview.duration} onChange={(event) => setPreview((current) => ({ ...current, duration: event.target.value }))} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3">
+                    <select
+                      value={preview.duration}
+                      onChange={(event) =>
+                        setPreview((current) => ({
+                          ...current,
+                          duration: event.target.value
+                        }))
+                      }
+                      className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+                    >
                       {[
                         ["30", "30 seconds"],
                         ["60", "60 seconds"],
@@ -723,13 +1119,24 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
                         ["120", "2 minutes"],
                         ["300", "5 minutes"]
                       ].map(([value, label]) => (
-                        <option key={value} value={value}>{label}</option>
+                        <option key={value} value={value}>
+                          {label}
+                        </option>
                       ))}
                     </select>
                   </label>
                   <label className="grid gap-2 md:col-span-2">
                     <FieldLabel>Apply preview to</FieldLabel>
-                    <select value={preview.applyTo} onChange={(event) => setPreview((current) => ({ ...current, applyTo: event.target.value }))} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3">
+                    <select
+                      value={preview.applyTo}
+                      onChange={(event) =>
+                        setPreview((current) => ({
+                          ...current,
+                          applyTo: event.target.value
+                        }))
+                      }
+                      className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+                    >
                       <option value="first">First lesson only</option>
                       <option value="selected">Selected preview lessons</option>
                       <option value="all">All lessons</option>
@@ -738,7 +1145,15 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
                 </div>
                 <label className="grid gap-2">
                   <FieldLabel>Paywall message</FieldLabel>
-                  <Input value={preview.paywallMessage} onChange={(event) => setPreview((current) => ({ ...current, paywallMessage: event.target.value }))} />
+                  <Input
+                    value={preview.paywallMessage}
+                    onChange={(event) =>
+                      setPreview((current) => ({
+                        ...current,
+                        paywallMessage: event.target.value
+                      }))
+                    }
+                  />
                 </label>
               </div>
             </StudioPanel>
@@ -756,23 +1171,69 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
                   ["free", "Free", "Enroll without payment"],
                   ["subscription", "Subscription", "Active plan required"]
                 ].map(([value, label, body]) => (
-                  <label key={value} className={cn("cursor-pointer rounded-md border border-[hsl(var(--border))] p-4", pricing.type === value && "border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10")}>
-                    <input className="mr-2" type="radio" name="pricingType" checked={pricing.type === value} onChange={() => setPricing((current) => ({ ...current, type: value }))} />
+                  <label
+                    key={value}
+                    className={cn(
+                      "cursor-pointer rounded-md border border-[hsl(var(--border))] p-4",
+                      pricing.type === value &&
+                        "border-[hsl(var(--primary))] bg-[hsl(var(--primary))]/10"
+                    )}
+                  >
+                    <input
+                      className="mr-2"
+                      type="radio"
+                      name="pricingType"
+                      checked={pricing.type === value}
+                      onChange={() =>
+                        setPricing((current) => ({ ...current, type: value }))
+                      }
+                    />
                     <span className="font-black">{label}</span>
-                    <span className="mt-2 block text-sm text-[hsl(var(--muted-foreground))]">{body}</span>
+                    <span className="mt-2 block text-sm text-[hsl(var(--muted-foreground))]">
+                      {body}
+                    </span>
                   </label>
                 ))}
                 <label className="grid gap-2">
                   <FieldLabel>Price</FieldLabel>
-                  <Input value={pricing.price} disabled={pricing.type === "free"} onChange={(event) => setPricing((current) => ({ ...current, price: event.target.value }))} inputMode="decimal" />
+                  <Input
+                    value={pricing.price}
+                    disabled={pricing.type === "free"}
+                    onChange={(event) =>
+                      setPricing((current) => ({
+                        ...current,
+                        price: event.target.value
+                      }))
+                    }
+                    inputMode="decimal"
+                  />
                 </label>
                 <label className="grid gap-2">
                   <FieldLabel>Compare price</FieldLabel>
-                  <Input value={pricing.compareAtPrice} disabled={pricing.type === "free"} onChange={(event) => setPricing((current) => ({ ...current, compareAtPrice: event.target.value }))} inputMode="decimal" />
+                  <Input
+                    value={pricing.compareAtPrice}
+                    disabled={pricing.type === "free"}
+                    onChange={(event) =>
+                      setPricing((current) => ({
+                        ...current,
+                        compareAtPrice: event.target.value
+                      }))
+                    }
+                    inputMode="decimal"
+                  />
                 </label>
                 <label className="grid gap-2">
                   <FieldLabel>Currency</FieldLabel>
-                  <select value={pricing.currency} onChange={(event) => setPricing((current) => ({ ...current, currency: event.target.value }))} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3">
+                  <select
+                    value={pricing.currency}
+                    onChange={(event) =>
+                      setPricing((current) => ({
+                        ...current,
+                        currency: event.target.value
+                      }))
+                    }
+                    className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+                  >
                     <option>USD</option>
                     <option>FRW</option>
                   </select>
@@ -794,33 +1255,144 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
                 </Button>
               </div>
               <label className="mb-4 flex items-center gap-2 text-sm font-semibold">
-                <input type="checkbox" checked={resourcesEnabled} onChange={(event) => setResourcesEnabled(event.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={resourcesEnabled}
+                  onChange={(event) =>
+                    setResourcesEnabled(event.target.checked)
+                  }
+                />
                 Enable downloadable course resources
               </label>
               {resourcesEnabled ? (
                 <div className="space-y-3">
                   {resources.map((resource, index) => (
-                    <div key={index} className="grid gap-3 rounded-md border border-[hsl(var(--border))] p-3 lg:grid-cols-[1fr_8rem_1fr_9rem_9rem_10rem_auto]">
-                      <Input value={resource.title} onChange={(event) => setResources((current) => current.map((item, innerIndex) => (innerIndex === index ? { ...item, title: event.target.value } : item)))} placeholder="Resource title" />
-                      <select value={resource.type} onChange={(event) => setResources((current) => current.map((item, innerIndex) => (innerIndex === index ? { ...item, type: event.target.value } : item)))} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3">
-                        {["PDF", "ZIP", "RAR", "Template", "Project File", "Other"].map((item) => (
+                    <div
+                      key={index}
+                      className="grid gap-3 rounded-md border border-[hsl(var(--border))] p-3 lg:grid-cols-[1fr_8rem_1fr_9rem_9rem_10rem_auto]"
+                    >
+                      <Input
+                        value={resource.title}
+                        onChange={(event) =>
+                          setResources((current) =>
+                            current.map((item, innerIndex) =>
+                              innerIndex === index
+                                ? { ...item, title: event.target.value }
+                                : item
+                            )
+                          )
+                        }
+                        placeholder="Resource title"
+                      />
+                      <select
+                        value={resource.type}
+                        onChange={(event) =>
+                          setResources((current) =>
+                            current.map((item, innerIndex) =>
+                              innerIndex === index
+                                ? { ...item, type: event.target.value }
+                                : item
+                            )
+                          )
+                        }
+                        className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+                      >
+                        {[
+                          "PDF",
+                          "ZIP",
+                          "RAR",
+                          "Template",
+                          "Project File",
+                          "Other"
+                        ].map((item) => (
                           <option key={item}>{item}</option>
                         ))}
                       </select>
-                      <Input value={resource.url} onChange={(event) => setResources((current) => current.map((item, innerIndex) => (innerIndex === index ? { ...item, url: event.target.value } : item)))} placeholder="Resource link" />
-                      <select value={resource.accessRule} onChange={(event) => setResources((current) => current.map((item, innerIndex) => (innerIndex === index ? { ...item, accessRule: event.target.value as ResourceDraft["accessRule"] } : item)))} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3">
+                      <Input
+                        value={resource.url}
+                        onChange={(event) =>
+                          setResources((current) =>
+                            current.map((item, innerIndex) =>
+                              innerIndex === index
+                                ? { ...item, url: event.target.value }
+                                : item
+                            )
+                          )
+                        }
+                        placeholder="Resource link"
+                      />
+                      <select
+                        value={resource.accessRule}
+                        onChange={(event) =>
+                          setResources((current) =>
+                            current.map((item, innerIndex) =>
+                              innerIndex === index
+                                ? {
+                                    ...item,
+                                    accessRule: event.target
+                                      .value as ResourceDraft["accessRule"]
+                                  }
+                                : item
+                            )
+                          )
+                        }
+                        className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+                      >
                         <option value="enrolled">Enrolled</option>
                         <option value="free">Free</option>
                       </select>
-                      <select value={resource.attachLevel} onChange={(event) => setResources((current) => current.map((item, innerIndex) => (innerIndex === index ? { ...item, attachLevel: event.target.value as ResourceDraft["attachLevel"] } : item)))} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3">
+                      <select
+                        value={resource.attachLevel}
+                        onChange={(event) =>
+                          setResources((current) =>
+                            current.map((item, innerIndex) =>
+                              innerIndex === index
+                                ? {
+                                    ...item,
+                                    attachLevel: event.target
+                                      .value as ResourceDraft["attachLevel"]
+                                  }
+                                : item
+                            )
+                          )
+                        }
+                        className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+                      >
                         <option value="course">Course</option>
                         <option value="lesson">Lesson</option>
                       </select>
                       <label className="flex h-10 items-center gap-2 rounded-md border border-[hsl(var(--border))] px-3 text-sm font-semibold">
-                        <input type="checkbox" checked={resource.downloadable} onChange={(event) => setResources((current) => current.map((item, innerIndex) => (innerIndex === index ? { ...item, downloadable: event.target.checked } : item)))} />
+                        <input
+                          type="checkbox"
+                          checked={resource.downloadable}
+                          onChange={(event) =>
+                            setResources((current) =>
+                              current.map((item, innerIndex) =>
+                                innerIndex === index
+                                  ? {
+                                      ...item,
+                                      downloadable: event.target.checked
+                                    }
+                                  : item
+                              )
+                            )
+                          }
+                        />
                         Download
                       </label>
-                      <Button type="button" variant="outline" size="icon" onClick={() => setResources((current) => current.filter((_, innerIndex) => innerIndex !== index))} aria-label="Remove resource">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        onClick={() =>
+                          setResources((current) =>
+                            current.filter(
+                              (_, innerIndex) => innerIndex !== index
+                            )
+                          )
+                        }
+                        aria-label="Remove resource"
+                      >
                         <Trash2 className="size-4" />
                       </Button>
                     </div>
@@ -828,7 +1400,8 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
                 </div>
               ) : (
                 <div className="rounded-md border border-dashed border-[hsl(var(--border))] p-6 text-sm text-[hsl(var(--muted-foreground))]">
-                  Resources are optional. Continue to review when the course has no files.
+                  Resources are optional. Continue to review when the course has
+                  no files.
                 </div>
               )}
             </StudioPanel>
@@ -842,21 +1415,46 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
               </div>
               <div className="grid gap-5 lg:grid-cols-2">
                 <div className="space-y-3">
-                  <CheckRow label="Course title ready" ok={checks.basicComplete} />
-                  <CheckRow label="At least one lesson title" ok={checks.curriculumComplete} />
-                  <CheckRow label="Preview configured" ok={checks.previewComplete} />
-                  <CheckRow label="Pricing configured" ok={checks.pricingComplete} />
-                  <CheckRow label="Resources checked" ok={checks.resourcesComplete} />
+                  <CheckRow
+                    label="Course title ready"
+                    ok={checks.basicComplete}
+                  />
+                  <CheckRow
+                    label="At least one lesson title"
+                    ok={checks.curriculumComplete}
+                  />
+                  <CheckRow
+                    label="Preview configured"
+                    ok={checks.previewComplete}
+                  />
+                  <CheckRow
+                    label="Pricing configured"
+                    ok={checks.pricingComplete}
+                  />
+                  <CheckRow
+                    label="Resources checked"
+                    ok={checks.resourcesComplete}
+                  />
                 </div>
                 <div className="rounded-md border border-[hsl(var(--border))] p-4">
-                  <p className="text-sm font-black uppercase tracking-[0.12em] text-[hsl(var(--primary))]">Course summary</p>
-                  <h3 className="mt-3 text-xl font-black">{basic.title || "Untitled course"}</h3>
+                  <p className="text-sm font-black uppercase tracking-[0.12em] text-[hsl(var(--primary))]">
+                    Course summary
+                  </p>
+                  <h3 className="mt-3 text-xl font-black">
+                    {basic.title || "Untitled course"}
+                  </h3>
                   <div className="mt-4 grid gap-2 text-sm text-[hsl(var(--muted-foreground))]">
                     <span>{sections.length} sections</span>
                     <span>{allLessons.length} lessons</span>
                     <span>{driveLessonCount} Google Drive video links</span>
-                    <span>{minutesToDuration(totalMinutes)} total duration</span>
-                    <span>{pricing.type === "free" ? "Free" : `${pricing.currency} ${pricing.price || 0}`}</span>
+                    <span>
+                      {minutesToDuration(totalMinutes)} total duration
+                    </span>
+                    <span>
+                      {pricing.type === "free"
+                        ? "Free"
+                        : `${pricing.currency} ${pricing.price || 0}`}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -871,13 +1469,35 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
               <p className="font-black">Live Summary</p>
             </div>
             <div className="mt-4 overflow-hidden rounded-md border border-[hsl(var(--border))]">
-              <img src={basic.thumbnail || defaultThumbnail} alt="" className="aspect-video w-full object-cover" />
+              {basic.thumbnail ? (
+                <img
+                  src={basic.thumbnail}
+                  alt=""
+                  className="aspect-video w-full object-cover"
+                />
+              ) : (
+                <span className="grid aspect-video place-items-center text-sm text-[hsl(var(--muted-foreground))]">
+                  Course thumbnail preview
+                </span>
+              )}
             </div>
             <div className="mt-4 space-y-2 text-sm">
-              <CheckRow label={basic.title || "Course title"} ok={Boolean(basic.title)} />
-              <CheckRow label={`${allLessons.length} lessons`} ok={allLessons.length > 0} />
-              <CheckRow label={`${driveLessonCount}/${allLessons.length || 1} Drive links`} ok={checks.curriculumComplete} />
-              <CheckRow label={`${pricing.type} access`} ok={checks.pricingComplete} />
+              <CheckRow
+                label={basic.title || "Course title"}
+                ok={Boolean(basic.title)}
+              />
+              <CheckRow
+                label={`${allLessons.length} lessons`}
+                ok={allLessons.length > 0}
+              />
+              <CheckRow
+                label={`${driveLessonCount}/${allLessons.length || 1} Drive links`}
+                ok={checks.curriculumComplete}
+              />
+              <CheckRow
+                label={`${pricing.type} access`}
+                ok={checks.pricingComplete}
+              />
             </div>
           </StudioPanel>
 
@@ -893,7 +1513,11 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
                   title="Course video preview"
                   allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
                   allowFullScreen
-                  className={previewSource.provider === "google-drive" ? "absolute -top-[7%] left-0 h-[114%] w-full border-0" : "absolute inset-0 h-full w-full border-0"}
+                  className={
+                    previewSource.provider === "google-drive"
+                      ? "absolute -top-[7%] left-0 h-[114%] w-full border-0"
+                      : "absolute inset-0 h-full w-full border-0"
+                  }
                 />
               </div>
             ) : (
@@ -909,43 +1533,71 @@ export function EasyCoursePublisher({ instructorName = "MR Creativist Instructor
           <StudioPanel>
             <div className="space-y-2">
               <p className="font-black">Admin review flow</p>
-              <p className="text-sm text-[hsl(var(--muted-foreground))]">Draft to Submitted to Approved to Published.</p>
+              <p className="text-sm text-[hsl(var(--muted-foreground))]">
+                Draft to Submitted to Approved to Published.
+              </p>
             </div>
             <div className="mt-4 grid gap-2">
-              {["Draft", "Submitted", "Approved", "Published"].map((item, index) => (
-                <div key={item} className="flex items-center gap-3 text-sm">
-                  <span className="grid size-7 place-items-center rounded-full bg-[hsl(var(--primary))]/10 text-xs font-black text-[hsl(var(--primary))]">{index + 1}</span>
-                  <span className="font-semibold">{item}</span>
-                </div>
-              ))}
+              {["Draft", "Submitted", "Approved", "Published"].map(
+                (item, index) => (
+                  <div key={item} className="flex items-center gap-3 text-sm">
+                    <span className="grid size-7 place-items-center rounded-full bg-[hsl(var(--primary))]/10 text-xs font-black text-[hsl(var(--primary))]">
+                      {index + 1}
+                    </span>
+                    <span className="font-semibold">{item}</span>
+                  </div>
+                )
+              )}
             </div>
           </StudioPanel>
         </aside>
       </section>
 
       <div className="sticky bottom-0 z-10 flex flex-wrap justify-between gap-3 border-t border-[hsl(var(--border))] bg-[hsl(var(--background))]/95 py-3 backdrop-blur">
-        <Button type="button" variant="outline" disabled={step === 0} onClick={() => setStep((current) => Math.max(0, current - 1))}>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={step === 0}
+          onClick={() => setStep((current) => Math.max(0, current - 1))}
+        >
           <ArrowLeft className="size-4" />
           Previous
         </Button>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => void saveCourse("draft")}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void saveCourse("draft")}
+          >
             <Save className="size-4" />
             Save
           </Button>
           {step < steps.length - 1 ? (
-            <Button type="button" onClick={() => setStep((current) => Math.min(steps.length - 1, current + 1))}>
+            <Button
+              type="button"
+              onClick={() =>
+                setStep((current) => Math.min(steps.length - 1, current + 1))
+              }
+            >
               Next
               <ArrowRight className="size-4" />
             </Button>
           ) : (
-            <Button type="button" disabled={!checks.reviewReady} onClick={() => void saveCourse("submitted")}>
+            <Button
+              type="button"
+              disabled={!checks.reviewReady}
+              onClick={() => void saveCourse("submitted")}
+            >
               Submit for Review
               <Sparkles className="size-4" />
             </Button>
           )}
           {step === steps.length - 1 ? (
-            <Button type="button" disabled={!checks.reviewReady} onClick={() => void saveCourse("published")}>
+            <Button
+              type="button"
+              disabled={!checks.reviewReady}
+              onClick={() => void saveCourse("published")}
+            >
               Publish
               <Send className="size-4" />
             </Button>

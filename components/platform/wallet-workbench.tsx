@@ -22,6 +22,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { formatConvertedAmount, type SupportedCurrency } from "@/lib/currency";
 import { publicPaymentErrorMessage } from "@/lib/payment-errors";
+import {
+  walletTransferFeeFrw,
+  walletTransferTotalDebitFrw,
+  withdrawalFeeFrw,
+  withdrawalNetFrw
+} from "@/lib/wallet-fees";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
 
 type WalletTransaction = {
@@ -48,6 +54,13 @@ type WalletSnapshot = {
   totalWithdrawn: number;
   currency: string;
   transactions: WalletTransaction[];
+  actionMessage?: string;
+  syncResult?: {
+    checked: number;
+    updated: number;
+    expired: number;
+    errors: string[];
+  };
 };
 
 type WalletWorkbenchProps = {
@@ -73,7 +86,11 @@ function parseMoney(value: string) {
 function isValidMtnPhone(value: string) {
   const digits = String(value ?? "").replace(/\D/g, "");
 
-  return /^2507[89]\d{7}$/.test(digits) || /^07[89]\d{7}$/.test(digits) || /^7[89]\d{7}$/.test(digits);
+  return (
+    /^2507[89]\d{7}$/.test(digits) ||
+    /^07[89]\d{7}$/.test(digits) ||
+    /^7[89]\d{7}$/.test(digits)
+  );
 }
 
 function supportedCurrency(value = "USD"): SupportedCurrency {
@@ -92,9 +109,16 @@ function isProblemStatus(value: string) {
   return /failed|unavailable|offline|temporarily|error|retry/i.test(value);
 }
 
-export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWorkbenchProps) {
-  const [wallet, setWallet] = useState<WalletSnapshot>(initialSnapshot ?? fallbackSnapshot);
-  const [databaseReady, setDatabaseReady] = useState(Boolean(initialSnapshot) || !initialError);
+export function WalletWorkbench({
+  initialSnapshot,
+  initialError = ""
+}: WalletWorkbenchProps) {
+  const [wallet, setWallet] = useState<WalletSnapshot>(
+    initialSnapshot ?? fallbackSnapshot
+  );
+  const [databaseReady, setDatabaseReady] = useState(
+    Boolean(initialSnapshot) || !initialError
+  );
   const [depositAmount, setDepositAmount] = useState("");
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [transferAmount, setTransferAmount] = useState("");
@@ -105,30 +129,64 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
   const [busy, setBusy] = useState("");
   const preferences = useUserPreferences();
   const displayMoney = (value: number, currency = wallet.currency) =>
-    formatConvertedAmount(value, supportedCurrency(currency), "FRW", preferences.usdToFrw);
+    formatConvertedAmount(
+      value,
+      supportedCurrency(currency),
+      "FRW",
+      preferences.usdToFrw
+    );
+  const withdrawalAmountNumber = parseMoney(withdrawAmount);
+  const withdrawalFee = withdrawalFeeFrw(withdrawalAmountNumber);
+  const withdrawalNet = withdrawalNetFrw(withdrawalAmountNumber);
+  const transferAmountNumber = parseMoney(transferAmount);
+  const transferFee = walletTransferFeeFrw(transferAmountNumber);
+  const transferTotal = walletTransferTotalDebitFrw(transferAmountNumber);
 
   const totals = [
-    { label: "Pending", value: displayMoney(wallet.pendingBalance), icon: Banknote },
-    { label: "Earned", value: displayMoney(wallet.totalEarned), icon: ArrowDownToLine },
-    { label: "Withdrawn", value: displayMoney(wallet.totalWithdrawn), icon: ArrowUpFromLine }
+    {
+      label: "Pending",
+      value: displayMoney(wallet.pendingBalance),
+      icon: Banknote
+    },
+    {
+      label: "Earned",
+      value: displayMoney(wallet.totalEarned),
+      icon: ArrowDownToLine
+    },
+    {
+      label: "Withdrawn",
+      value: displayMoney(wallet.totalWithdrawn),
+      icon: ArrowUpFromLine
+    }
   ];
 
   async function refreshWallet() {
     setBusy("refresh");
     setStatus("Refreshing wallet...");
     try {
-      const response = await fetch("/api/wallet", { cache: "no-store" });
+      const response = await fetch("/api/wallet?sync=intouch", {
+        cache: "no-store"
+      });
       const payload = await response.json();
 
       if (!response.ok) {
         setDatabaseReady(false);
-        setStatus(walletStatusMessage(payload.error ?? "Wallet refresh failed."));
+        setStatus(
+          walletStatusMessage(payload.error ?? "Wallet refresh failed.")
+        );
         return;
       }
 
       setWallet(payload);
       setDatabaseReady(true);
-      setStatus("Wallet synced.");
+      const sync = payload.syncResult;
+      setStatus(
+        sync?.errors?.length
+          ? `MTN status check completed with ${sync.errors.length} error(s): ${sync.errors[0]}`
+          : sync?.checked
+            ? `MTN status checked for ${sync.checked} transaction(s); ${sync.updated} updated.`
+            : "Wallet synced. No pending MTN transaction needed a status check."
+      );
     } catch {
       setDatabaseReady(false);
       setStatus("Wallet refresh failed. Check the server log.");
@@ -137,19 +195,30 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
     }
   }
 
-  async function runWalletAction(action: string, amount: number, extra?: Record<string, string>) {
+  async function runWalletAction(
+    action: string,
+    amount: number,
+    extra?: Record<string, string>
+  ) {
     if (amount <= 0) {
       setStatus("Enter an amount greater than zero.");
       return;
     }
 
     if (amount > maxMomoAmountFrw) {
-      setStatus(`Amount is too high. Enter the FRW amount, not the MTN phone number. Maximum is ${displayMoney(maxMomoAmountFrw, "FRW")}.`);
+      setStatus(
+        `Amount is too high. Enter the FRW amount, not the MTN phone number. Maximum is ${displayMoney(maxMomoAmountFrw, "FRW")}.`
+      );
       return;
     }
 
-    if ((action === "deposit" || action === "withdraw") && !isValidMtnPhone(extra?.mobilePhone ?? "")) {
-      setStatus("Enter a valid MTN Rwanda number, for example 078xxxxxxx or 079xxxxxxx.");
+    if (
+      (action === "deposit" || action === "withdraw") &&
+      !isValidMtnPhone(extra?.mobilePhone ?? "")
+    ) {
+      setStatus(
+        "Enter a valid MTN Rwanda number, for example 078xxxxxxx or 079xxxxxxx."
+      );
       return;
     }
 
@@ -171,7 +240,12 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
 
       setWallet(payload);
       setDatabaseReady(true);
-      setStatus(action === "deposit" ? "Deposit request sent. Confirm the MTN Mobile Money prompt." : `${action} recorded in wallet ledger.`);
+      setStatus(
+        payload.actionMessage ??
+          (action === "deposit"
+            ? "Deposit request sent. If no popup appears, dial *182*7*1# and approve the pending transaction."
+            : `${action} recorded in wallet ledger.`)
+      );
       if (action === "deposit") {
         setDepositAmount("");
         setDepositPhone("");
@@ -193,7 +267,9 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
   }
 
   function exportWallet() {
-    const blob = new Blob([JSON.stringify(wallet, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(wallet, null, 2)], {
+      type: "application/json"
+    });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -210,14 +286,30 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
           <CardHeader className="space-y-4 bg-[linear-gradient(135deg,hsl(var(--primary)/0.10),hsl(var(--card))_48%,hsl(var(--accent)/0.14))]">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-sm font-medium text-[hsl(var(--muted-foreground))]">Available wallet balance</p>
-                <CardTitle className="mt-2 text-4xl">{displayMoney(wallet.balance)}</CardTitle>
+                <p className="text-sm font-medium text-[hsl(var(--muted-foreground))]">
+                  Available wallet balance
+                </p>
+                <CardTitle className="mt-2 text-4xl">
+                  {displayMoney(wallet.balance)}
+                </CardTitle>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Badge className={databaseReady ? "border-[hsl(var(--primary))] text-[hsl(var(--primary))]" : "border-[hsl(var(--destructive))] text-[hsl(var(--destructive))]"}>
+                <Badge
+                  className={
+                    databaseReady
+                      ? "border-[hsl(var(--primary))] text-[hsl(var(--primary))]"
+                      : "border-[hsl(var(--destructive))] text-[hsl(var(--destructive))]"
+                  }
+                >
                   {databaseReady ? "Synced ledger" : "Ledger offline"}
                 </Badge>
-                <Button type="button" size="sm" variant="outline" onClick={() => void refreshWallet()} disabled={busy === "refresh"}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void refreshWallet()}
+                  disabled={busy === "refresh"}
+                >
                   <RefreshCw className="size-4" />
                   Sync
                 </Button>
@@ -236,15 +328,22 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
                 ) : (
                   <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[hsl(var(--primary))]" />
                 )}
-                <p className="line-clamp-2 min-w-0 font-medium leading-6">{status}</p>
+                <p className="line-clamp-2 min-w-0 font-medium leading-6">
+                  {status}
+                </p>
               </div>
             ) : null}
           </CardHeader>
           <CardContent className="grid gap-4 p-6 sm:grid-cols-3">
             {totals.map((metric) => (
-              <div key={metric.label} className="rounded-lg border border-[hsl(var(--border))] p-4">
+              <div
+                key={metric.label}
+                className="rounded-lg border border-[hsl(var(--border))] p-4"
+              >
                 <metric.icon className="mb-3 size-5 text-[hsl(var(--primary))]" />
-                <p className="text-sm text-[hsl(var(--muted-foreground))]">{metric.label}</p>
+                <p className="text-sm text-[hsl(var(--muted-foreground))]">
+                  {metric.label}
+                </p>
                 <p className="mt-1 text-xl font-semibold">{metric.value}</p>
               </div>
             ))}
@@ -263,10 +362,19 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
           <CardContent className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="wallet-deposit-amount">Amount in FRW</Label>
-              <Input id="wallet-deposit-amount" value={depositAmount} onChange={(event) => setDepositAmount(event.target.value)} inputMode="decimal" placeholder="1000" aria-label="Deposit amount in FRW" />
+              <Input
+                id="wallet-deposit-amount"
+                value={depositAmount}
+                onChange={(event) => setDepositAmount(event.target.value)}
+                inputMode="decimal"
+                placeholder="1000"
+                aria-label="Deposit amount in FRW"
+              />
             </div>
             <div className="relative">
-              <Label htmlFor="wallet-deposit-phone" className="mb-1.5 block">MTN number</Label>
+              <Label htmlFor="wallet-deposit-phone" className="mb-1.5 block">
+                MTN number
+              </Label>
               <Smartphone className="pointer-events-none absolute left-3 top-[calc(50%+0.75rem)] size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
               <Input
                 id="wallet-deposit-phone"
@@ -290,7 +398,7 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
               }
             >
               <ArrowDownToLine className="size-4" />
-              Request MTN deposit
+              DEPOSIT
             </Button>
           </CardContent>
         </Card>
@@ -305,10 +413,19 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
           <CardContent className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="wallet-withdraw-amount">Amount in FRW</Label>
-              <Input id="wallet-withdraw-amount" value={withdrawAmount} onChange={(event) => setWithdrawAmount(event.target.value)} inputMode="decimal" placeholder="1000" aria-label="Withdrawal amount in FRW" />
+              <Input
+                id="wallet-withdraw-amount"
+                value={withdrawAmount}
+                onChange={(event) => setWithdrawAmount(event.target.value)}
+                inputMode="decimal"
+                placeholder="1000"
+                aria-label="Withdrawal amount in FRW"
+              />
             </div>
             <div className="relative">
-              <Label htmlFor="wallet-withdraw-phone" className="mb-1.5 block">MTN number</Label>
+              <Label htmlFor="wallet-withdraw-phone" className="mb-1.5 block">
+                MTN number
+              </Label>
               <Smartphone className="pointer-events-none absolute left-3 top-[calc(50%+0.75rem)] size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
               <Input
                 id="wallet-withdraw-phone"
@@ -319,6 +436,30 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
                 placeholder="078xxxxxxx"
                 aria-label="MTN Mobile Money withdrawal phone"
               />
+            </div>
+            <div className="rounded-md border border-[hsl(var(--border))] p-3 text-sm">
+              <div className="flex justify-between gap-3">
+                <span className="text-[hsl(var(--muted-foreground))]">
+                  Withdraw fees
+                </span>
+                <span className="font-semibold">
+                  {displayMoney(
+                    withdrawalAmountNumber ? withdrawalFee : 0,
+                    "FRW"
+                  )}
+                </span>
+              </div>
+              <div className="mt-1 flex justify-between gap-3">
+                <span className="text-[hsl(var(--muted-foreground))]">
+                  You receive
+                </span>
+                <span className="font-semibold">
+                  {displayMoney(withdrawalNet, "FRW")}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-[hsl(var(--muted-foreground))]">
+                Available to withdraw: {displayMoney(wallet.balance)}
+              </p>
             </div>
             <Button
               className="w-full"
@@ -347,17 +488,55 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
           <CardContent className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="wallet-transfer-recipient">Recipient email</Label>
-              <Input id="wallet-transfer-recipient" value={recipient} onChange={(event) => setRecipient(event.target.value)} placeholder="recipient@email.com" />
+              <Input
+                id="wallet-transfer-recipient"
+                value={recipient}
+                onChange={(event) => setRecipient(event.target.value)}
+                placeholder="recipient@email.com"
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="wallet-transfer-amount">Amount in FRW</Label>
-              <Input id="wallet-transfer-amount" value={transferAmount} onChange={(event) => setTransferAmount(event.target.value)} inputMode="decimal" placeholder="1000" />
+              <Input
+                id="wallet-transfer-amount"
+                value={transferAmount}
+                onChange={(event) => setTransferAmount(event.target.value)}
+                inputMode="decimal"
+                placeholder="1000"
+              />
+            </div>
+            <div className="rounded-md border border-[hsl(var(--border))] p-3 text-sm">
+              <div className="flex justify-between gap-3">
+                <span className="text-[hsl(var(--muted-foreground))]">
+                  Transfer fees
+                </span>
+                <span className="font-semibold">
+                  {displayMoney(transferFee, "FRW")}
+                </span>
+              </div>
+              <div className="mt-1 flex justify-between gap-3">
+                <span className="text-[hsl(var(--muted-foreground))]">
+                  Total wallet debit
+                </span>
+                <span className="font-semibold">
+                  {displayMoney(transferTotal, "FRW")}
+                </span>
+              </div>
+              <p className="mt-2 text-xs text-[hsl(var(--muted-foreground))]">
+                The recipient receives{" "}
+                {displayMoney(transferAmountNumber, "FRW")}.
+              </p>
             </div>
             <Button
               className="w-full"
               variant="outline"
               disabled={busy === "transfer"}
-              onClick={() => void runWalletAction("transfer", parseMoney(transferAmount), { recipientEmail: recipient, currency: "FRW" })}
+              onClick={() =>
+                void runWalletAction("transfer", parseMoney(transferAmount), {
+                  recipientEmail: recipient,
+                  currency: "FRW"
+                })
+              }
             >
               <Send className="size-4" />
               Transfer
@@ -372,7 +551,12 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
             <Wallet className="size-5 text-[hsl(var(--primary))]" />
             <CardTitle>Transactions</CardTitle>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={exportWallet}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={exportWallet}
+          >
             <Download className="size-4" />
             Export
           </Button>
@@ -394,11 +578,21 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
                 {wallet.transactions.length ? (
                   wallet.transactions.map((transaction) => (
                     <tr key={transaction.id}>
-                      <td className="py-3 font-medium capitalize">{transactionLabel(transaction.type)}</td>
-                      <td className="py-3 text-[hsl(var(--muted-foreground))]">{transaction.description}</td>
-                      <td className="py-3 text-[hsl(var(--muted-foreground))]">{transaction.counterpartyEmail ?? transaction.mobilePhone ?? "-"}</td>
+                      <td className="py-3 font-medium capitalize">
+                        {transactionLabel(transaction.type)}
+                      </td>
+                      <td className="py-3 text-[hsl(var(--muted-foreground))]">
+                        {transaction.description}
+                      </td>
+                      <td className="py-3 text-[hsl(var(--muted-foreground))]">
+                        {transaction.counterpartyEmail ??
+                          transaction.mobilePhone ??
+                          "-"}
+                      </td>
                       <td className="py-3 text-xs text-[hsl(var(--muted-foreground))]">
-                        {transaction.providerReference ?? transaction.requestTransactionId ?? "-"}
+                        {transaction.providerReference ??
+                          transaction.requestTransactionId ??
+                          "-"}
                       </td>
                       <td className="py-3">
                         <Badge>
@@ -406,15 +600,21 @@ export function WalletWorkbench({ initialSnapshot, initialError = "" }: WalletWo
                           {transaction.status}
                         </Badge>
                       </td>
-                      <td className={`py-3 text-right font-semibold ${transaction.amount >= 0 ? "text-[hsl(var(--primary))]" : ""}`}>
+                      <td
+                        className={`py-3 text-right font-semibold ${transaction.amount >= 0 ? "text-[hsl(var(--primary))]" : ""}`}
+                      >
                         {displayMoney(transaction.amount, transaction.currency)}
                       </td>
                     </tr>
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-[hsl(var(--muted-foreground))]">
-                      No wallet transactions yet. Deposit, earn, transfer, or request a payout to create the first ledger entry.
+                    <td
+                      colSpan={6}
+                      className="py-8 text-center text-[hsl(var(--muted-foreground))]"
+                    >
+                      No wallet transactions yet. Deposit, earn, transfer, or
+                      request a payout to create the first ledger entry.
                     </td>
                   </tr>
                 )}

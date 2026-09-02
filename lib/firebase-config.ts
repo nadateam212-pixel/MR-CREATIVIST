@@ -2,7 +2,7 @@ import { env } from "@/lib/env";
 
 const defaultFirebaseConfig = {
   apiKey: "AIzaSyC7gUWXOZuaX2FilDOvU039AjSAuQFcKic",
-  authDomain: "mrcreativist.firebaseapp.com",
+  authDomain: "mrcreativist.ca",
   projectId: "mrcreativist",
   storageBucket: "mrcreativist.firebasestorage.app",
   messagingSenderId: "403584587333",
