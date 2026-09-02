@@ -61,6 +61,8 @@ type CourseRecord = {
   modules: Module[];
   outcomes: string[];
   tools: string[];
+  publishedAt?: string;
+  updatedAt?: string;
 };
 
 type AnalyticsRow = {
@@ -210,7 +212,8 @@ export function CourseStudioTools({
       }));
       toast.success(successMessage);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Course update failed.");
+      const detail = error instanceof Error ? error.message : "";
+      toast.error(/required|invalid|too big|too small|expected/i.test(detail) ? "Some course information is not filled correctly. Review the fields marked in red." : "SYSTEM IS DOWN, TRY AGAIN LATER");
     } finally {
       setSaving("");
     }
@@ -301,6 +304,7 @@ export function CourseStudioTools({
           </div>
           <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">{course.title}</h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-[hsl(var(--muted-foreground))]">{course.shortDescription}</p>
+          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-[hsl(var(--muted-foreground))]"><span>First published: {course.publishedAt ? formatDate(course.publishedAt) : "Not published yet"}</span><span>Last updated: {formatDate(course.updatedAt)}</span></div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button asChild variant="outline">
@@ -319,6 +323,8 @@ export function CourseStudioTools({
             <Copy className="size-4" />
             Share
           </Button>
+          <Button asChild variant="outline"><Link href={`/instructor/courses/${course.id}/students`}>Manage students</Link></Button>
+          <Button variant="outline" onClick={() => void updateCourse({ status: "draft" } as Partial<CourseRecord>, "Draft saved. Continue publishing whenever you are ready.")} disabled={saving === "course"}><Save className="size-4" />Save draft</Button>
           <Button variant="outline" onClick={() => void updateCourse({ status: "submitted" } as Partial<CourseRecord>, "Review sent successfully.")} disabled={saving === "course"}>
             <Send className="size-4" />
             Send review

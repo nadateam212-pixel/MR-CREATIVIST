@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { BadgeCheck, Inbox, Loader2, MessageSquare, Search, Send, ShieldCheck, UserMinus, UserPlus, UserRound } from "lucide-react";
+import { BadgeCheck, FileText, Inbox, Loader2, MessageSquare, Paperclip, Phone, Search, Send, ShieldCheck, UserMinus, UserPlus, UserRound, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -63,7 +63,6 @@ export function MessageCenter({ recipientId }: { recipientId?: string }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [selectedId, setSelectedId] = useState(initialRecipient);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("all");
   const [content, setContent] = useState("");
   const [subject, setSubject] = useState(searchParams.get("subject") ?? "");
   const [contextType, setContextType] = useState(searchParams.get("contextType") ?? "direct");
@@ -81,14 +80,7 @@ export function MessageCenter({ recipientId }: { recipientId?: string }) {
   const filteredContacts = contacts.filter((contact) => {
     const target = `${contact.name ?? ""} ${contact.email ?? ""} ${contact.phone ?? ""} ${contact.role ?? ""} ${contact.lastMessage?.content ?? ""} ${contact.lastMessage?.contextType ?? ""}`.toLowerCase();
     const matchesQuery = !query.trim() || target.includes(query.trim().toLowerCase());
-    const context = contact.lastMessage?.contextType ?? "";
-    const matchesFilter =
-      filter === "all" ||
-      (filter === "unread" && Number(contact.unreadCount ?? 0) > 0) ||
-      (filter === "read" && Boolean(contact.lastMessage) && Number(contact.unreadCount ?? 0) === 0) ||
-      (filter === "business" && ["business", "shop"].includes(context)) ||
-      context === filter;
-    return matchesQuery && matchesFilter;
+    return matchesQuery;
   });
   const recommendedContacts = contacts
     .filter((contact) => contact.id !== selectedId)
@@ -217,7 +209,7 @@ export function MessageCenter({ recipientId }: { recipientId?: string }) {
 
   return (
     <div className="grid min-h-[calc(100vh-10rem)] gap-5 xl:grid-cols-[21rem_minmax(0,1fr)_20rem]">
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden shadow-xl shadow-black/5">
         <CardHeader>
           <div className="flex items-center gap-3">
             <Inbox className="size-5 text-[hsl(var(--primary))]" />
@@ -232,29 +224,6 @@ export function MessageCenter({ recipientId }: { recipientId?: string }) {
               className="pl-9"
               placeholder="Search names, phone, business, gig, product, or email"
             />
-          </div>
-          <div className="flex flex-wrap gap-1.5 pt-2">
-            {[
-              ["all", "All"],
-              ["unread", "Unread"],
-              ["read", "Read"],
-              ["product", "Product"],
-              ["gig", "Gig"],
-              ["business", "Business"],
-              ["course", "Course"],
-              ["support", "Support"]
-            ].map(([value, label]) => (
-              <Button
-                key={value}
-                type="button"
-                size="sm"
-                variant={filter === value ? "default" : "outline"}
-                onClick={() => setFilter(value)}
-                className="h-8"
-              >
-                {label}
-              </Button>
-            ))}
           </div>
         </CardHeader>
         <CardContent className="grid max-h-[calc(100vh-16rem)] gap-2 overflow-y-auto p-3 pt-0">
@@ -324,6 +293,8 @@ export function MessageCenter({ recipientId }: { recipientId?: string }) {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" aria-label="Start video call"><Video className="size-4" /></Button>
+              <Button type="button" variant="outline" size="sm" aria-label="Start phone call"><Phone className="size-4" /></Button>
               <Badge>
                 <ShieldCheck className="mr-1 size-3" />
                 Secure thread
@@ -346,6 +317,7 @@ export function MessageCenter({ recipientId }: { recipientId?: string }) {
             </div>
           </div>
         </CardHeader>
+        <div className="flex gap-6 border-b border-[hsl(var(--border))] px-5 text-sm font-bold"><button type="button" className="border-b-2 border-[hsl(var(--primary))] py-3 text-[hsl(var(--primary))]">Chat</button><button type="button" className="py-3 text-[hsl(var(--muted-foreground))]">Files</button><button type="button" className="py-3 text-[hsl(var(--muted-foreground))]">Details</button></div>
         <CardContent className="grid h-full gap-0 p-0">
           <div className="min-h-[26rem] space-y-3 overflow-y-auto p-4 sm:p-6">
             {loading ? (
@@ -361,10 +333,10 @@ export function MessageCenter({ recipientId }: { recipientId?: string }) {
                 <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
                   <div
                     className={cn(
-                      "max-w-[min(34rem,85%)] rounded-lg border p-4 text-sm shadow-sm",
+                      "max-w-[min(34rem,85%)] rounded-2xl border p-4 text-sm shadow-sm",
                       mine
-                        ? "border-[hsl(var(--primary))]/35 bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))]"
-                        : "border-[hsl(var(--border))] bg-[hsl(var(--muted))]/35"
+                        ? "rounded-br-sm border-emerald-300/40 bg-emerald-50 text-slate-900 dark:bg-emerald-950/45 dark:text-emerald-50"
+                        : "rounded-bl-sm border-[hsl(var(--border))] bg-[hsl(var(--muted))]/55"
                     )}
                   >
                     {message.subject ? <p className="mb-2 text-xs font-black uppercase tracking-[0.14em] opacity-75">{message.subject}</p> : null}
@@ -388,7 +360,7 @@ export function MessageCenter({ recipientId }: { recipientId?: string }) {
             ) : null}
           </div>
 
-          <form className="border-t border-[hsl(var(--border))] p-4 sm:p-5" onSubmit={sendMessage}>
+          <form className="border-t border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 sm:p-5" onSubmit={sendMessage}>
             <div className="grid gap-3 md:grid-cols-[1fr_12rem]">
               <Input value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="Subject or offer title" />
               <select
@@ -412,26 +384,29 @@ export function MessageCenter({ recipientId }: { recipientId?: string }) {
                 }}
                 disabled={!selectedId}
                 placeholder="Write a message..."
-                className="min-h-24 rounded-md border border-[hsl(var(--border))] bg-transparent p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+                className="min-h-24 rounded-xl border border-[hsl(var(--border))] bg-transparent p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
               />
               <Button type="submit" disabled={!selectedId || !content.trim()} className="h-full min-h-24">
                 <Send className="size-4" />
                 Send
               </Button>
             </div>
+            <div className="mt-2 flex items-center gap-2 text-[hsl(var(--muted-foreground))]"><button type="button" className="rounded-lg p-2 hover:bg-[hsl(var(--muted))]" aria-label="Attach a file"><Paperclip className="size-4" /></button><button type="button" className="rounded-lg p-2 hover:bg-[hsl(var(--muted))]" aria-label="Attach a document"><FileText className="size-4" /></button><span className="ml-auto text-xs">Ctrl + Enter to send</span></div>
             {status ? <p className="mt-3 text-sm text-[hsl(var(--muted-foreground))]">{status}</p> : null}
           </form>
         </CardContent>
       </Card>
 
-      <Card className="overflow-hidden xl:sticky xl:top-24 xl:self-start">
+      <Card className="mobile-secondary-detail overflow-hidden xl:sticky xl:top-24 xl:self-start">
         <CardHeader>
           <div className="flex items-center gap-3">
             <UserPlus className="size-5 text-[hsl(var(--primary))]" />
-            <CardTitle>Recommended accounts</CardTitle>
+            <CardTitle>Conversation details</CardTitle>
           </div>
         </CardHeader>
         <CardContent className="grid gap-3">
+          {selectedContact ? <div className="rounded-xl border border-[hsl(var(--border))] p-4 text-center"><span className="relative mx-auto flex size-16 items-center justify-center overflow-hidden rounded-full bg-[hsl(var(--muted))] text-lg font-black">{selectedContact.profileImage ? <Image src={selectedContact.profileImage} alt={selectedContact.name ?? "User"} fill sizes="64px" className="object-cover" /> : initials(selectedContact.name)}</span><p className="mt-3 font-black">{selectedContact.name}</p><p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{selectedContact.role || selectedContact.email}</p><div className="mt-4 grid grid-cols-2 gap-2"><Button asChild size="sm" variant="outline"><Link href={`/profile/${selectedContact.id}`}>Profile</Link></Button><Button size="sm" variant="outline">Files</Button></div></div> : null}
+          <p className="text-xs font-black uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]">People you may know</p>
           {recommendedContacts.map((contact) => (
             <div key={contact.id} className="rounded-lg border border-[hsl(var(--border))] p-3">
               <div className="flex gap-3">

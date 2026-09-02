@@ -769,9 +769,11 @@ export function JobAdminConsole({
   };
   const [form, setForm] = useState(emptyJobForm);
   const [editingJobId, setEditingJobId] = useState<string | null>(null);
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   function update(field: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [field]: value }));
+    setFormErrors((current) => ({ ...current, [field]: "" }));
   }
 
   function startEdit(job: PublicJobPost) {
@@ -848,7 +850,20 @@ export function JobAdminConsole({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const requiredErrors = Object.fromEntries([
+      ["title", form.title.trim() ? "" : "Job title is required."],
+      ["companyName", form.companyName.trim() ? "" : "Company name is required."],
+      ["location", form.location.trim() ? "" : "Location is required."],
+      ["category", form.category.trim() ? "" : "Category is required."],
+      ["description", form.description.trim() ? "" : "Job description is required."]
+    ].filter(([, value]) => value));
+    if (Object.keys(requiredErrors).length) {
+      setFormErrors(requiredErrors);
+      toast.error("Some job information is not filled correctly. Review the fields marked in red.");
+      return;
+    }
     if (form.status === "published" && !form.applicationDeadline) {
+      setFormErrors((current) => ({ ...current, applicationDeadline: "Deadline is required before publishing." }));
       toast.error("Choose the final application date before publishing this job.");
       return;
     }
@@ -896,8 +911,8 @@ export function JobAdminConsole({
       setMessage(nextMessage);
       toast.success(nextMessage);
     } catch (error) {
-      const nextMessage =
-        error instanceof Error ? error.message : "Job save failed.";
+      const detail = error instanceof Error ? error.message : "";
+      const nextMessage = /required|invalid|too big|too small|expected/i.test(detail) ? "Some job information is not filled correctly. Review the fields marked in red." : "SYSTEM IS DOWN, TRY AGAIN LATER";
       setMessage(nextMessage);
       toast.error(nextMessage);
     }
@@ -952,11 +967,15 @@ export function JobAdminConsole({
           <form className="grid gap-4" onSubmit={submit}>
             <div className="grid gap-4 md:grid-cols-2">
               <Input
+                aria-invalid={Boolean(formErrors.title)}
+                className={formErrors.title ? "border-red-500 bg-red-500/5" : undefined}
                 value={form.title}
                 onChange={(event) => update("title", event.target.value)}
                 placeholder="Job title"
               />
               <Input
+                aria-invalid={Boolean(formErrors.companyName)}
+                className={formErrors.companyName ? "border-red-500 bg-red-500/5" : undefined}
                 value={form.companyName}
                 onChange={(event) => update("companyName", event.target.value)}
                 placeholder="Company"
@@ -995,11 +1014,15 @@ export function JobAdminConsole({
               ) : null}
               <Input
                 value={form.location}
+                aria-invalid={Boolean(formErrors.location)}
+                className={formErrors.location ? "border-red-500 bg-red-500/5" : undefined}
                 onChange={(event) => update("location", event.target.value)}
                 placeholder="Location"
               />
               <Input
                 value={form.category}
+                aria-invalid={Boolean(formErrors.category)}
+                className={formErrors.category ? "border-red-500 bg-red-500/5" : undefined}
                 onChange={(event) => update("category", event.target.value)}
                 placeholder="Category"
               />
@@ -1057,6 +1080,8 @@ export function JobAdminConsole({
                 Final application date
                 <Input
                   type="date"
+                  aria-invalid={Boolean(formErrors.applicationDeadline)}
+                  className={formErrors.applicationDeadline ? "border-red-500 bg-red-500/5" : undefined}
                   value={form.applicationDeadline}
                   onChange={(event) => update("applicationDeadline", event.target.value)}
                   required={form.status === "published"}
@@ -1084,7 +1109,8 @@ export function JobAdminConsole({
             <textarea
               value={form.description}
               onChange={(event) => update("description", event.target.value)}
-              className="min-h-28 rounded-md border border-[hsl(var(--border))] bg-transparent p-3"
+              aria-invalid={Boolean(formErrors.description)}
+              className={`min-h-28 rounded-md border bg-transparent p-3 ${formErrors.description ? "border-red-500 bg-red-500/5" : "border-[hsl(var(--border))]"}`}
               placeholder="Job description"
             />
             <textarea

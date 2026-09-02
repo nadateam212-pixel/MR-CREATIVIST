@@ -19,7 +19,9 @@ async function getCourse(courseId: string, userId?: string) {
     id: String(course._id),
     modules: course.modules ?? [],
     outcomes: course.outcomes ?? [],
-    tools: course.tools ?? []
+    tools: course.tools ?? [],
+    publishedAt: course.publishedAt?.toISOString?.() ?? String(course.publishedAt ?? ""),
+    updatedAt: course.updatedAt?.toISOString?.() ?? String(course.updatedAt ?? "")
   });
 }
 
