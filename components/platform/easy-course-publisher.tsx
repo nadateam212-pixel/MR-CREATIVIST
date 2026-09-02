@@ -244,6 +244,7 @@ export function EasyCoursePublisher({
   const [resourcesEnabled, setResourcesEnabled] = useState(false);
   const [resources, setResources] = useState<ResourceDraft[]>([]);
   const [aiBusy, setAiBusy] = useState(false);
+  const [showValidation, setShowValidation] = useState(false);
 
   async function writeCourseWithAI() {
     if (basic.title.trim().length < 3) {
@@ -299,17 +300,16 @@ export function EasyCoursePublisher({
       Boolean(
         basic.category && basic.level && basic.language && basic.thumbnail
       );
-    const curriculumComplete =
-      sections.length > 0 &&
-      allLessons.length > 0 &&
-      allLessons.some((lesson) => lesson.title.trim().length >= 2);
+    const curriculumComplete = sections.length > 0 && allLessons.length > 0 &&
+      sections.every((section) => section.title.trim().length >= 2 && section.lessons.length > 0 &&
+        section.lessons.every((lesson) => lesson.title.trim().length >= 2 && isDriveLink(lesson.videoUrl) && Number(lesson.durationMinutes) > 0));
     const previewComplete =
       preview.type === "none" ||
       (preview.type === "custom" &&
         (!preview.customPreviewUrl.trim() ||
           isDriveLink(preview.customPreviewUrl))) ||
       preview.type === "smart";
-    const pricingComplete = true;
+    const pricingComplete = pricing.type === "free" || Number(pricing.price) > 0;
     const resourcesComplete = true;
 
     return {
@@ -325,7 +325,21 @@ export function EasyCoursePublisher({
         pricingComplete &&
         resourcesComplete
     };
-  }, [allLessons, basic, preview, sections]);
+  }, [allLessons, basic, preview, pricing, sections]);
+
+  const stepHasError = [!checks.basicComplete, !checks.curriculumComplete, !checks.previewComplete, !checks.pricingComplete, false, !checks.reviewReady];
+  const missingCount = [
+    basic.title.trim().length < 3,
+    !basic.category,
+    !basic.thumbnail,
+    ...sections.flatMap((section) => [
+      section.title.trim().length < 2,
+      section.lessons.length === 0,
+      ...section.lessons.flatMap((lesson) => [lesson.title.trim().length < 2, !isDriveLink(lesson.videoUrl), Number(lesson.durationMinutes) <= 0])
+    ]),
+    !checks.previewComplete,
+    !checks.pricingComplete
+  ].filter(Boolean).length;
 
   function updateBasic(field: keyof typeof basic, value: string) {
     setBasic((current) => ({ ...current, [field]: value }));
@@ -514,7 +528,7 @@ export function EasyCoursePublisher({
       shortDescription,
       description,
       instructorName: basic.instructor.trim() || instructorName,
-      category: basic.category,
+      category: basic.category || "Uncategorized",
       subcategory: basic.subcategory,
       level: basic.level,
       language: basic.language,
@@ -538,7 +552,7 @@ export function EasyCoursePublisher({
       ],
       tags: splitTags(basic.tags).length
         ? splitTags(basic.tags)
-        : [basic.category, basic.level],
+        : [basic.category, basic.level].filter((item) => item.trim().length >= 2),
       modules: mappedSections,
       previewType: preview.type,
       defaultPreviewDuration: Number(preview.duration) || 90,
@@ -569,6 +583,14 @@ export function EasyCoursePublisher({
     setMessage("");
 
     if (status !== "draft") {
+      setShowValidation(true);
+      if (!checks.reviewReady) {
+        const firstInvalidStep = stepHasError.findIndex(Boolean);
+        setSaveState("error");
+        setStep(firstInvalidStep >= 0 && firstInvalidStep < 5 ? firstInvalidStep : 0);
+        setMessage(`${missingCount} required ${missingCount === 1 ? "item is" : "items are"} missing. Complete the red fields, then publish again.`);
+        return;
+      }
       const invalidOutcome = basic.outcomes
         .split("\n")
         .map((item) => item.trim())
@@ -698,7 +720,8 @@ export function EasyCoursePublisher({
               onClick={() => setStep(index)}
               className={cn(
                 "flex min-h-12 items-center gap-2 rounded-xl border border-transparent bg-[hsl(var(--muted))]/45 px-3 text-left text-sm font-bold transition-all",
-                step === index &&
+              showValidation && stepHasError[index] && "border-red-500 bg-red-500/10 text-red-400",
+              step === index &&
                   "border-[hsl(var(--primary))] bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] shadow-sm"
               )}
             >
@@ -744,6 +767,8 @@ export function EasyCoursePublisher({
                 <label className="grid gap-2 md:col-span-2">
                   <FieldLabel required>Course title</FieldLabel>
                   <Input
+                    aria-invalid={showValidation && basic.title.trim().length < 3}
+                    className={showValidation && basic.title.trim().length < 3 ? "border-red-500 bg-red-500/5" : undefined}
                     value={basic.title}
                     onChange={(event) =>
                       updateBasic("title", event.target.value)
@@ -751,6 +776,7 @@ export function EasyCoursePublisher({
                     maxLength={100}
                     placeholder="Video Editing with Premiere Pro"
                   />
+                  {showValidation && basic.title.trim().length < 3 ? <span className="text-xs font-bold text-red-500">Enter at least 3 characters.</span> : null}
                 </label>
                 <label className="grid gap-2 md:col-span-2">
                   <FieldLabel>Short description</FieldLabel>
@@ -781,7 +807,8 @@ export function EasyCoursePublisher({
                     onChange={(event) =>
                       updateBasic("category", event.target.value)
                     }
-                    className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+                    aria-invalid={showValidation && !basic.category}
+                    className={cn("h-10 rounded-md border bg-transparent px-3", showValidation && !basic.category ? "border-red-500 bg-red-500/5" : "border-[hsl(var(--border))]")}
                   >
                     <option value="" disabled>
                       Select a category
@@ -790,6 +817,7 @@ export function EasyCoursePublisher({
                       <option key={item}>{item}</option>
                     ))}
                   </select>
+                  {showValidation && !basic.category ? <span className="text-xs font-bold text-red-500">Select a category.</span> : null}
                 </label>
                 <label className="grid gap-2">
                   <FieldLabel>Subcategory</FieldLabel>
@@ -839,7 +867,7 @@ export function EasyCoursePublisher({
                 </label>
                 <div className="grid gap-2 md:col-span-2">
                   <FieldLabel required>Thumbnail</FieldLabel>
-                  <div className="grid gap-3 rounded-md border border-[hsl(var(--border))] p-3 sm:grid-cols-[12rem_1fr] sm:items-center">
+                  <div className={cn("grid gap-3 rounded-md border p-3 sm:grid-cols-[12rem_1fr] sm:items-center", showValidation && !basic.thumbnail ? "border-red-500 bg-red-500/5" : "border-[hsl(var(--border))]")}>
                     <div className="overflow-hidden rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted))]">
                       {basic.thumbnail ? (
                         <img
@@ -885,6 +913,7 @@ export function EasyCoursePublisher({
                       ) : null}
                     </div>
                   </div>
+                  {showValidation && !basic.thumbnail ? <span className="text-xs font-bold text-red-500">Upload a course thumbnail.</span> : null}
                 </div>
                 <label className="grid gap-2">
                   <FieldLabel>Students will learn</FieldLabel>
@@ -954,6 +983,8 @@ export function EasyCoursePublisher({
                       <label className="grid gap-2">
                         <FieldLabel required>Section title</FieldLabel>
                         <Input
+                          aria-invalid={showValidation && section.title.trim().length < 2}
+                          className={showValidation && section.title.trim().length < 2 ? "border-red-500 bg-red-500/5" : undefined}
                           value={section.title}
                           placeholder="Section title"
                           onChange={(event) =>
@@ -996,6 +1027,8 @@ export function EasyCoursePublisher({
                           <label className="grid gap-2">
                             <FieldLabel required>Lesson title</FieldLabel>
                             <Input
+                              aria-invalid={showValidation && lesson.title.trim().length < 2}
+                              className={showValidation && lesson.title.trim().length < 2 ? "border-red-500 bg-red-500/5" : undefined}
                               value={lesson.title}
                               placeholder="Lesson title"
                               onChange={(event) =>
@@ -1010,6 +1043,8 @@ export function EasyCoursePublisher({
                               Google Drive video link
                             </FieldLabel>
                             <Input
+                              aria-invalid={showValidation && !isDriveLink(lesson.videoUrl)}
+                              className={showValidation && !isDriveLink(lesson.videoUrl) ? "border-red-500 bg-red-500/5" : undefined}
                               value={lesson.videoUrl}
                               onChange={(event) =>
                                 updateLesson(sectionIndex, lessonIndex, {
@@ -1029,6 +1064,8 @@ export function EasyCoursePublisher({
                           <label className="grid gap-2">
                             <FieldLabel required>Minutes</FieldLabel>
                             <Input
+                              aria-invalid={showValidation && Number(lesson.durationMinutes) <= 0}
+                              className={showValidation && Number(lesson.durationMinutes) <= 0 ? "border-red-500 bg-red-500/5" : undefined}
                               value={lesson.durationMinutes}
                               onChange={(event) =>
                                 updateLesson(sectionIndex, lessonIndex, {
@@ -1623,7 +1660,7 @@ export function EasyCoursePublisher({
           ) : (
             <Button
               type="button"
-              disabled={!checks.reviewReady}
+              disabled={saveState === "saving"}
               onClick={() => void saveCourse("submitted")}
             >
               Submit for Review
@@ -1633,7 +1670,7 @@ export function EasyCoursePublisher({
           {step === steps.length - 1 ? (
             <Button
               type="button"
-              disabled={!checks.reviewReady}
+              disabled={saveState === "saving"}
               onClick={() => void saveCourse("published")}
             >
               Publish

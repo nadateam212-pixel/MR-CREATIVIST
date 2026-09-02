@@ -3981,7 +3981,7 @@ export function CourseManager({
                             href={`/instructor/courses/${course.slug}/edit`}
                           >
                             <Edit3 className="size-4" />
-                            Edit
+                            {course.status === "draft" ? "Continue" : "Edit"}
                           </Link>
                         </Button>
                         <Button asChild size="sm" variant="outline">

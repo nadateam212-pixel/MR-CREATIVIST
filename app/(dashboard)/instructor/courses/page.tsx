@@ -4,6 +4,7 @@ import { CourseManager } from "@/components/platform/creator-workbenches";
 import connectMongoDB, { hasMongoConfig } from "@/lib/mongodb";
 import { normalizeCourse } from "@/lib/platform-db";
 import Course from "@/models/Course";
+import { studioTrackId } from "@/lib/studio-identity";
 
 export const metadata: Metadata = {
   title: "Instructor Courses"
@@ -17,6 +18,7 @@ async function getStudioCourses() {
     await connectMongoDB();
     const filter: Record<string, unknown>[] = [];
     if (session.user.id) filter.push({ instructorId: session.user.id });
+    filter.push({ studioId: studioTrackId(session.user) });
     if (session.user.name) filter.push({ instructorName: new RegExp(`^${session.user.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") });
 
     if (!filter.length) return [];
