@@ -4,14 +4,30 @@ import { jsonError, jsonOk, parsePagination, readJson, requireMongo, requireRole
 import { normalizeCourse, slugify } from "@/lib/platform-db";
 import { courseSchema } from "@/lib/mongo-validations";
 import { studioTrackId } from "@/lib/studio-identity";
-import { compileCoursePublicationPatch } from "@/lib/course-publication";
+import { compileCoursePublicationPatch, coursePublicationValidationIssues } from "@/lib/course-publication";
 import { revalidatePublicContent } from "@/lib/public-revalidation";
 
 export async function GET(request: Request) {
   try {
     await requireMongo();
     const { limit, skip, q } = parsePagination(request);
-    const filter: Record<string, unknown> = { status: { $ne: "archived" } };
+    const { searchParams } = new URL(request.url);
+    const includeDrafts = searchParams.get("all") === "1";
+    const mine = searchParams.get("mine") === "1";
+    let ownerId = "";
+
+    if (includeDrafts) {
+      await requireRole(request, ["admin"]);
+    } else if (mine) {
+      const session = await requireRole(request, ["admin", "instructor"]);
+      ownerId = String(session.user.id ?? "");
+    }
+
+    const filter: Record<string, unknown> = includeDrafts
+      ? { status: { $ne: "archived" } }
+      : mine
+        ? { status: { $ne: "archived" }, instructorId: ownerId }
+        : { status: "published" };
 
     if (q) {
       const term = new RegExp(q, "i");
@@ -20,7 +36,7 @@ export async function GET(request: Request) {
 
     const [items, total] = await Promise.all([
       Course.find(filter)
-        .select("title slug level category price compareAtPrice currency rating enrolledCount likes shareCount commentCount replyCount pricingType duration lessonsCount instructorId instructorName certificate outcomes chapters modules.title tools status isFeatured createdAt updatedAt")
+        .select("title slug level category image price compareAtPrice currency rating enrolledCount likes shareCount commentCount replyCount pricingType duration lessonsCount instructorId instructorName certificate outcomes chapters modules.title tools status isFeatured createdAt updatedAt")
         .populate({ path: "instructorId", select: "name email profileImage isVerified", model: User })
         .sort({ isFeatured: -1, createdAt: -1 })
         .skip(skip)
@@ -29,7 +45,7 @@ export async function GET(request: Request) {
       Course.countDocuments(filter)
     ]);
 
-    return jsonOk({ items: items.map((item) => normalizeCourse(item, { includeImage: false })), total });
+    return jsonOk({ items: items.map((item) => normalizeCourse(item, { includeImage: true })), total });
   } catch (error) {
     return jsonError(error);
   }
@@ -56,6 +72,11 @@ export async function POST(request: Request) {
       instructorName: body.instructorName || session.user.name || session.user.email,
       status
     };
+    if (status === "published") {
+      const issues = coursePublicationValidationIssues(baseCourse);
+      if (issues.length)
+        return jsonOk({ error: issues[0], issues }, 422);
+    }
     const publicationPatch = compileCoursePublicationPatch(baseCourse, status);
     const course = await Course.create({
       ...baseCourse,

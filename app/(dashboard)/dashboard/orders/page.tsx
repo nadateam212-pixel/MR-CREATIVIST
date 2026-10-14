@@ -128,7 +128,7 @@ export default async function OrdersPage() {
         </Button>
       </div>
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="mobile-metric-strip grid gap-4 md:grid-cols-3">
         {[
           { label: "Orders", value: String(orders.length), icon: ReceiptText },
           { label: "Delivered", value: String(orders.filter((order) => order.status === "fulfilled").length), icon: PackageCheck },

@@ -16,6 +16,6 @@ export function GET() {
     from: maskAddress(status.from),
     help: status.canSend
       ? "OTP and password reset emails can be sent by the configured provider."
-      : "Add RESEND_API_KEY or SMTP credentials in Vercel. Firebase web config does not send custom OTP/reset emails."
+      : "Add Resend or SMTP credentials in the DirectAdmin application environment. Firebase web config does not send custom OTP/reset emails."
   });
 }

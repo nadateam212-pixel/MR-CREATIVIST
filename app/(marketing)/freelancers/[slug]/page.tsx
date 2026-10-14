@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { isValidObjectId } from "@/lib/sql-model";
 import { notFound } from "next/navigation";
 import { FreelancerDetailExperience } from "@/components/platform/freelancer-detail-experience";
 import connectMongoDB from "@/lib/mongodb";
@@ -12,7 +12,7 @@ export default async function FreelancerDetailPage({ params }: { params: Promise
   const { slug } = await params;
   await connectMongoDB();
   const candidates: Record<string, unknown>[] = [{ slug }];
-  if (mongoose.isValidObjectId(slug)) candidates.push({ _id: slug }, { userId: slug });
+  if (isValidObjectId(slug)) candidates.push({ _id: slug }, { userId: slug });
   const profile = await FreelancerProfile.findOne({ $or: candidates, status: { $ne: "archived" } })
     .populate("userId", "name email phone profileImage isVerified socialLinks createdAt")
     .lean();

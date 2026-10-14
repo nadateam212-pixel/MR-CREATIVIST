@@ -4,6 +4,7 @@ import connectMongoDB from "@/lib/mongodb";
 import { rateLimit } from "@/lib/rate-limit";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import { loginSchema } from "@/lib/validations";
+import { envBoolean } from "@/lib/env";
 import User from "@/models/User";
 
 function sanitizeRedirectTarget(value: unknown) {
@@ -39,11 +40,18 @@ export async function POST(request: Request) {
       throw new ApiError("Email or password is incorrect.", 401);
     }
 
-    if (String(user.role ?? "").toLowerCase() === "admin") {
+    const isAdmin = String(user.role ?? "").toLowerCase() === "admin";
+
+    if (isAdmin || !envBoolean("AUTH_REQUIRE_LOGIN_OTP", true)) {
       return apiOk({
         requiresOtp: false,
-        adminLogin: true,
-        redirectTo: callbackUrl.startsWith("/admin") ? callbackUrl : "/admin/dashboard"
+        passwordLogin: true,
+        adminLogin: isAdmin,
+        redirectTo: isAdmin
+          ? callbackUrl.startsWith("/admin")
+            ? callbackUrl
+            : "/admin/dashboard"
+          : callbackUrl
       });
     }
 

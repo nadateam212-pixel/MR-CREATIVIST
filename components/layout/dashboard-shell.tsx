@@ -23,6 +23,8 @@ import {
   MessageSquare,
   Newspaper,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   ReceiptText,
   Settings,
   ShieldCheck,
@@ -57,6 +59,7 @@ const studioNavItems: NavItem[] = [
   { href: "/seller/products", label: "Products", icon: Package },
   { href: "/seller/shop", label: "Business", icon: ShoppingBag },
   { href: "/freelancer/gigs", label: "Gigs", icon: BriefcaseBusiness },
+  { href: "/studio/jobs", label: "Jobs", icon: BriefcaseBusiness },
   { href: "/consultant/profile", label: "Consulting", icon: CalendarDays },
   { href: "/instructor/resources", label: "Uploads", icon: Upload },
   { href: "/instructor/earnings", label: "Earnings", icon: Wallet }
@@ -78,6 +81,7 @@ const adminNavItems: NavItem[] = [
   { href: "/admin/consulting/bookings", label: "Consulting", icon: CalendarDays },
   { href: "/admin/certificates", label: "Certificates", icon: Award },
   { href: "/admin/payments", label: "Payments", icon: CreditCard },
+  { href: "/admin/earnings", label: "Earnings", icon: HandCoins },
   { href: "/admin/reports", label: "Reports", icon: BarChart3 },
   { href: "/admin/support", label: "Support", icon: Headphones },
   { href: "/admin/health", label: "Health", icon: Activity },
@@ -88,9 +92,9 @@ const adminNavItems: NavItem[] = [
 const adminSidebarGroups = [
   { title: "Overview", items: adminNavItems.slice(0, 1) },
   { title: "Management", items: adminNavItems.slice(1, 11) },
-  { title: "Finance", items: adminNavItems.slice(11, 16) },
-  { title: "Moderation", items: adminNavItems.slice(16, 18) },
-  { title: "System", items: adminNavItems.slice(18) }
+  { title: "Finance", items: adminNavItems.slice(11, 17) },
+  { title: "Moderation", items: adminNavItems.slice(17, 19) },
+  { title: "System", items: adminNavItems.slice(19) }
 ];
 
 const utilityNavItems: NavItem[] = [
@@ -100,6 +104,14 @@ const utilityNavItems: NavItem[] = [
   { href: "/messages", label: "Messages", icon: MessageSquare },
   { href: "/notifications", label: "Notifications", icon: Bell },
   { href: "/settings", label: "Settings", icon: Settings }
+];
+
+const mobilePrimaryItems: NavItem[] = [
+  { href: "/", label: "Home", icon: Home },
+  { href: "/courses", label: "Learn", icon: BookOpen },
+  { href: "/marketplace", label: "Market", icon: ShoppingBag },
+  { href: "/jobs", label: "Work", icon: BriefcaseBusiness },
+  { href: "/profile", label: "Profile", icon: UserRound }
 ];
 
 const navGroups = [
@@ -116,13 +128,13 @@ function getWorkspaceGroup(pathname: string) {
   );
 }
 
-function NavGroup({ title, items }: { title: string; items: NavItem[] }) {
+function NavGroup({ title, items, collapsed = false }: { title: string; items: NavItem[]; collapsed?: boolean }) {
   return (
     <div>
-      <p className="px-3 pt-4 text-xs font-semibold uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]">
+      <p className={collapsed ? "sr-only" : "px-3 pt-4 text-xs font-semibold uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]"}>
         {title}
       </p>
-      <SidebarNav items={items} />
+      <SidebarNav items={items} collapsed={collapsed} />
     </div>
   );
 }
@@ -157,16 +169,6 @@ function MobileBottomNav({ items }: { items: NavItem[] }) {
       })}
     </nav>
   );
-}
-
-function uniqueNavItems(items: NavItem[]) {
-  const seen = new Set<string>();
-
-  return items.filter((item) => {
-    if (seen.has(item.href)) return false;
-    seen.add(item.href);
-    return true;
-  });
 }
 
 function AccountProfileMenu({ user }: { user: Session["user"] }) {
@@ -229,7 +231,7 @@ function AccountProfileMenu({ user }: { user: Session["user"] }) {
         <div
           role="menu"
           aria-label="Account tools"
-          className="absolute right-0 z-50 mt-2 w-64 overflow-hidden rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-2 shadow-xl"
+          className="fixed inset-x-3 top-[4.5rem] z-50 overflow-hidden rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-2 shadow-xl sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-64"
         >
           <div className="border-b border-[hsl(var(--border))] px-3 py-3">
             <p className="truncate text-sm font-black">{user.name ?? "MR Creativist"}</p>
@@ -270,10 +272,26 @@ export function DashboardShell({ children, user }: { children: React.ReactNode; 
   const pathname = usePathname();
   const workspaceGroup = getWorkspaceGroup(pathname);
   const sidebarGroups = workspaceGroup.key === "admin" ? adminSidebarGroups : [workspaceGroup];
-  const mobileNavItems = uniqueNavItems(sidebarGroups.flatMap((group) => group.items));
-  const bottomNavItems = workspaceGroup.items.slice(0, 5);
+  const bottomNavItems = mobilePrimaryItems;
   const [messageCount, setMessageCount] = useState(0);
   const [notificationCount, setNotificationCount] = useState(0);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setSidebarCollapsed(window.localStorage.getItem("mrc:sidebar-collapsed") === "1"),
+      0
+    );
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  function toggleSidebar() {
+    setSidebarCollapsed((current) => {
+      const next = !current;
+      window.localStorage.setItem("mrc:sidebar-collapsed", next ? "1" : "0");
+      return next;
+    });
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -311,43 +329,52 @@ export function DashboardShell({ children, user }: { children: React.ReactNode; 
 
   return (
     <div className="min-h-screen bg-[hsl(var(--muted))]/25 pb-24 lg:pb-0">
-      <aside className="fixed inset-y-0 left-0 hidden w-72 border-r border-[hsl(var(--border))] bg-[hsl(var(--card))] lg:block">
+      <aside className={sidebarCollapsed ? "fixed inset-y-0 left-0 z-30 hidden w-20 border-r border-[hsl(var(--border))] bg-[hsl(var(--card))] transition-[width] lg:block" : "fixed inset-y-0 left-0 z-30 hidden w-72 border-r border-[hsl(var(--border))] bg-[hsl(var(--card))] transition-[width] lg:block"}>
         <div className="flex h-full flex-col">
-          <div className="border-b border-[hsl(var(--border))] px-5 py-5">
-            <p className="text-lg font-semibold">MR Creativist</p>
-            <p className="mt-1 truncate text-sm text-[hsl(var(--muted-foreground))]">{user.email}</p>
-            <Button asChild variant="outline" size="sm" className="mt-4 w-full justify-start">
+          <div className={sidebarCollapsed ? "border-b border-[hsl(var(--border))] p-3" : "border-b border-[hsl(var(--border))] px-5 py-5"}>
+            <div className="flex items-center justify-between gap-2">
+              <div className={sidebarCollapsed ? "sr-only" : "min-w-0"}>
+                <p className="text-lg font-semibold">MR Creativist</p>
+                <p className="mt-1 truncate text-sm text-[hsl(var(--muted-foreground))]">{user.email}</p>
+              </div>
+              <Button type="button" variant="ghost" size="icon" onClick={toggleSidebar} aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
+                {sidebarCollapsed ? <PanelLeftOpen className="size-4" /> : <PanelLeftClose className="size-4" />}
+              </Button>
+            </div>
+            <Button asChild variant="outline" size={sidebarCollapsed ? "icon" : "sm"} className={sidebarCollapsed ? "mt-3 w-full" : "mt-4 w-full justify-start"}>
               <Link href="/">
                 <Home className="size-4" />
-                Back to Home
+                <span className={sidebarCollapsed ? "sr-only" : undefined}>Back to Home</span>
               </Link>
             </Button>
           </div>
-          <div className="flex-1 overflow-y-auto px-3 pb-4">
+          <div className={sidebarCollapsed ? "flex-1 overflow-y-auto px-2 pb-4" : "flex-1 overflow-y-auto px-3 pb-4"}>
             {sidebarGroups.map((group) => (
-              <NavGroup key={group.title} title={group.title} items={group.items} />
+              <NavGroup key={group.title} title={group.title} items={group.items} collapsed={sidebarCollapsed} />
             ))}
           </div>
-          <div className="border-t border-[hsl(var(--border))] p-4">
-            <LogoutButton className="w-full justify-center" />
+          <div className={sidebarCollapsed ? "border-t border-[hsl(var(--border))] p-2" : "border-t border-[hsl(var(--border))] p-4"}>
+            <LogoutButton className="w-full justify-center" title="Log out">
+              <span className={sidebarCollapsed ? "sr-only" : undefined}>Log out</span>
+            </LogoutButton>
           </div>
         </div>
       </aside>
 
-      <div className="lg:pl-72">
+      <div className={sidebarCollapsed ? "transition-[padding] lg:pl-20" : "transition-[padding] lg:pl-72"}>
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-3 backdrop-blur sm:px-6">
           <div className="hidden min-w-0 sm:block">
             <p className="text-sm text-[hsl(var(--muted-foreground))]">{workspaceGroup.title}</p>
             <p className="truncate font-medium">{user.name ?? "Creative operator"}</p>
           </div>
           <div className="ml-auto flex min-w-0 items-center gap-1 sm:gap-2">
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="outline" size="icon" className="inline-flex" title="Home">
               <Link href="/">
                 <Home className="size-4" />
-                <span className="hidden sm:inline">Back to Home</span>
+                <span className="sr-only">Home</span>
               </Link>
             </Button>
-            <Button asChild variant="outline" size="icon" className="relative">
+            <Button asChild variant="outline" size="icon" className="relative hidden sm:inline-flex">
               <Link href="/messages" aria-label="Messages">
                 <MessageSquare className="size-4" />
                 {messageCount ? (
@@ -357,7 +384,7 @@ export function DashboardShell({ children, user }: { children: React.ReactNode; 
                 ) : null}
               </Link>
             </Button>
-            <Button asChild variant="outline" size="icon" className="relative">
+            <Button asChild variant="outline" size="icon" className="relative hidden sm:inline-flex">
               <Link href="/notifications" aria-label="Notifications">
                 <Bell className="size-4" />
                 {notificationCount ? (
@@ -367,14 +394,11 @@ export function DashboardShell({ children, user }: { children: React.ReactNode; 
                 ) : null}
               </Link>
             </Button>
-            <ModeToggle />
+            <ModeToggle className="hidden sm:inline-flex" />
             <AccountProfileMenu user={user} />
           </div>
         </header>
-        <div className="border-b border-[hsl(var(--border))] p-3 lg:hidden">
-          <SidebarNav items={mobileNavItems} mobile />
-        </div>
-        <main className="p-4 sm:p-6 xl:p-8">{children}</main>
+        <main className="p-3 sm:p-6 xl:p-8">{children}</main>
       </div>
       <MobileBottomNav items={bottomNavItems} />
     </div>

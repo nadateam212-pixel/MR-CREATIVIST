@@ -29,7 +29,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ co
     if (snapshot.progressPercent < 100) {
       return jsonOk(
         {
-          error: "Complete every lesson, reading, video, quiz, and assignment before generating this certificate.",
+          error: "Mark every lesson complete before generating this certificate. There is no watched-minute requirement.",
           progressPercent: snapshot.progressPercent
         },
         403

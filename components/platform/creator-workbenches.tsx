@@ -161,6 +161,26 @@ type ProductCatalogRow = {
   status?: PublishingStatus | "base";
 };
 
+export type EditableProductRecord = {
+  id?: string;
+  slug?: string;
+  name?: string;
+  type?: string;
+  category?: string;
+  price?: number;
+  compareAtPrice?: number;
+  currency?: StudioCurrency | string;
+  stock?: number;
+  delivery?: string;
+  location?: string;
+  description?: string;
+  tools?: string[];
+  tags?: string[];
+  images?: string[];
+  status?: PublishingStatus;
+  sellerName?: string;
+};
+
 type CourseCatalogRow = {
   title: string;
   slug: string;
@@ -194,26 +214,36 @@ function persistedCourseLessonCount(course: {
 }
 
 export function ProductBuilder({
-  sellerName = "MR Creativist Seller"
+  sellerName = "MR Creativist Seller",
+  initialProduct
 }: {
   sellerName?: string;
+  initialProduct?: EditableProductRecord;
 }) {
-  const [lastSlug, setLastSlug] = useState<string | null>(null);
+  const [lastSlug, setLastSlug] = useState<string | null>(
+    initialProduct?.slug ?? null
+  );
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
-  const [productImages, setProductImages] = useState<string[]>([]);
+  const [productImages, setProductImages] = useState<string[]>(
+    initialProduct?.images?.filter(Boolean) ?? []
+  );
   const [form, setForm] = useState({
-    name: "",
-    type: "",
-    category: "",
-    price: "",
-    compareAt: "",
-    currency: "FRW" as StudioCurrency,
-    stock: "",
-    delivery: "",
-    location: "",
-    description: "",
-    tools: ""
+    name: initialProduct?.name ?? "",
+    type: initialProduct?.type ?? "",
+    category: initialProduct?.category ?? "",
+    price: initialProduct ? String(initialProduct.price ?? 0) : "",
+    compareAt: initialProduct?.compareAtPrice
+      ? String(initialProduct.compareAtPrice)
+      : "",
+    currency: (initialProduct?.currency === "USD" ? "USD" : "FRW") as StudioCurrency,
+    stock: initialProduct ? String(initialProduct.stock ?? 0) : "",
+    delivery: initialProduct?.delivery ?? "",
+    location: initialProduct?.location ?? "",
+    description: initialProduct?.description ?? "",
+    tools: (initialProduct?.tools ?? []).join("\n"),
+    tags: (initialProduct?.tags ?? []).join(", "),
+    status: initialProduct?.status ?? "draft"
   });
 
   function update(field: keyof typeof form, value: string) {
@@ -227,7 +257,7 @@ export function ProductBuilder({
     );
   }
 
-  async function submit(status: "draft" | "submitted") {
+  async function submit(status: PublishingStatus) {
     const requiredFields = [
       ["Product name", form.name],
       ["Category", form.category],
@@ -258,8 +288,12 @@ export function ProductBuilder({
     );
 
     try {
-      const response = await fetch("/api/products", {
-        method: "POST",
+      const response = await fetch(
+        initialProduct?.id
+          ? `/api/products/${encodeURIComponent(initialProduct.id)}`
+          : "/api/products",
+        {
+        method: initialProduct?.id ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: form.name,
@@ -269,7 +303,7 @@ export function ProductBuilder({
           compareAtPrice:
             Number(String(form.compareAt).replace(/[^\d.]/g, "")) || undefined,
           currency: form.currency,
-          sellerName,
+          sellerName: initialProduct?.sellerName ?? sellerName,
           stock: Number(form.stock) || 0,
           delivery: form.delivery,
           location: form.location,
@@ -278,7 +312,10 @@ export function ProductBuilder({
             .filter(Boolean),
           description: form.description,
           tools: splitLines(form.tools),
-          tags: splitLines(form.tools).slice(0, 4),
+          tags: form.tags
+            .split(",")
+            .map((item) => item.trim())
+            .filter(Boolean),
           status
         })
       });
@@ -287,7 +324,11 @@ export function ProductBuilder({
       if (!response.ok)
         throw new Error(product.error ?? "Product save failed.");
 
-      setLastSlug(product.slug);
+      setLastSlug(product.slug ?? initialProduct?.slug ?? null);
+      setForm((current) => ({
+        ...current,
+        status: (product.status ?? status) as PublishingStatus
+      }));
       const nextMessage =
         status === "submitted"
           ? "Product submitted. Admin can approve, verify, and publish it."
@@ -309,13 +350,17 @@ export function ProductBuilder({
       <div className="rounded-2xl border border-[hsl(var(--primary))]/25 bg-gradient-to-br from-[hsl(var(--primary))]/15 via-[hsl(var(--card))] to-[hsl(var(--card))] p-5 sm:p-7">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <Badge>Private draft</Badge>
-            <h1 className="mt-3 text-3xl font-black tracking-tight">Product publishing studio</h1>
-            <p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">Add the essentials, preview the listing, then save it or send it for review.</p>
+            <Badge>{form.status.replaceAll("_", " ")}</Badge>
+            <h1 className="mt-3 text-3xl font-black tracking-tight">{initialProduct ? "Edit product" : "Product publishing studio"}</h1>
+            <p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">{initialProduct ? "All saved listing details and previously uploaded images are ready to edit." : "Add the essentials, preview the listing, then save it or send it for review."}</p>
           </div>
-          <Button type="button" variant="outline" onClick={() => void submit("draft")} disabled={Boolean(busy)}>
-            <Save className="size-4" /> Save draft
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {initialProduct?.slug ? <Button asChild type="button" variant="outline"><Link href={`/marketplace/product/${initialProduct.slug}`}><Eye className="size-4" />View listing</Link></Button> : null}
+            {initialProduct ? <Button type="button" variant="outline" onClick={() => void submit("archived")} disabled={Boolean(busy)}><Archive className="size-4" />Archive</Button> : null}
+            <Button type="button" variant="outline" onClick={() => void submit(initialProduct ? form.status : "draft")} disabled={Boolean(busy)}>
+              <Save className="size-4" /> {initialProduct ? "Save changes" : "Save draft"}
+            </Button>
+          </div>
         </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -511,6 +556,14 @@ export function ProductBuilder({
                 className="min-h-32 rounded-md border border-[hsl(var(--border))] bg-transparent p-3 outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
               />
             </label>
+            <label className="grid gap-2 text-sm font-medium md:col-span-2">
+              Search tags
+              <Input
+                value={form.tags}
+                onChange={(event) => update("tags", event.target.value)}
+                placeholder="templates, creator, business"
+              />
+            </label>
           </CardContent>
         </Card>
 
@@ -574,6 +627,16 @@ export function ProductBuilder({
                     ? "Saved draft"
                     : "Save draft"}
               </Button>
+              {initialProduct && form.status === "published" ? (
+                <Button
+                  variant="outline"
+                  onClick={() => void submit("published")}
+                  disabled={Boolean(busy)}
+                >
+                  <Save className="size-4" />
+                  Save published changes
+                </Button>
+              ) : null}
             </div>
             {lastSlug ? (
               <div className="rounded-md border border-[hsl(var(--border))] p-3 text-sm">

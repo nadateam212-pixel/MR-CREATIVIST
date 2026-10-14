@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
+import { isAbsolute, relative, resolve } from "node:path";
 import { ApiError } from "@/lib/api";
 import { env } from "@/lib/env";
 
@@ -12,7 +13,7 @@ type UploadOwner = {
 };
 
 type HostedAsset = {
-  provider: "cloudinary" | "vimeo" | "cpanel";
+  provider: "cloudinary" | "vimeo" | "directadmin";
   providerAssetId: string;
   url: string;
   secureUrl?: string;
@@ -39,7 +40,8 @@ function cloudinaryConfig() {
     };
   }
 
-  const cloudName = env("CLOUDINARY_CLOUD_NAME") ?? env("NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME");
+  const cloudName =
+    env("CLOUDINARY_CLOUD_NAME") ?? env("NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME");
   const apiKey = env("CLOUDINARY_API_KEY");
   const apiSecret = env("CLOUDINARY_API_SECRET");
 
@@ -52,9 +54,12 @@ function vimeoToken() {
   return env("VIMEO_ACCESS_TOKEN") ?? env("VIMEO_TOKEN");
 }
 
-function cpanelMediaConfig() {
-  const uploadDir = env("CPANEL_MEDIA_DIR") || env("MEDIA_UPLOAD_DIR");
-  const publicBaseUrl = env("CPANEL_MEDIA_PUBLIC_URL") || env("MEDIA_PUBLIC_URL") || "/uploads";
+function directAdminMediaConfig() {
+  const uploadDir = env("DIRECTADMIN_MEDIA_DIR") || env("MEDIA_UPLOAD_DIR");
+  const publicBaseUrl =
+    env("DIRECTADMIN_MEDIA_PUBLIC_URL") ||
+    env("MEDIA_PUBLIC_URL") ||
+    "/uploads";
 
   if (!uploadDir) return null;
 
@@ -73,13 +78,43 @@ function cloudinaryResourceType(kind: UploadOwner["kind"]) {
 
 export function mediaProvidersStatus() {
   return {
-    cpanel: Boolean(cpanelMediaConfig()),
+    directadmin: Boolean(directAdminMediaConfig()),
     cloudinary: Boolean(cloudinaryConfig()),
     vimeo: Boolean(vimeoToken())
   };
 }
 
-export function kindFromMime(mimeType: string, fallback: UploadOwner["kind"] = "other") {
+export async function deleteDirectAdminMedia(providerAssetId: string) {
+  const config = directAdminMediaConfig();
+  if (!config) return false;
+
+  const root = resolve(config.uploadDir);
+  const target = resolve(
+    root,
+    String(providerAssetId ?? "").replace(/^[\\/]+/, "")
+  );
+  const relativeTarget = relative(root, target);
+  if (
+    !relativeTarget ||
+    relativeTarget.startsWith("..") ||
+    isAbsolute(relativeTarget)
+  ) {
+    throw new ApiError("Unsafe media deletion target.", 400);
+  }
+
+  try {
+    await unlink(target);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+}
+
+export function kindFromMime(
+  mimeType: string,
+  fallback: UploadOwner["kind"] = "other"
+) {
   if (mimeType.startsWith("image/")) return "image";
   if (mimeType.startsWith("video/")) return "video";
   if (mimeType.startsWith("audio/")) return "audio";
@@ -92,7 +127,8 @@ export function kindFromMime(mimeType: string, fallback: UploadOwner["kind"] = "
   ) {
     return "document";
   }
-  if (mimeType.includes("zip") || mimeType.includes("compressed")) return "archive";
+  if (mimeType.includes("zip") || mimeType.includes("compressed"))
+    return "archive";
 
   return fallback;
 }
@@ -115,7 +151,9 @@ function safeFileStem(value: string) {
 }
 
 function safeFileExtension(file: File, kind: UploadOwner["kind"]) {
-  const original = (/\.[a-z0-9]{1,12}$/i.exec(file.name)?.[0] ?? "").toLowerCase().replace(/[^a-z0-9.]/g, "");
+  const original = (/\.[a-z0-9]{1,12}$/i.exec(file.name)?.[0] ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9.]/g, "");
   if (original && original.length <= 12) return original;
 
   if (file.type === "image/jpeg") return ".jpg";
@@ -129,25 +167,38 @@ function safeFileExtension(file: File, kind: UploadOwner["kind"]) {
   return ".bin";
 }
 
-function signCloudinaryParams(params: Record<string, string | number>, apiSecret: string) {
+function signCloudinaryParams(
+  params: Record<string, string | number>,
+  apiSecret: string
+) {
   const payload = Object.entries(params)
     .filter(([, value]) => value !== undefined && value !== "")
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([key, value]) => `${key}=${value}`)
     .join("&");
 
-  return crypto.createHash("sha1").update(`${payload}${apiSecret}`).digest("hex");
+  return crypto
+    .createHash("sha1")
+    .update(`${payload}${apiSecret}`)
+    .digest("hex");
 }
 
 function cloudinaryThumbnail(secureUrl: string, resourceType?: string) {
   if (!secureUrl || resourceType === "raw") return "";
 
-  return secureUrl.replace("/upload/", "/upload/c_fill,w_640,h_360,q_auto,f_jpg/");
+  return secureUrl.replace(
+    "/upload/",
+    "/upload/c_fill,w_640,h_360,q_auto,f_jpg/"
+  );
 }
 
-export async function uploadToCpanelMedia(file: File, owner: UploadOwner): Promise<HostedAsset> {
-  const config = cpanelMediaConfig();
-  if (!config) throw new ApiError("cPanel media storage is not configured.", 503);
+export async function uploadToDirectAdminMedia(
+  file: File,
+  owner: UploadOwner
+): Promise<HostedAsset> {
+  const config = directAdminMediaConfig();
+  if (!config)
+    throw new ApiError("DirectAdmin media storage is not configured.", 503);
 
   const kind = kindFromMime(file.type, owner.kind);
   const ownerType = slugPart(owner.ownerType, "general");
@@ -160,10 +211,12 @@ export async function uploadToCpanelMedia(file: File, owner: UploadOwner): Promi
     .join("/");
 
   await mkdir(folder, { recursive: true });
-  await writeFile(diskPath, Buffer.from(await file.arrayBuffer()), { flag: "wx" });
+  await writeFile(diskPath, Buffer.from(await file.arrayBuffer()), {
+    flag: "wx"
+  });
 
   return {
-    provider: "cpanel",
+    provider: "directadmin",
     providerAssetId: `${ownerType}/${ownerId}/${fileName}`,
     url: publicPath,
     secureUrl: publicPath,
@@ -171,13 +224,16 @@ export async function uploadToCpanelMedia(file: File, owner: UploadOwner): Promi
     status: "ready",
     metadata: {
       ...owner.metadata,
-      storage: "cpanel",
+      storage: "directadmin",
       publicBaseUrl: config.publicBaseUrl
     }
   };
 }
 
-export async function uploadToCloudinary(file: File, owner: UploadOwner): Promise<HostedAsset> {
+export async function uploadToCloudinary(
+  file: File,
+  owner: UploadOwner
+): Promise<HostedAsset> {
   const config = cloudinaryConfig();
   if (!config) throw new ApiError("Cloudinary is not configured.", 503);
 
@@ -185,7 +241,11 @@ export async function uploadToCloudinary(file: File, owner: UploadOwner): Promis
   const resourceType = cloudinaryResourceType(kind);
   const timestamp = Math.floor(Date.now() / 1000);
   const folder = `mr-creativist/${slugPart(owner.ownerType, "general")}/${slugPart(owner.ownerId, "library")}`;
-  const tags = ["mr-creativist", kind, slugPart(owner.ownerType, "general")].join(",");
+  const tags = [
+    "mr-creativist",
+    kind,
+    slugPart(owner.ownerType, "general")
+  ].join(",");
   const signedParams = { folder, tags, timestamp };
   const signature = signCloudinaryParams(signedParams, config.apiSecret);
   const form = new FormData();
@@ -197,14 +257,20 @@ export async function uploadToCloudinary(file: File, owner: UploadOwner): Promis
   form.set("folder", folder);
   form.set("tags", tags);
 
-  const response = await fetch(`https://api.cloudinary.com/v1_1/${config.cloudName}/${resourceType}/upload`, {
-    method: "POST",
-    body: form
-  });
+  const response = await fetch(
+    `https://api.cloudinary.com/v1_1/${config.cloudName}/${resourceType}/upload`,
+    {
+      method: "POST",
+      body: form
+    }
+  );
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new ApiError(data?.error?.message ?? "Cloudinary upload failed.", response.status);
+    throw new ApiError(
+      data?.error?.message ?? "Cloudinary upload failed.",
+      response.status
+    );
   }
 
   const secureUrl = String(data.secure_url ?? data.url ?? "");
@@ -218,7 +284,8 @@ export async function uploadToCloudinary(file: File, owner: UploadOwner): Promis
     thumbnailUrl: cloudinaryThumbnail(secureUrl, data.resource_type),
     width: typeof data.width === "number" ? data.width : undefined,
     height: typeof data.height === "number" ? data.height : undefined,
-    durationSeconds: typeof data.duration === "number" ? data.duration : undefined,
+    durationSeconds:
+      typeof data.duration === "number" ? data.duration : undefined,
     format: data.format,
     status: "ready",
     metadata: {
@@ -233,14 +300,27 @@ export async function uploadToCloudinary(file: File, owner: UploadOwner): Promis
 }
 
 function bestVimeoThumbnail(video: Record<string, unknown>) {
-  const pictures = video.pictures as { sizes?: { width?: number; link?: string; link_with_play_button?: string }[] } | undefined;
+  const pictures = video.pictures as
+    | {
+        sizes?: {
+          width?: number;
+          link?: string;
+          link_with_play_button?: string;
+        }[];
+      }
+    | undefined;
   const sizes = pictures?.sizes ?? [];
-  const sorted = [...sizes].sort((left, right) => Number(right.width ?? 0) - Number(left.width ?? 0));
+  const sorted = [...sizes].sort(
+    (left, right) => Number(right.width ?? 0) - Number(left.width ?? 0)
+  );
 
   return sorted[0]?.link_with_play_button ?? sorted[0]?.link ?? "";
 }
 
-export async function uploadToVimeo(file: File, owner: UploadOwner): Promise<HostedAsset> {
+export async function uploadToVimeo(
+  file: File,
+  owner: UploadOwner
+): Promise<HostedAsset> {
   const token = vimeoToken();
   if (!token) throw new ApiError("Vimeo is not configured.", 503);
 
@@ -255,18 +335,25 @@ export async function uploadToVimeo(file: File, owner: UploadOwner): Promise<Hos
       name: owner.title ?? file.name,
       description: `MR Creativist lesson asset uploaded for ${owner.ownerType ?? "media"} ${owner.ownerId ?? "library"}.`,
       privacy: { view: "unlisted" },
-      embed: { buttons: { like: false, share: false, watchlater: false }, logos: { vimeo: false } },
+      embed: {
+        buttons: { like: false, share: false, watchlater: false },
+        logos: { vimeo: false }
+      },
       upload: { approach: "tus", size: String(file.size) }
     })
   });
   const created = await createResponse.json().catch(() => ({}));
 
   if (!createResponse.ok) {
-    throw new ApiError(created?.error ?? created?.message ?? "Vimeo upload session failed.", createResponse.status);
+    throw new ApiError(
+      created?.error ?? created?.message ?? "Vimeo upload session failed.",
+      createResponse.status
+    );
   }
 
   const uploadLink = created?.upload?.upload_link;
-  if (!uploadLink) throw new ApiError("Vimeo did not return an upload link.", 502);
+  if (!uploadLink)
+    throw new ApiError("Vimeo did not return an upload link.", 502);
 
   const bytes = Buffer.from(await file.arrayBuffer());
   const uploadResponse = await fetch(uploadLink, {
@@ -280,7 +367,10 @@ export async function uploadToVimeo(file: File, owner: UploadOwner): Promise<Hos
   });
 
   if (!uploadResponse.ok && uploadResponse.status !== 204) {
-    throw new ApiError("Vimeo binary upload failed.", uploadResponse.status || 502);
+    throw new ApiError(
+      "Vimeo binary upload failed.",
+      uploadResponse.status || 502
+    );
   }
 
   const uri = String(created.uri ?? "");
@@ -303,7 +393,11 @@ export async function uploadToVimeo(file: File, owner: UploadOwner): Promise<Hos
     }
   }
 
-  const embedUrl = String(video.player_embed_url ?? created.player_embed_url ?? (vimeoId ? `https://player.vimeo.com/video/${vimeoId}` : ""));
+  const embedUrl = String(
+    video.player_embed_url ??
+      created.player_embed_url ??
+      (vimeoId ? `https://player.vimeo.com/video/${vimeoId}` : "")
+  );
 
   return {
     provider: "vimeo",
@@ -312,7 +406,8 @@ export async function uploadToVimeo(file: File, owner: UploadOwner): Promise<Hos
     playbackUrl: String(video.link ?? created.link ?? ""),
     embedUrl,
     thumbnailUrl: bestVimeoThumbnail(video),
-    durationSeconds: typeof video.duration === "number" ? video.duration : undefined,
+    durationSeconds:
+      typeof video.duration === "number" ? video.duration : undefined,
     status: String(video?.transcode?.status ?? video.status ?? "uploading"),
     metadata: {
       ...owner.metadata,
@@ -324,17 +419,25 @@ export async function uploadToVimeo(file: File, owner: UploadOwner): Promise<Hos
   };
 }
 
-export async function uploadHostedMedia(file: File, owner: UploadOwner): Promise<HostedAsset | null> {
+export async function uploadHostedMedia(
+  file: File,
+  owner: UploadOwner
+): Promise<HostedAsset | null> {
   const kind = kindFromMime(file.type, owner.kind);
-  const providerMode = (env("MEDIA_IMAGE_PROVIDER", "auto") || "auto").toLowerCase();
-  const productProviderMode = (env("PRODUCT_IMAGE_PROVIDER", "cpanel") || "cpanel").toLowerCase();
+  const providerMode = (
+    env("MEDIA_IMAGE_PROVIDER", "auto") || "auto"
+  ).toLowerCase();
+  const productProviderMode = (
+    env("PRODUCT_IMAGE_PROVIDER", "directadmin") || "directadmin"
+  ).toLowerCase();
 
   if (
     kind === "image" &&
-    mediaProvidersStatus().cpanel &&
-    (providerMode === "cpanel" || (owner.ownerType === "product" && productProviderMode === "cpanel"))
+    mediaProvidersStatus().directadmin &&
+    (providerMode === "directadmin" ||
+      (owner.ownerType === "product" && productProviderMode === "directadmin"))
   ) {
-    return uploadToCpanelMedia(file, { ...owner, kind });
+    return uploadToDirectAdminMedia(file, { ...owner, kind });
   }
 
   if (kind === "video") {
@@ -352,7 +455,8 @@ export async function uploadHostedMedia(file: File, owner: UploadOwner): Promise
           metadata: {
             ...owner.metadata,
             vimeoFallback: true,
-            vimeoFallbackReason: error instanceof Error ? error.message : "Vimeo upload failed."
+            vimeoFallbackReason:
+              error instanceof Error ? error.message : "Vimeo upload failed."
           }
         });
       }

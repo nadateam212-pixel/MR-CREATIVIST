@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MediaUploadRequirements } from "@/components/ui/media-upload-requirements";
 import { cn } from "@/lib/utils";
 
 type ProductEditorRecord = {
@@ -33,9 +34,14 @@ type ProductEditorRecord = {
   currency: "USD" | "FRW";
   images: string[];
   category: string;
+  subcategory?: string;
+  brand?: string;
+  variant?: string;
+  condition?: string;
   location?: string;
   stock: number;
   delivery: string;
+  deliveryEstimate?: string;
   tools: string[];
   tags: string[];
   status: string;
@@ -50,6 +56,7 @@ const productTypes = [
   "Creator assets",
   "Service"
 ];
+const productCategories = ["Electronics", "Food & Delivery", "Digital Products", "Templates", "Software", "Fashion", "Beauty & Wellness", "Home & Living", "Books & Learning", "Business Services", "Creative Assets", "Other"];
 const statuses = [
   "draft",
   "submitted",
@@ -74,6 +81,10 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
     name: product.name,
     type: product.type || "Digital",
     category: product.category,
+    subcategory: product.subcategory ?? "",
+    brand: product.brand ?? "",
+    variant: product.variant ?? "",
+    condition: product.condition ?? "Not applicable",
     description: product.description,
     price: String(product.price ?? 0),
     compareAtPrice: product.compareAtPrice
@@ -83,6 +94,7 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
     location: product.location ?? "",
     stock: String(product.stock ?? 0),
     delivery: product.delivery,
+    deliveryEstimate: product.deliveryEstimate ?? "",
     tools: (product.tools ?? []).join("\n"),
     tags: (product.tags ?? []).join(", "),
     status: product.status || "draft"
@@ -149,7 +161,14 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
       .map(([label]) => label);
 
     if (missing.length) {
-      const fields = [!form.name.trim() && "name", !form.category.trim() && "category", !form.description.trim() && "description", !form.price.trim() && "price", !form.delivery.trim() && "delivery", !images[0] && "images"].filter(Boolean) as string[];
+      const fields = [
+        !form.name.trim() && "name",
+        !form.category.trim() && "category",
+        !form.description.trim() && "description",
+        !form.price.trim() && "price",
+        !form.delivery.trim() && "delivery",
+        !images[0] && "images"
+      ].filter(Boolean) as string[];
       setInvalidFields(fields);
       const nextMessage = `Missing required fields: ${missing.join(", ")}.`;
       setMessage(nextMessage);
@@ -170,6 +189,10 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
             name: form.name,
             type: form.type,
             category: form.category,
+            subcategory: form.subcategory || undefined,
+            brand: form.brand || undefined,
+            variant: form.variant || undefined,
+            condition: form.condition || undefined,
             description: form.description,
             price: Number(form.price) || 0,
             compareAtPrice: form.compareAtPrice
@@ -180,6 +203,7 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
             location: form.location,
             stock: Number(form.stock) || 0,
             delivery: form.delivery,
+            deliveryEstimate: form.deliveryEstimate || undefined,
             tools: splitLines(form.tools),
             tags: form.tags
               .split(",")
@@ -201,7 +225,11 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
       toast.success(successMessage);
     } catch (error) {
       const detail = error instanceof Error ? error.message : "";
-      const nextMessage = /required|invalid|too big|too small|expected/i.test(detail) ? "Some product information is not filled correctly. Review the fields marked in red." : "SYSTEM IS DOWN, TRY AGAIN LATER";
+      const nextMessage = /required|invalid|too big|too small|expected/i.test(
+        detail
+      )
+        ? "Some product information is not filled correctly. Review the fields marked in red."
+        : "SYSTEM IS DOWN, TRY AGAIN LATER";
       setMessage(nextMessage);
       toast.error(nextMessage);
     } finally {
@@ -215,33 +243,39 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
   }
 
   return (
-    <div className="content-frame space-y-6" data-publisher-version="guided-2026">
+    <div
+      className="content-frame space-y-6"
+      data-publisher-version="guided-2026"
+    >
       <div className="rounded-2xl border border-[hsl(var(--primary))]/25 bg-gradient-to-br from-[hsl(var(--primary))]/15 via-[hsl(var(--card))] to-[hsl(var(--card))] p-5 sm:p-7">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <Badge>{form.status.replaceAll("_", " ")}</Badge>
-          <h1 className="mt-3 text-3xl font-black tracking-tight">
-            Product publishing studio
-          </h1>
-          <p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">Update the listing, preview it, then save a draft or send it for review.</p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <Badge>{form.status.replaceAll("_", " ")}</Badge>
+            <h1 className="mt-3 text-3xl font-black tracking-tight">
+              Product publishing studio
+            </h1>
+            <p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">
+              Update the listing, preview it, then save a draft or send it for
+              review.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline">
+              <Link href={`/marketplace/product/${product.slug}`}>
+                <Eye className="size-4" />
+                View listing
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => void saveProduct("archived", "Product archived.")}
+              disabled={Boolean(busy)}
+            >
+              <Archive className="size-4" />
+              Archive
+            </Button>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline">
-            <Link href={`/marketplace/product/${product.slug}`}>
-              <Eye className="size-4" />
-              View listing
-            </Link>
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => void saveProduct("archived", "Product archived.")}
-            disabled={Boolean(busy)}
-          >
-            <Archive className="size-4" />
-            Archive
-          </Button>
-        </div>
-      </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -250,8 +284,21 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
           ["2", "Price & delivery", "Price, stock and location"],
           ["3", "Media & publish", "Images, preview and status"]
         ].map(([number, title, detail]) => (
-          <div key={number} className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4">
-            <div className="flex items-start gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-full bg-[hsl(var(--primary))] text-sm font-black text-[hsl(var(--primary-foreground))]">{number}</span><div><p className="font-black">{title}</p><p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{detail}</p></div></div>
+          <div
+            key={number}
+            className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4"
+          >
+            <div className="flex items-start gap-3">
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[hsl(var(--primary))] text-sm font-black text-[hsl(var(--primary-foreground))]">
+                {number}
+              </span>
+              <div>
+                <p className="font-black">{title}</p>
+                <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+                  {detail}
+                </p>
+              </div>
+            </div>
           </div>
         ))}
       </div>
@@ -267,7 +314,11 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
                 Product name
                 <Input
                   aria-invalid={invalidFields.includes("name")}
-                  className={invalidFields.includes("name") ? "border-red-500 bg-red-500/5" : undefined}
+                  className={
+                    invalidFields.includes("name")
+                      ? "border-red-500 bg-red-500/5"
+                      : undefined
+                  }
                   value={form.name}
                   onChange={(event) => update("name", event.target.value)}
                   required
@@ -277,15 +328,17 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
               </label>
               <label className="grid gap-2 text-sm font-semibold">
                 Category
-                <Input
+                <select
                   aria-invalid={invalidFields.includes("category")}
-                  className={invalidFields.includes("category") ? "border-red-500 bg-red-500/5" : undefined}
                   value={form.category}
                   onChange={(event) => update("category", event.target.value)}
                   required
-                  minLength={2}
-                  placeholder="Product category"
-                />
+                  className={cn("h-10 rounded-md border bg-transparent px-3", invalidFields.includes("category") ? "border-red-500 bg-red-500/5" : "border-[hsl(var(--border))]")}
+                >
+                  <option value="" disabled>Select a category</option>
+                  {form.category && !productCategories.includes(form.category) ? <option value={form.category}>{form.category}</option> : null}
+                  {productCategories.map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
               </label>
               <label className="grid gap-2 text-sm font-semibold">
                 Type
@@ -298,6 +351,52 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
                   {productTypes.map((type) => (
                     <option key={type} value={type}>
                       {type}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-2 text-sm font-semibold">
+                Subcategory
+                <Input
+                  value={form.subcategory}
+                  onChange={(event) =>
+                    update("subcategory", event.target.value)
+                  }
+                  placeholder="Dependent subcategory"
+                />
+              </label>
+              <label className="grid gap-2 text-sm font-semibold">
+                Brand
+                <Input
+                  value={form.brand}
+                  onChange={(event) => update("brand", event.target.value)}
+                  placeholder="Brand (when relevant)"
+                />
+              </label>
+              <label className="grid gap-2 text-sm font-semibold">
+                Variant or size
+                <Input
+                  value={form.variant}
+                  onChange={(event) => update("variant", event.target.value)}
+                  placeholder="Color, size, edition, or variant"
+                />
+              </label>
+              <label className="grid gap-2 text-sm font-semibold">
+                Condition
+                <select
+                  value={form.condition}
+                  onChange={(event) => update("condition", event.target.value)}
+                  className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+                >
+                  {[
+                    "Not applicable",
+                    "New",
+                    "Used - like new",
+                    "Used - good",
+                    "Refurbished"
+                  ].map((condition) => (
+                    <option key={condition} value={condition}>
+                      {condition}
                     </option>
                   ))}
                 </select>
@@ -328,14 +427,23 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
                   minLength={20}
                   placeholder="Product description"
                   aria-invalid={invalidFields.includes("description")}
-                  className={cn("min-h-36 rounded-md border bg-transparent p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]", invalidFields.includes("description") ? "border-red-500 bg-red-500/5" : "border-[hsl(var(--border))]")}
+                  className={cn(
+                    "min-h-36 rounded-md border bg-transparent p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]",
+                    invalidFields.includes("description")
+                      ? "border-red-500 bg-red-500/5"
+                      : "border-[hsl(var(--border))]"
+                  )}
                 />
               </label>
               <label className="grid gap-2 text-sm font-semibold">
                 Price
                 <Input
                   aria-invalid={invalidFields.includes("price")}
-                  className={invalidFields.includes("price") ? "border-red-500 bg-red-500/5" : undefined}
+                  className={
+                    invalidFields.includes("price")
+                      ? "border-red-500 bg-red-500/5"
+                      : undefined
+                  }
                   value={form.price}
                   onChange={(event) => update("price", event.target.value)}
                   inputMode="decimal"
@@ -347,7 +455,11 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
                 Compare price
                 <Input
                   aria-invalid={invalidFields.includes("delivery")}
-                  className={invalidFields.includes("delivery") ? "border-red-500 bg-red-500/5" : undefined}
+                  className={
+                    invalidFields.includes("delivery")
+                      ? "border-red-500 bg-red-500/5"
+                      : undefined
+                  }
                   value={form.compareAtPrice}
                   onChange={(event) =>
                     update("compareAtPrice", event.target.value)
@@ -374,6 +486,16 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
                   required
                   minLength={2}
                   placeholder="Delivery method"
+                />
+              </label>
+              <label className="grid gap-2 text-sm font-semibold">
+                Delivery estimate
+                <Input
+                  value={form.deliveryEstimate}
+                  onChange={(event) =>
+                    update("deliveryEstimate", event.target.value)
+                  }
+                  placeholder="For example: 1-2 days"
                 />
               </label>
               <label className="grid gap-2 text-sm font-semibold md:col-span-2">
@@ -463,12 +585,13 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
             <CardTitle>Image and preview</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            <MediaUploadRequirements kind="product" />
             <div className="overflow-hidden rounded-md border border-[hsl(var(--border))]">
               {images[0] ? (
                 <img
                   src={images[0]}
                   alt={form.name}
-                  className="aspect-[4/3] w-full object-cover"
+                  className="aspect-[3/4] w-full bg-[hsl(var(--muted))] object-contain"
                 />
               ) : (
                 <div className="grid aspect-[4/3] place-items-center text-sm text-[hsl(var(--muted-foreground))]">
@@ -486,7 +609,7 @@ export function ProductEditor({ product }: { product: ProductEditorRecord }) {
                 {busy === "upload" ? "Uploading..." : "Add gallery image"}
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   multiple
                   className="sr-only"
                   onChange={(event) =>

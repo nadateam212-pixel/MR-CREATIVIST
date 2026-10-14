@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { isValidObjectId } from "@/lib/sql-model";
 import { auth } from "@/auth";
 import connectMongoDB from "@/lib/mongodb";
 import CertificateCredential from "@/models/CertificateCredential";
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   try {
     await connectMongoDB();
     const body = (await request.json()) as { enrollmentId?: string };
-    if (!body.enrollmentId || !mongoose.Types.ObjectId.isValid(body.enrollmentId)) {
+    if (!body.enrollmentId || !isValidObjectId(body.enrollmentId)) {
       return Response.json({ error: "Enrollment id is required." }, { status: 422 });
     }
 
@@ -82,7 +82,7 @@ export async function PATCH(request: Request) {
   try {
     await connectMongoDB();
     const body = (await request.json()) as { certificateId?: string; action?: "revoke" | "restore" | "delete" };
-    if (!body.certificateId || !mongoose.Types.ObjectId.isValid(body.certificateId)) {
+    if (!body.certificateId || !isValidObjectId(body.certificateId)) {
       return Response.json({ error: "Certificate id is required." }, { status: 422 });
     }
 

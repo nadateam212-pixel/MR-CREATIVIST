@@ -4,7 +4,7 @@ import { jsonError, jsonOk, mongoIdOrSlug, readJson, requireMongo, requireRole, 
 import { normalizeCourse, slugify } from "@/lib/platform-db";
 import { courseSchema } from "@/lib/mongo-validations";
 import { studioTrackId } from "@/lib/studio-identity";
-import { compileCoursePublicationPatch } from "@/lib/course-publication";
+import { compileCoursePublicationPatch, coursePublicationValidationIssues } from "@/lib/course-publication";
 import { revalidatePublicContent } from "@/lib/public-revalidation";
 
 function normalizedOwner(value?: unknown) {
@@ -32,7 +32,7 @@ function submittedFields<T extends Record<string, unknown>>(raw: unknown, parsed
   ) as Partial<T>;
 }
 
-export async function GET(_: Request, context: { params: Promise<{ courseId: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ courseId: string }> }) {
   try {
     await requireMongo();
     const { courseId } = await context.params;
@@ -42,6 +42,15 @@ export async function GET(_: Request, context: { params: Promise<{ courseId: str
 
     if (!course) {
       return jsonOk({ error: "Course not found." }, 404);
+    }
+
+    if (course.status !== "published") {
+      const session = await requireRole(request, ["admin", "instructor"]);
+      const isAdmin = session.user.role === "admin";
+
+      if (!isAdmin && !canManageCourse(course, session.user)) {
+        return jsonOk({ error: "Course not found." }, 404);
+      }
     }
 
     return jsonOk(normalizeCourse(course));
@@ -85,6 +94,11 @@ export async function PUT(request: Request, context: { params: Promise<{ courseI
       ...existing.toObject(),
       ...patch
     };
+    if (String(patch.status ?? existing.status) === "published") {
+      const issues = coursePublicationValidationIssues(mergedCourse);
+      if (issues.length)
+        return jsonOk({ error: issues[0], issues }, 422);
+    }
     const publicationPatch = compileCoursePublicationPatch(mergedCourse, String(patch.status ?? existing.status ?? "draft"));
 
     const course = await Course.findByIdAndUpdate(existing._id, { ...patch, ...publicationPatch }, { returnDocument: "after", runValidators: true })

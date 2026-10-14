@@ -17,6 +17,9 @@ function escapeRegex(value: string) {
 export async function GET(request: Request) {
   try {
     const q = (new URL(request.url).searchParams.get("q") ?? "").trim().slice(0, 80);
+    const searchParams = new URL(request.url).searchParams;
+    const scope = (searchParams.get("scope") ?? "all").trim().toLowerCase();
+    const limit = Math.min(20, Math.max(1, Number(searchParams.get("limit") ?? 8) || 8));
     const term = q ? new RegExp(escapeRegex(q), "i") : null;
     const publicFilter = { status: { $ne: "archived" } };
 
@@ -100,7 +103,7 @@ export async function GET(request: Request) {
         title: item.name,
         subtitle: [item.category, item.city, item.country].filter(Boolean).join(" - "),
         description: item.tagline,
-        href: `/business-directory?q=${encodeURIComponent(item.name ?? "")}`,
+        href: `/business-directory/${item.slug}`,
         image: databaseMediaUrl("shops", item)
       })),
       ...freelancers.map((item) => ({
@@ -109,7 +112,7 @@ export async function GET(request: Request) {
         title: item.name,
         subtitle: `${item.role} - ${item.location}`,
         description: [item.specialty, ...(item.skills ?? []).slice(0, 3)].filter(Boolean).join(", "),
-        href: `/freelancers?q=${encodeURIComponent(item.name ?? "")}`,
+        href: `/freelancers/${item.slug ?? item._id}`,
         image: databaseMediaUrl("freelancers", item)
       })),
       ...posts.map((item) => ({
@@ -131,9 +134,18 @@ export async function GET(request: Request) {
       }))
     ];
 
+    const scopeTypes: Record<string, string[]> = {
+      course: ["course"], product: ["product"], job: ["job"], business: ["business"],
+      freelancer: ["freelancer"], blog: ["blog"], consulting: ["consulting"], "ai-tool": ["ai-tool"]
+    };
+    const scopedResults = scope === "all" || !scopeTypes[scope]
+      ? results
+      : results.filter((result) => scopeTypes[scope].includes(result.type));
+
     return apiOk({
       q,
-      results,
+      scope,
+      results: scopedResults.slice(0, limit),
       groups: { courses, products, consultants, jobs, shops, freelancers, posts, aiTools },
       semantic: "full-platform-index-ready"
     });

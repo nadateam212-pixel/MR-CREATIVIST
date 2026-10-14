@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BadgeCheck, Mail, Phone, Settings, ShieldCheck, UserRound, Users } from "lucide-react";
+import { BadgeCheck, CircleHelp, Grid2X2, Mail, MessageSquare, Phone, Settings, ShieldCheck, ShoppingCart, UserRound, Wallet } from "lucide-react";
 import { auth } from "@/auth";
-import { ProfileToolsToggle, ReferralCopyBox } from "@/components/account/profile-tools-toggle";
+import { ReferralCopyBox } from "@/components/account/profile-tools-toggle";
 import { VerificationButton } from "@/components/account/verification-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,15 @@ type SocialAccount = {
   profileImage?: string;
   isVerified?: boolean;
 };
+
+const mobileProfileLinks = [
+  { href: "/dashboard/wallet", label: "My Wallet", detail: "Balance, payments and payouts", icon: Wallet, tone: "blue" },
+  { href: "/dashboard/orders", label: "My Purchases", detail: "Orders and downloads", icon: ShoppingCart, tone: "orange" },
+  { href: "/studio", label: "My Listings", detail: "Products, services and courses", icon: Grid2X2, tone: "violet" },
+  { href: "/messages", label: "Messages", detail: "Conversations and replies", icon: MessageSquare, tone: "cyan" },
+  { href: "/support", label: "Help & Support", detail: "Answers, tickets and contact", icon: CircleHelp, tone: "green" },
+  { href: "/settings", label: "Settings", detail: "Privacy and preferences", icon: Settings, tone: "slate" }
+];
 
 function serializeSocialAccount(user: Record<string, unknown>): SocialAccount {
   return {
@@ -166,45 +175,6 @@ async function getProfile(): Promise<ProfileView> {
   }
 }
 
-function SocialList({ title, accounts }: { title: string; accounts: SocialAccount[] }) {
-  return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center gap-3">
-          <Users className="size-5 text-[hsl(var(--primary))]" />
-          <CardTitle>{title}</CardTitle>
-        </div>
-      </CardHeader>
-      <CardContent className="grid gap-3 sm:grid-cols-2">
-        {accounts.map((account) => (
-          <Button key={account.id} asChild variant="outline" className="h-auto justify-start p-3">
-            <Link href={`/profile/${account.id}`} className="min-w-0">
-              <span
-                className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-md bg-[hsl(var(--muted))] text-xs font-black"
-                style={account.profileImage ? { backgroundImage: `url(${account.profileImage})`, backgroundPosition: "center", backgroundSize: "cover" } : undefined}
-              >
-                {account.profileImage ? null : account.name.slice(0, 2).toUpperCase()}
-              </span>
-              <span className="min-w-0 text-left">
-                <span className="flex items-center gap-1">
-                  <span className="truncate font-semibold">{account.name}</span>
-                  {account.isVerified ? <BadgeCheck className="size-3.5 shrink-0 text-emerald-500" /> : null}
-                </span>
-                <span className="block truncate text-xs capitalize text-[hsl(var(--muted-foreground))]">{account.role ?? account.email ?? "creator"}</span>
-              </span>
-            </Link>
-          </Button>
-        ))}
-        {accounts.length === 0 ? (
-          <p className="rounded-md border border-dashed border-[hsl(var(--border))] p-4 text-sm text-[hsl(var(--muted-foreground))]">
-            No accounts yet.
-          </p>
-        ) : null}
-      </CardContent>
-    </Card>
-  );
-}
-
 export default async function ProfilePage() {
   const profile = await getProfile();
   const initials = profile.name
@@ -213,28 +183,18 @@ export default async function ProfilePage() {
     .join("")
     .slice(0, 2)
     .toUpperCase();
-  const tools = [
-    { label: "Dashboard", href: "/dashboard", icon: "dashboard" },
-    { label: "MrC. Studio", href: "/studio", icon: "studio" },
-    { label: "Orders", href: "/dashboard/orders", icon: "orders" },
-    { label: "Downloads", href: "/dashboard/downloads", icon: "downloads" },
-    { label: "Wallet", href: "/dashboard/wallet", icon: "wallet" },
-    { label: "Messages", href: "/messages", icon: "messages" },
-    { label: "Settings", href: "/settings", icon: "settings" }
-  ];
-
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
-      <section className="rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 shadow-sm sm:p-6">
-        <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-4">
+    <div className="profile-native-page mx-auto w-full max-w-6xl space-y-6">
+      <section className="profile-native-card mx-auto w-full max-w-4xl rounded-xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 shadow-sm sm:p-6">
+        <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-center">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <div
-              className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--primary))]/12 text-2xl font-black text-[hsl(var(--primary))]"
+              className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-[hsl(var(--primary))]/20 bg-[hsl(var(--primary))]/12 text-2xl font-black text-[hsl(var(--primary))] sm:size-24"
               style={profile.profileImage ? { backgroundImage: `url(${profile.profileImage})`, backgroundPosition: "center", backgroundSize: "cover" } : undefined}
             >
               {profile.profileImage ? null : initials || <UserRound className="size-9" />}
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge className="border-[hsl(var(--primary))]/45 text-[hsl(var(--primary))]">{profile.accountStatus}</Badge>
                 {profile.isVerified ? (
@@ -248,9 +208,9 @@ export default async function ProfilePage() {
                 {profile.name}
                 {profile.isVerified ? <BadgeCheck className="size-5 text-emerald-500" /> : null}
               </h1>
-              <p className="mt-1 flex items-center gap-2 text-sm text-[hsl(var(--muted-foreground))]">
+              <p className="mt-1 flex min-w-0 items-center gap-2 text-sm text-[hsl(var(--muted-foreground))]">
                 <Mail className="size-4" />
-                {profile.email || "No email saved"}
+                <span className="truncate">{profile.email || "No email saved"}</span>
               </p>
               <div className="mt-3 flex flex-wrap gap-3 text-sm text-[hsl(var(--muted-foreground))]">
                 {profile.phone ? (
@@ -263,38 +223,47 @@ export default async function ProfilePage() {
               </div>
             </div>
           </div>
-          <Button asChild>
+        </div>
+        <div className="mt-5 grid grid-cols-[0.8fr_1.6fr] gap-2 sm:mx-auto sm:flex sm:max-w-xl">
+          <Button asChild className="min-w-0 sm:flex-1">
             <Link href="/settings">
-              <Settings className="size-4" />
-              Edit profile
+              <Settings className="size-4 shrink-0" />
+              <span>Edit profile</span>
             </Link>
           </Button>
+          {!profile.isVerified ? <VerificationButton className="min-w-0 px-1 text-[0.64rem] sm:flex-[1.6] sm:px-3 sm:text-sm" /> : null}
         </div>
-        <div className="mt-6 grid gap-3 sm:grid-cols-3 lg:max-w-xl">
+        <div className="mt-5 grid grid-cols-3 gap-1 border-y border-[hsl(var(--border))] py-3 sm:mx-auto sm:max-w-xl sm:gap-3">
           {[
             ["Followers", profile.followerCount],
             ["Following", profile.followingCount],
             ["Posts", profile.postCount]
           ].map(([label, value]) => (
-            <div key={label} className="rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted))]/30 p-3">
-              <p className="text-2xl font-semibold">{Number(value).toLocaleString()}</p>
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]">{label}</p>
-            </div>
+            <a key={label} href={label === "Posts" ? "#profile-posts" : `#profile-${String(label).toLowerCase()}`} className="rounded-md px-2 py-1 text-center transition hover:bg-[hsl(var(--muted))]">
+              <p className="text-lg font-black sm:text-2xl">{Number(value).toLocaleString()}</p>
+              <p className="text-[10px] font-bold uppercase tracking-wide text-[hsl(var(--muted-foreground))] sm:text-xs">{label}</p>
+            </a>
           ))}
         </div>
-        {!profile.isVerified ? (
-          <div className="mt-4">
-            <VerificationButton />
-          </div>
-        ) : null}
-        <div className="mt-4 max-w-xl">
+        <div className="mt-4 max-w-xl sm:mx-auto">
           <ReferralCopyBox code={profile.referralCode} />
         </div>
       </section>
 
-      <ProfileToolsToggle tools={tools} />
+      <section className="profile-mobile-links hidden" aria-label="Profile shortcuts">
+        {mobileProfileLinks.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link key={item.href} href={item.href} className="profile-mobile-link">
+              <span data-tone={item.tone}><Icon className="size-5" /></span>
+              <span><strong>{item.label}</strong><small>{item.detail}</small></span>
+              <span aria-hidden>›</span>
+            </Link>
+          );
+        })}
+      </section>
 
-      <Card>
+      <Card id="profile-posts">
         <CardHeader>
           <CardTitle>Posts</CardTitle>
         </CardHeader>
@@ -318,10 +287,6 @@ export default async function ProfilePage() {
         </CardContent>
       </Card>
 
-      <section className="grid gap-5 lg:grid-cols-2">
-        <SocialList title="Followers" accounts={profile.followers} />
-        <SocialList title="Following" accounts={profile.following} />
-      </section>
     </div>
   );
 }

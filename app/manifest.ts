@@ -11,19 +11,25 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#14b8a6",
+    background_color: "#F5F7FB",
+    theme_color: "#243B95",
     categories: ["education", "business", "productivity", "shopping"],
     icons: [
       {
+        src: "/icons/favicon-96.png",
+        sizes: "96x96",
+        type: "image/png",
+        purpose: "any"
+      },
+      {
         src: "/icons/icon.png",
-        sizes: "any",
+        sizes: "880x880",
         type: "image/png",
         purpose: "maskable"
       },
       {
         src: "/icons/logo.png",
-        sizes: "any",
+        sizes: "880x880",
         type: "image/png",
         purpose: "any"
       }

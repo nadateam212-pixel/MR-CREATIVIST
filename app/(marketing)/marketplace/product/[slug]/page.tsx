@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ProductDetailExperience } from "@/components/platform/product-detail-experience";
-import { getProductBySlug } from "@/lib/platform-db";
+import { getProductBySlug, getProducts } from "@/lib/platform-db";
 import { absoluteUrl } from "@/lib/site-url";
 
 function text(value: unknown, fallback = "") {
@@ -60,7 +60,13 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 
 export default async function ProductDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const product = await getProductBySlug(slug);
+  const [product, products] = await Promise.all([
+    getProductBySlug(slug),
+    getProducts({ includeImages: true, limit: 24 })
+  ]);
+  const recommendations = product
+    ? products.filter((item: { slug?: string; category?: string }) => item.slug !== product.slug && item.category === product.category).slice(0, 5)
+    : [];
 
   const jsonLd = product
     ? {
@@ -92,7 +98,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
   return (
     <>
       {jsonLd ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} /> : null}
-      <ProductDetailExperience initialProduct={product} />
+      <ProductDetailExperience initialProduct={product} recommendations={recommendations} />
     </>
   );
 }

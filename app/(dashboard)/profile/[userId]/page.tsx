@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import mongoose from "mongoose";
+import { isValidObjectId } from "@/lib/sql-model";
 import { BadgeCheck, BookOpen, BriefcaseBusiness, Mail, MessageSquare, Package, ShieldCheck, ShoppingCart, UserRound, Users } from "lucide-react";
 import { auth } from "@/auth";
 import { FollowButton } from "@/components/account/follow-button";
@@ -81,7 +81,7 @@ function serializeAccount(user: Record<string, unknown>): SocialAccount {
 }
 
 async function getPublicProfile(userId: string): Promise<PublicProfile | null> {
-  if (!mongoose.Types.ObjectId.isValid(userId)) return null;
+  if (!isValidObjectId(userId)) return null;
 
   const session = await auth();
   if (String(session?.user?.id) === userId) redirect("/profile");

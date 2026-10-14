@@ -1,13 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Archive, BadgeCheck, CheckCircle2, Edit3, Eye, RotateCcw, Search, Share2, Trash2, X } from "lucide-react";
+import { Archive, BadgeCheck, CheckCircle2, Edit3, Eye, RotateCcw, Search, Share2, Trash2, UsersRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SafeImage } from "@/components/ui/safe-image";
+import { AdminActionMenu } from "@/components/admin/admin-action-menu";
+import { AdminCourseAccessManager } from "@/components/admin/admin-course-access-manager";
 
 export type AdminContentField = {
   key: string;
@@ -28,6 +30,7 @@ export type AdminContentRow = {
   updateMethod?: "PATCH" | "PUT";
   editFields?: AdminContentField[];
   isVerified?: boolean;
+  manageCourseAccess?: boolean;
   statusActions?: { label: string; status?: string; patch?: Record<string, unknown> }[];
   details?: Record<string, string>;
 };
@@ -67,6 +70,7 @@ export function AdminContentTable({
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedRow, setSelectedRow] = useState<AdminContentRow | null>(initialRows[0] ?? null);
+  const [accessRow, setAccessRow] = useState<AdminContentRow | null>(null);
 
   const editingRow = rows.find((row) => row.id === editingId);
   const statuses = useMemo(() => Array.from(new Set(rows.map((row) => row.status))).sort(), [rows]);
@@ -362,16 +366,22 @@ export function AdminContentTable({
                         ) : null}
                       </div>
                     </td>
-                    <td className="p-4">
-                      <div className="flex flex-wrap justify-end gap-2">
-                        <Button size="sm" variant="outline" onClick={() => setSelectedRow(row)}>
+                    <td className="p-4 text-right">
+                      <AdminActionMenu label={`Actions for ${row.title}`}>
+                        <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => setSelectedRow(row)}>
                           <Eye className="size-4" />
                           View
                         </Button>
                         {row.apiPath ? (
-                          <Button size="sm" variant="outline" onClick={() => startEdit(row)}>
+                          <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => startEdit(row)}>
                             <Edit3 className="size-4" />
                             Edit
+                          </Button>
+                        ) : null}
+                        {row.manageCourseAccess ? (
+                          <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => setAccessRow(row)}>
+                            <UsersRound className="size-4" />
+                            Manage students
                           </Button>
                         ) : null}
                         {(row.statusActions ?? (row.status !== "published" ? [{ label: "Publish", status: "published" }] : [])).map((action) => (
@@ -379,7 +389,8 @@ export function AdminContentTable({
                             <Button
                               key={`${action.label}:${action.status ?? JSON.stringify(action.patch ?? {})}`}
                               size="sm"
-                              variant="outline"
+                              variant="ghost"
+                              className="w-full justify-start"
                               onClick={() => void runAction(row, action)}
                               disabled={busy === `${row.id}:${action.status ?? row.status}` || (Boolean(action.status) && row.status === action.status)}
                             >
@@ -388,14 +399,15 @@ export function AdminContentTable({
                             </Button>
                           ) : null
                         ))}
-                        <Button size="sm" variant="outline" onClick={() => shareRow(row)}>
+                        <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => shareRow(row)}>
                           <Share2 className="size-4" />
                           Share
                         </Button>
                         {row.apiPath ? (
                           <Button
                             size="sm"
-                            variant="outline"
+                            variant="ghost"
+                            className="w-full justify-start"
                             onClick={() =>
                               row.status === "archived"
                                 ? void runAction(row, { label: "Unarchive", status: "published" })
@@ -408,12 +420,12 @@ export function AdminContentTable({
                           </Button>
                         ) : null}
                         {row.apiPath ? (
-                          <Button size="sm" variant="outline" onClick={() => void deleteRow(row)} disabled={busy === `${row.id}:delete`}>
+                          <Button size="sm" variant="ghost" className="w-full justify-start text-[hsl(var(--destructive))]" onClick={() => void deleteRow(row)} disabled={busy === `${row.id}:delete`}>
                             <Trash2 className="size-4" />
                             Delete
                           </Button>
                         ) : null}
-                      </div>
+                      </AdminActionMenu>
                     </td>
                   </tr>
                 ))
@@ -456,6 +468,12 @@ export function AdminContentTable({
           )}
         </CardContent>
       </Card>
+      {accessRow ? (
+        <AdminCourseAccessManager
+          course={{ id: accessRow.id, title: accessRow.title }}
+          onClose={() => setAccessRow(null)}
+        />
+      ) : null}
     </div>
   );
 }

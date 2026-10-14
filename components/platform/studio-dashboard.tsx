@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type StudioCategory = "Create new" | "Manage" | "Analytics" | "Settings";
@@ -150,7 +149,7 @@ export function StudioDashboard({
         </div>
 
         <div className="mt-6 grid gap-3 xl:grid-cols-[1fr_22rem]">
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mobile-metric-strip grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {stats.map((item) => (
               <div key={item.label} className="rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--background))] p-4">
                 <span className={cn("mb-4 block h-1.5 w-12 rounded-full", item.tone)} />
@@ -181,7 +180,7 @@ export function StudioDashboard({
             </div>
             <Sparkles className="size-5 text-[hsl(var(--primary))]" />
           </div>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="mobile-tool-grid grid gap-3 md:grid-cols-2">
             {tools.map((tool) => {
               const Icon = tool.icon;
 
@@ -226,24 +225,6 @@ export function StudioDashboard({
             </div>
           </div>
 
-          <div className="rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 shadow-sm">
-            <h2 className="text-lg font-black">Publishing rules</h2>
-            <div className="mt-4 grid gap-3 text-sm font-semibold text-[hsl(var(--muted-foreground))]">
-              <p className="rounded-md border border-[hsl(var(--border))] p-3">Courses stay private or in review until an admin approves publication.</p>
-              <p className="rounded-md border border-[hsl(var(--border))] p-3">Products, gigs, business profiles, and consulting services publish under your Studio ownership.</p>
-              <p className="rounded-md border border-[hsl(var(--border))] p-3">Verification adds the public check mark and unlocks trusted checkout where applicable.</p>
-            </div>
-          </div>
-
-          <Button asChild className="h-12 w-full justify-between px-4">
-            <Link href="/instructor/courses/create">
-              <span className="inline-flex items-center gap-2">
-                <Sparkles className="size-4" />
-                New course
-              </span>
-              <ArrowRight className="size-4" />
-            </Link>
-          </Button>
         </div>
       </section>
     </div>

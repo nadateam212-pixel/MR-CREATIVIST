@@ -1,6 +1,7 @@
 import ContactMessage from "@/models/ContactMessage";
 import { contactMessageSchema } from "@/lib/mongo-validations";
 import { jsonError, jsonOk, parsePagination, readJson, requireMongo, requireRole } from "@/lib/mongo-api";
+import { sendContactReceivedEmails } from "@/lib/transactional-email";
 
 export async function GET(request: Request) {
   try {
@@ -23,8 +24,9 @@ export async function POST(request: Request) {
     await requireMongo();
     const body = contactMessageSchema.parse(await readJson(request));
     const message = await ContactMessage.create(body);
+    const emailDelivery = await sendContactReceivedEmails(body);
 
-    return jsonOk({ item: message, message: "Message received. We will reply soon." }, 201);
+    return jsonOk({ item: message, emailDelivery, message: "Message received. A confirmation email has been sent." }, 201);
   } catch (error) {
     return jsonError(error);
   }

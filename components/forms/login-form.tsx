@@ -74,20 +74,21 @@ export function LoginForm({ callbackUrl = "" }: { callbackUrl?: string }) {
         return;
       }
 
-      if (payload.adminLogin) {
+      if (payload.passwordLogin || payload.adminLogin) {
+        const destination = payload.redirectTo ?? (payload.adminLogin ? "/admin/dashboard" : redirectTo);
         const result = await signIn("credentials", {
           email,
           password: input.password,
           redirect: false,
-          redirectTo: payload.redirectTo ?? "/admin/dashboard"
+          redirectTo: destination
         });
 
         if (!result?.ok || result.error) {
           throw new Error("Email or password is incorrect.");
         }
 
-        toast.success("Signed in. Opening admin dashboard...");
-        window.location.assign(payload.redirectTo ?? toCurrentOriginPath(result.url));
+        toast.success(payload.adminLogin ? "Signed in. Opening admin dashboard..." : "Signed in successfully.");
+        window.location.assign(destination ?? toCurrentOriginPath(result.url));
         return;
       }
 

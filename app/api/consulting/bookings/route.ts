@@ -2,6 +2,8 @@ import Booking from "@/models/Booking";
 import ConsultingService from "@/models/ConsultingService";
 import { bookingSchema } from "@/lib/mongo-validations";
 import { jsonError, jsonOk, mongoIdOrSlug, parsePagination, readJson, requireMongo } from "@/lib/mongo-api";
+import { sendBookingCreatedEmails } from "@/lib/transactional-email";
+import User from "@/models/User";
 
 export async function GET(request: Request) {
   try {
@@ -31,7 +33,12 @@ export async function POST(request: Request) {
       serviceId: service._id
     });
 
-    return jsonOk({ item: booking, message: "Booking request saved." }, 201);
+    const expert = service.expertId
+      ? await User.findById(service.expertId).select("name email").lean()
+      : null;
+    const emailDelivery = await sendBookingCreatedEmails(booking.toObject ? booking.toObject() : booking, service, expert);
+
+    return jsonOk({ item: booking, emailDelivery, message: "Booking request saved and confirmation email sent." }, 201);
   } catch (error) {
     return jsonError(error);
   }

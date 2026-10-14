@@ -1,0 +1,5 @@
+import { requireMobileUser } from "@/lib/mobile-auth";
+import { jsonError, jsonOk, requireMongo } from "@/lib/mongo-api";
+import { normalizeCourse } from "@/lib/platform-db";
+import Course from "@/models/Course"; import Enrollment from "@/models/Enrollment";
+export async function GET(request: Request) { try { await requireMongo(); const user = await requireMobileUser(request); const permitted = user.role === "admin" || user.role === "instructor" || user.validatedRoles.includes("instructor"); if (!permitted) return jsonOk({ error: "Activate your instructor role to use Instructor Studio." }, 403); const items = await Course.find({ instructorId: user.id, status: { $ne: "archived" } }).sort({ updatedAt: -1 }).limit(50).lean(); const ids = items.map((item) => String(item._id)); const people = ids.length ? await Enrollment.countDocuments({ courseId: { $in: ids } }) : 0; return jsonOk({ items: items.map((item) => normalizeCourse(item)), metrics: { items: items.length, people, earnings: 0 } }); } catch (error) { return jsonError(error); } }

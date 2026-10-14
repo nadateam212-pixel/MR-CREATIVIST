@@ -21,6 +21,7 @@ function slugPath(kind: PublicContentKind, slug?: unknown) {
   if (kind === "product") return [`/marketplace/product/${value}`, `/marketplace/product/${value}/buy`];
   if (kind === "consulting") return [`/consulting/${value}`, `/consulting/${value}/book`];
   if (kind === "blog") return [`/blog/${value}`];
+  if (kind === "job") return [`/jobs/${value}`];
 
   return [];
 }

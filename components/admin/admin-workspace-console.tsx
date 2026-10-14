@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AdminActionMenu } from "@/components/admin/admin-action-menu";
 
 type AdminMetric = {
   label: string;
@@ -293,9 +294,9 @@ export function AdminWorkspaceConsole({
                           <Badge className={statusTone(row.status)}>{normalizeStatus(row.status)}</Badge>
                         </td>
                         <td className="p-4 text-[hsl(var(--muted-foreground))]">{formatDate(row.updatedAt)}</td>
-                        <td className="p-4">
-                          <div className="flex flex-wrap justify-end gap-2">
-                            <Button size="sm" variant="outline" onClick={() => setSelectedRow(row)}>
+                        <td className="p-4 text-right">
+                          <AdminActionMenu label={`Actions for ${row.title}`}>
+                            <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => setSelectedRow(row)}>
                               <Eye className="size-4" />
                               View
                             </Button>
@@ -303,14 +304,15 @@ export function AdminWorkspaceConsole({
                               <Button
                                 key={`${row.resource}:${row.id}:${action}`}
                                 size="sm"
-                                variant="outline"
+                                variant="ghost"
+                                className={`w-full justify-start ${action.toLowerCase() === "delete" ? "text-[hsl(var(--destructive))]" : ""}`}
                                 onClick={() => void runAction(row, action)}
                                 disabled={busy === `${row.resource}:${row.id}:${action}`}
                               >
                                 {busy === `${row.resource}:${row.id}:${action}` ? "Saving" : action}
                               </Button>
                             ))}
-                          </div>
+                          </AdminActionMenu>
                         </td>
                       </tr>
                     );

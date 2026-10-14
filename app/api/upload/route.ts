@@ -1,17 +1,25 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { requireAuthenticated } from "@/lib/mongo-api";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import { envNumber } from "@/lib/env";
-import { kindFromMime, mediaProvidersStatus, uploadHostedMedia } from "@/lib/media-storage";
-import connectMongoDB, { friendlyMongoError, isMongoConnectionError } from "@/lib/mongodb";
+import {
+  kindFromMime,
+  mediaProvidersStatus,
+  uploadHostedMedia
+} from "@/lib/media-storage";
+import connectMongoDB, {
+  friendlyMongoError,
+  isMongoConnectionError
+} from "@/lib/mongodb";
 import { normalizedExternalVideoUrl } from "@/lib/video-sources";
 import UploadAsset from "@/models/UploadAsset";
 
 export const runtime = "nodejs";
 
 const LOCAL_FALLBACK_MAX_BYTES = 10 * 1024 * 1024;
-const MAX_HOSTED_UPLOAD_BYTES = envNumber("MAX_HOSTED_UPLOAD_MB", 500) * 1024 * 1024;
+const MAX_HOSTED_UPLOAD_BYTES =
+  envNumber("MAX_HOSTED_UPLOAD_MB", 500) * 1024 * 1024;
 const allowedMimeTypes = new Set([
   "application/pdf",
   "image/jpeg",
@@ -33,9 +41,13 @@ const allowedMimeTypes = new Set([
 const uploadSchema = z.object({
   fileName: z.string().min(1).max(220),
   url: z.url(),
-  kind: z.enum(["image", "video", "audio", "document", "archive", "other"]).default("other"),
+  kind: z
+    .enum(["image", "video", "audio", "document", "archive", "other"])
+    .default("other"),
   sizeBytes: z.coerce.number().int().min(0).default(0),
-  provider: z.enum(["external", "cloudinary", "vimeo", "cpanel", "local"]).default("external"),
+  provider: z
+    .enum(["external", "cloudinary", "vimeo", "directadmin", "local"])
+    .default("external"),
   secureUrl: z.url().optional(),
   playbackUrl: z.url().optional(),
   embedUrl: z.url().optional(),
@@ -44,18 +56,33 @@ const uploadSchema = z.object({
   width: z.coerce.number().int().min(0).optional(),
   height: z.coerce.number().int().min(0).optional(),
   durationSeconds: z.coerce.number().min(0).optional(),
-  status: z.enum(["ready", "uploading", "processing", "failed"]).default("ready"),
-  ownerType: z.enum(["course", "product", "assignment", "project", "profile", "message", "general"]).default("general"),
+  status: z
+    .enum(["ready", "uploading", "processing", "failed"])
+    .default("ready"),
+  ownerType: z
+    .enum([
+      "course",
+      "product",
+      "assignment",
+      "project",
+      "profile",
+      "message",
+      "general"
+    ])
+    .default("general"),
   ownerId: z.string().max(120).optional(),
   metadata: z.record(z.string(), z.unknown()).optional()
 });
 
-const multipartUploadSchema = uploadSchema.omit({ url: true, fileName: true, sizeBytes: true }).extend({
-  fileName: z.string().min(1).max(220).optional()
-});
+const multipartUploadSchema = uploadSchema
+  .omit({ url: true, fileName: true, sizeBytes: true })
+  .extend({
+    fileName: z.string().min(1).max(220).optional()
+  });
 
 function normalizeAssetStatus(status?: string) {
-  if (status === "complete" || status === "available" || status === "ready") return "ready";
+  if (status === "complete" || status === "available" || status === "ready")
+    return "ready";
   if (status === "uploading") return "uploading";
   if (status === "failed" || status === "error") return "failed";
 
@@ -73,14 +100,16 @@ function transientUploadAsset(asset: Record<string, unknown>) {
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) throw new ApiError("Unauthorized.", 401);
+    const session = await requireAuthenticated(request);
 
     await connectMongoDB();
 
-    const items = await UploadAsset.find({ userId: session.user.id }).sort({ createdAt: -1 }).limit(50).lean();
+    const items = await UploadAsset.find({ userId: session.user.id })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean();
     return apiOk({
       providers: mediaProvidersStatus(),
       items: items.map((item) => ({ ...item, id: String(item._id) }))
@@ -92,13 +121,14 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) throw new ApiError("Unauthorized.", 401);
+    const session = await requireAuthenticated(request);
 
     const contentType = request.headers.get("content-type") ?? "";
 
     if (contentType.includes("multipart/form-data")) {
-      const formData = await request.formData();
+      const formData = (await request.formData()) as unknown as {
+        get(name: string): FormDataEntryValue | null;
+      };
       const file = formData.get("file");
 
       if (!(file instanceof File)) {
@@ -106,11 +136,17 @@ export async function POST(request: Request) {
       }
 
       if (file.size > MAX_HOSTED_UPLOAD_BYTES) {
-        throw new ApiError(`File is too large. Upload files up to ${Math.round(MAX_HOSTED_UPLOAD_BYTES / 1024 / 1024)}MB.`, 413);
+        throw new ApiError(
+          `File is too large. Upload files up to ${Math.round(MAX_HOSTED_UPLOAD_BYTES / 1024 / 1024)}MB.`,
+          413
+        );
       }
 
       if (file.type && !allowedMimeTypes.has(file.type)) {
-        throw new ApiError("Unsupported file type. Upload images, videos, audio, PDF, text, DOC, DOCX, EPUB, or ZIP files.", 415);
+        throw new ApiError(
+          "Unsupported file type. Upload images, videos, audio, PDF, text, DOC, DOCX, EPUB, or ZIP files.",
+          415
+        );
       }
 
       let metadata: Record<string, unknown> = {};
@@ -165,7 +201,16 @@ export async function POST(request: Request) {
           await connectMongoDB();
           const asset = await UploadAsset.create(hostedAsset);
 
-          return apiOk({ asset: { ...asset.toObject(), data: undefined, id: String(asset._id) } }, 201);
+          return apiOk(
+            {
+              asset: {
+                ...asset.toObject(),
+                data: undefined,
+                id: String(asset._id)
+              }
+            },
+            201
+          );
         } catch (error) {
           if (isMongoConnectionError(error)) {
             return apiOk(
@@ -187,7 +232,10 @@ export async function POST(request: Request) {
       }
 
       if (file.size > LOCAL_FALLBACK_MAX_BYTES) {
-        throw new ApiError("Cloudinary is not configured and this file is too large for local fallback storage.", 503);
+        throw new ApiError(
+          "Cloudinary is not configured and this file is too large for local fallback storage.",
+          503
+        );
       }
 
       await connectMongoDB();
@@ -207,11 +255,17 @@ export async function POST(request: Request) {
       asset.url = `/api/uploads/${asset._id}`;
       await asset.save();
 
-      return apiOk({ asset: { ...asset.toObject(), data: undefined, id: String(asset._id) } }, 201);
+      return apiOk(
+        {
+          asset: { ...asset.toObject(), data: undefined, id: String(asset._id) }
+        },
+        201
+      );
     }
 
     const body = uploadSchema.parse(await request.json());
-    const normalizedVideo = body.kind === "video" ? normalizedExternalVideoUrl(body.url) : null;
+    const normalizedVideo =
+      body.kind === "video" ? normalizedExternalVideoUrl(body.url) : null;
     const externalAsset = {
       ...body,
       url: normalizedVideo?.url ?? body.url,
@@ -232,7 +286,10 @@ export async function POST(request: Request) {
       await connectMongoDB();
       const asset = await UploadAsset.create(externalAsset);
 
-      return apiOk({ asset: { ...asset.toObject(), id: String(asset._id) } }, 201);
+      return apiOk(
+        { asset: { ...asset.toObject(), id: String(asset._id) } },
+        201
+      );
     } catch (error) {
       if (isMongoConnectionError(error)) {
         return apiOk(

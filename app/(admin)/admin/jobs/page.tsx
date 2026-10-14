@@ -7,7 +7,7 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminJobsPage() {
-  const jobs = await getJobPosts({ limit: 24 });
+  const jobs = await getJobPosts({ limit: 100, all: true, noCache: true });
 
   return (
     <div className="content-frame space-y-8">

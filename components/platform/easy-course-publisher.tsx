@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useState, type ChangeEvent } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -43,6 +43,7 @@ const steps = [
 
 type LessonDraft = {
   title: string;
+  type: "video" | "article" | "image" | "quiz" | "assignment" | "download";
   description: string;
   videoUrl: string;
   durationMinutes: string;
@@ -66,6 +67,51 @@ type ResourceDraft = {
   downloadable: boolean;
 };
 
+export type EditableCourseRecord = {
+  id?: string;
+  _id?: string;
+  slug?: string;
+  title?: string;
+  shortDescription?: string;
+  description?: string;
+  category?: string;
+  subcategory?: string;
+  level?: string;
+  language?: string;
+  image?: string;
+  instructorName?: string;
+  outcomes?: string[];
+  targetAudience?: string;
+  tags?: string[];
+  trailerUrl?: string;
+  previewType?: string;
+  defaultPreviewDuration?: number;
+  previewApplyTo?: string;
+  paywallMessage?: string;
+  pricingType?: string;
+  price?: number;
+  compareAtPrice?: number;
+  currency?: string;
+  resources?: Array<Partial<ResourceDraft> & { label?: string }>;
+  modules?: Array<{
+    title?: string;
+    description?: string;
+    lessons?: Array<{
+      title?: string;
+      type?: "video" | "article" | "image" | "quiz" | "assignment" | "download";
+      summary?: string;
+      videoUrl?: string;
+      durationMinutes?: number;
+      durationSeconds?: number;
+      freePreview?: boolean;
+      isPreview?: boolean;
+      previewStartSeconds?: number;
+      previewEndSeconds?: number;
+    }>;
+  }>;
+  status?: string;
+};
+
 function minutesToDuration(minutes: number) {
   if (minutes <= 0) return "Self-paced";
   const hours = Math.floor(minutes / 60);
@@ -86,10 +132,7 @@ function friendlyCourseError(error: unknown) {
   if (/outcomes?\.\d+|180 characters/i.test(message)) {
     return "Each learning outcome must be 180 characters or less. Shorten the highlighted content and try again.";
   }
-  if (/required|invalid|too small|too big|expected/i.test(message)) {
-    return "Some course information is not filled correctly. Review the fields marked in red.";
-  }
-  return "SYSTEM IS DOWN, TRY AGAIN LATER";
+  return message || "The course could not be saved. Try again.";
 }
 
 function isSupportedVideoLink(value: string) {
@@ -189,64 +232,118 @@ function CheckRow({ label, ok }: { label: string; ok: boolean }) {
 }
 
 export function EasyCoursePublisher({
-  instructorName = "MR Creativist Instructor"
+  instructorName = "MR Creativist Instructor",
+  initialCourse
 }: {
   instructorName?: string;
+  initialCourse?: EditableCourseRecord;
 }) {
   const [step, setStep] = useState(0);
   const [saveState, setSaveState] = useState<
     "idle" | "saving" | "saved" | "error"
   >("idle");
   const [message, setMessage] = useState("");
-  const [courseId, setCourseId] = useState("");
-  const [publicSlug, setPublicSlug] = useState("");
+  const [courseId, setCourseId] = useState(
+    String(initialCourse?.id ?? initialCourse?._id ?? "")
+  );
+  const [publicSlug, setPublicSlug] = useState(initialCourse?.slug ?? "");
+  const [publicationState, setPublicationState] = useState(
+    initialCourse?.status ?? "draft"
+  );
   const [basic, setBasic] = useState({
-    title: "",
-    shortDescription: "",
-    description: "",
-    category: "",
-    subcategory: "",
-    level: "Beginner",
-    language: "English",
-    thumbnail: "",
-    instructor: instructorName,
-    outcomes: "",
-    audience: "",
-    tags: ""
+    title: initialCourse?.title ?? "",
+    shortDescription: initialCourse?.shortDescription ?? "",
+    description: initialCourse?.description ?? "",
+    category: initialCourse?.category ?? "",
+    subcategory: initialCourse?.subcategory ?? "",
+    level: initialCourse?.level ?? "Beginner",
+    language: initialCourse?.language ?? "English",
+    thumbnail: initialCourse?.image ?? "",
+    instructor: initialCourse?.instructorName ?? instructorName,
+    outcomes: (initialCourse?.outcomes ?? []).join("\n"),
+    audience: initialCourse?.targetAudience ?? "",
+    tags: (initialCourse?.tags ?? []).join(", ")
   });
-  const [sections, setSections] = useState<SectionDraft[]>([
-    {
-      title: "",
-      description: "",
-      lessons: [
-        {
-          title: "",
-          description: "",
-          videoUrl: "",
-          durationMinutes: "",
-          freePreview: false,
-          previewStartSeconds: "0",
-          previewEndSeconds: "90"
-        }
-      ]
+  const [sections, setSections] = useState<SectionDraft[]>(() => {
+    if (initialCourse?.modules?.length) {
+      return initialCourse.modules.map((module) => ({
+        title: module.title ?? "",
+        description: module.description ?? "",
+        lessons: (module.lessons ?? []).map((lesson) => ({
+          title: lesson.title ?? "",
+          type: lesson.type ?? "video",
+          description: lesson.summary ?? "",
+          videoUrl: lesson.videoUrl ?? "",
+          durationMinutes: String(
+            lesson.durationMinutes ??
+              Math.ceil(Number(lesson.durationSeconds ?? 0) / 60) ??
+              ""
+          ),
+          freePreview: Boolean(lesson.freePreview ?? lesson.isPreview),
+          previewStartSeconds: String(lesson.previewStartSeconds ?? 0),
+          previewEndSeconds: String(
+            lesson.previewEndSeconds ?? initialCourse.defaultPreviewDuration ?? 90
+          )
+        }))
+      }));
     }
-  ]);
+
+    return [
+      {
+        title: "",
+        description: "",
+        lessons: [
+          {
+            title: "",
+            type: "video",
+            description: "",
+            videoUrl: "",
+            durationMinutes: "",
+            freePreview: false,
+            previewStartSeconds: "0",
+            previewEndSeconds: "90"
+          }
+        ]
+      }
+    ];
+  });
   const [preview, setPreview] = useState({
-    type: "smart",
-    duration: "90",
-    applyTo: "first",
+    type:
+      initialCourse?.previewType === "custom"
+        ? "timed"
+        : initialCourse?.previewType ?? "smart",
+    duration: String(
+      Math.min(90, Math.max(45, Number(initialCourse?.defaultPreviewDuration ?? 90)))
+    ),
+    applyTo: initialCourse?.previewApplyTo ?? "first",
     paywallMessage:
+      initialCourse?.paywallMessage ??
       "This is a preview. Enroll now to continue watching the full lesson.",
-    customPreviewUrl: ""
+    customPreviewUrl: initialCourse?.trailerUrl ?? ""
   });
   const [pricing, setPricing] = useState({
-    type: "paid",
-    price: "",
-    compareAtPrice: "",
-    currency: "USD"
+    type:
+      initialCourse?.pricingType ??
+      (initialCourse && Number(initialCourse.price ?? 0) === 0 ? "free" : "paid"),
+    price: initialCourse ? String(initialCourse.price ?? 0) : "",
+    compareAtPrice: initialCourse?.compareAtPrice
+      ? String(initialCourse.compareAtPrice)
+      : "",
+    currency: initialCourse?.currency ?? "USD"
   });
-  const [resourcesEnabled, setResourcesEnabled] = useState(false);
-  const [resources, setResources] = useState<ResourceDraft[]>([]);
+  const [resourcesEnabled, setResourcesEnabled] = useState(
+    Boolean(initialCourse?.resources?.length)
+  );
+  const [resources, setResources] = useState<ResourceDraft[]>(() =>
+    (initialCourse?.resources ?? []).map((resource) => ({
+      title: resource.title ?? resource.label ?? "",
+      type: resource.type ?? "PDF",
+      url: resource.url ?? "",
+      accessRule: resource.accessRule ?? "enrolled",
+      attachLevel: resource.attachLevel ?? "course",
+      downloadable: resource.downloadable ?? true
+    }))
+  );
   const [aiBusy, setAiBusy] = useState(false);
   const [showValidation, setShowValidation] = useState(false);
 
@@ -289,30 +386,32 @@ export function EasyCoursePublisher({
     0
   );
   const previewLesson =
-    allLessons.find((lesson) => lesson.videoUrl.trim()) ??
+    allLessons.find(
+      (lesson) => lesson.type === "video" && lesson.videoUrl.trim()
+    ) ??
     firstLesson(sections);
   const previewSource = normalizedExternalVideoUrl(
     preview.customPreviewUrl || previewLesson?.videoUrl || ""
   );
   const linkedVideoCount = allLessons.filter((lesson) =>
-    isSupportedVideoLink(lesson.videoUrl)
+    lesson.type === "video" && isSupportedVideoLink(lesson.videoUrl)
   ).length;
 
-  const checks = useMemo(() => {
+  const checks = (() => {
     const basicComplete =
-      basic.title.trim().length >= 2 &&
+      basic.title.trim().length >= 3 &&
       Boolean(
         basic.category && basic.level && basic.language && basic.thumbnail
       );
     const curriculumComplete = sections.length > 0 && allLessons.length > 0 &&
       sections.every((section) => section.title.trim().length >= 2 && section.lessons.length > 0 &&
-        section.lessons.every((lesson) => lesson.title.trim().length >= 2 && isSupportedVideoLink(lesson.videoUrl) && Number(lesson.durationMinutes) > 0));
+        section.lessons.every((lesson) => lesson.title.trim().length >= 2 && (lesson.type !== "video" || isSupportedVideoLink(lesson.videoUrl)) && Number(lesson.durationMinutes) > 0));
+    const previewDuration = Number(preview.duration);
     const previewComplete =
       preview.type === "none" ||
-      (preview.type === "custom" &&
-        (!preview.customPreviewUrl.trim() ||
-          isSupportedVideoLink(preview.customPreviewUrl))) ||
-      preview.type === "smart";
+      (["timed", "smart"].includes(preview.type) &&
+        previewDuration >= 45 &&
+        previewDuration <= 90);
     const pricingComplete = pricing.type === "free" || Number(pricing.price) > 0;
     const resourcesComplete = true;
 
@@ -329,7 +428,7 @@ export function EasyCoursePublisher({
         pricingComplete &&
         resourcesComplete
     };
-  }, [allLessons, basic, preview, pricing, sections]);
+  })();
 
   const stepHasError = [!checks.basicComplete, !checks.curriculumComplete, !checks.previewComplete, !checks.pricingComplete, false, !checks.reviewReady];
   const missingCount = [
@@ -339,11 +438,41 @@ export function EasyCoursePublisher({
     ...sections.flatMap((section) => [
       section.title.trim().length < 2,
       section.lessons.length === 0,
-      ...section.lessons.flatMap((lesson) => [lesson.title.trim().length < 2, !isSupportedVideoLink(lesson.videoUrl), Number(lesson.durationMinutes) <= 0])
+      ...section.lessons.flatMap((lesson) => [lesson.title.trim().length < 2, lesson.type === "video" && !isSupportedVideoLink(lesson.videoUrl), Number(lesson.durationMinutes) <= 0])
     ]),
     !checks.previewComplete,
     !checks.pricingComplete
   ].filter(Boolean).length;
+
+  function focusFirstInvalid() {
+    window.setTimeout(() => {
+      const field = document.querySelector<HTMLElement>('[aria-invalid="true"]');
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+  }
+
+  function goNext() {
+    if (step < stepHasError.length - 1 && stepHasError[step]) {
+      setShowValidation(true);
+      setSaveState("error");
+      setMessage(
+        step === 0
+          ? "Complete the required course information before opening the curriculum. You can still save a draft."
+          : step === 1
+            ? "Finish the chapter and lesson fields marked in red before continuing."
+            : step === 2
+              ? "Choose a valid preview setup before continuing."
+              : "Complete this step before continuing."
+      );
+      focusFirstInvalid();
+      return;
+    }
+
+    setMessage("");
+    setSaveState("idle");
+    setStep((current) => Math.min(steps.length - 1, current + 1));
+  }
 
   function updateBasic(field: keyof typeof basic, value: string) {
     setBasic((current) => ({ ...current, [field]: value }));
@@ -449,6 +578,7 @@ export function EasyCoursePublisher({
         ...sections[sectionIndex].lessons,
         {
           title: "",
+          type: "video",
           description: "",
           videoUrl: "",
           durationMinutes: "10",
@@ -475,6 +605,21 @@ export function EasyCoursePublisher({
     );
   }
 
+  function removeSection(sectionIndex: number) {
+    const section = sections[sectionIndex];
+    if (section.lessons.length > 0) {
+      const confirmed = window.confirm(
+        `Delete "${section.title || `Section ${sectionIndex + 1}`}" and its ${section.lessons.length} lesson${section.lessons.length === 1 ? "" : "s"}?`
+      );
+      if (!confirmed) return;
+    }
+
+    setSections((current) =>
+      current.filter((_, index) => index !== sectionIndex)
+    );
+    setSaveState("idle");
+  }
+
   function addResource() {
     setResourcesEnabled(true);
     setResources((current) => [
@@ -491,7 +636,7 @@ export function EasyCoursePublisher({
   }
 
   function buildPayload(
-    status: "draft" | "submitted" | "published" | "unlisted"
+    status: "draft" | "published" | "unlisted" | "archived"
   ) {
     const title = basic.title.trim() || "Untitled course";
     const shortDescription =
@@ -506,11 +651,12 @@ export function EasyCoursePublisher({
       status: "ready",
       lessons: section.lessons.map((lesson) => {
         const normalized = normalizedExternalVideoUrl(lesson.videoUrl);
-        const videoUrl = lesson.videoUrl.trim();
+        const sourceUrl = lesson.videoUrl.trim();
+        const videoUrl = lesson.type === "video" ? sourceUrl : "";
 
         return {
           title: lesson.title.trim() || "Untitled lesson",
-          type: videoUrl ? "video" : "article",
+          type: lesson.type,
           sourceType: videoUrl
             ? normalized.provider === "google-drive"
               ? "google-drive"
@@ -520,6 +666,7 @@ export function EasyCoursePublisher({
           durationSeconds: (Number(lesson.durationMinutes) || 0) * 60,
           summary: lesson.description,
           videoUrl: videoUrl || undefined,
+          imageUrl: lesson.type === "image" ? sourceUrl || undefined : undefined,
           videoProvider: videoUrl ? normalized.provider : undefined,
           freePreview: lesson.freePreview,
           isPreview: lesson.freePreview,
@@ -545,7 +692,9 @@ export function EasyCoursePublisher({
       currency: pricing.currency,
       image: basic.thumbnail,
       trailerUrl:
-        preview.type === "custom" ? preview.customPreviewUrl : undefined,
+        preview.type === "timed" && preview.customPreviewUrl.trim()
+          ? preview.customPreviewUrl
+          : undefined,
       duration: minutesToDuration(totalMinutes),
       lessonsCount: allLessons.length,
       outcomes: basic.outcomes
@@ -585,18 +734,19 @@ export function EasyCoursePublisher({
   }
 
   async function saveCourse(
-    status: "draft" | "submitted" | "published" | "unlisted"
+    status: "draft" | "published" | "unlisted" | "archived"
   ) {
     setSaveState("saving");
     setMessage("");
 
-    if (status !== "draft") {
+    if (status === "published") {
       setShowValidation(true);
       if (!checks.reviewReady) {
         const firstInvalidStep = stepHasError.findIndex(Boolean);
         setSaveState("error");
         setStep(firstInvalidStep >= 0 && firstInvalidStep < 5 ? firstInvalidStep : 0);
         setMessage(`${missingCount} required ${missingCount === 1 ? "item is" : "items are"} missing. Complete the red fields, then publish again.`);
+        focusFirstInvalid();
         return;
       }
       const invalidOutcome = basic.outcomes
@@ -607,6 +757,7 @@ export function EasyCoursePublisher({
         setSaveState("error");
         setStep(0);
         setMessage("Each learning outcome must be 180 characters or less. Shorten the highlighted content and try again.");
+        focusFirstInvalid();
         return;
       }
     }
@@ -637,12 +788,13 @@ export function EasyCoursePublisher({
 
       setCourseId(String(payload.id ?? payload._id ?? courseId));
       setPublicSlug(String(payload.slug ?? publicSlug));
+      setPublicationState(status);
       setSaveState("saved");
       setMessage(
         status === "published"
           ? "Course published to the public catalog."
-          : status === "submitted"
-            ? "Course submitted for admin review."
+          : status === "archived"
+            ? "Course archived."
             : "Draft saved."
       );
     } catch (error) {
@@ -653,56 +805,16 @@ export function EasyCoursePublisher({
 
   return (
     <div className="content-frame space-y-6" data-publisher-version="guided-2026">
-      <div className="overflow-hidden rounded-2xl border border-[hsl(var(--primary))]/25 bg-gradient-to-br from-[hsl(var(--primary))]/15 via-[hsl(var(--card))] to-[hsl(var(--card))] p-5 sm:p-7">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge className="border-[hsl(var(--primary))]/35 text-[hsl(var(--primary))]">
-              MrC. Studio
-            </Badge>
-            <Badge>
-              {saveState === "saving"
-                ? "Saving..."
-                : saveState === "saved"
-                  ? "Saved"
-                  : "Draft"}
-            </Badge>
-          </div>
-          <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
-            Course publishing studio
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm text-[hsl(var(--muted-foreground))]">
-            Build your listing one clear step at a time. Drafts stay private until you publish.
-          </p>
-        </div>
-        <div className="mobile-action-strip flex flex-wrap gap-2">
-          {publicSlug ? (
-            <Button asChild variant="outline">
-              <Link href={`/courses/${publicSlug}`}>View course</Link>
-            </Button>
-          ) : null}
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => void saveCourse("draft")}
-          >
-            <Save className="size-4" />
-            Save Draft
-          </Button>
-          <Button type="button" onClick={() => setStep(Math.min(steps.length - 1, step + 1))}>
-            Continue <ArrowRight className="size-4" />
-          </Button>
-        </div>
-      </div>
-      </div>
-
       <div
         className="mobile-step-strip rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3"
-        aria-label="Course creation steps"
+        aria-label={initialCourse ? "Course editing steps" : "Course creation steps"}
       >
         <div className="mb-3 flex items-center justify-between px-1 text-xs font-bold uppercase tracking-[0.18em] text-[hsl(var(--muted-foreground))]">
           <span>Step {step + 1} of {steps.length}</span>
-          <span>{Math.round(((step + 1) / steps.length) * 100)}% complete</span>
+          <span className="flex items-center gap-2">
+            <Badge>{saveState === "saving" ? "Saving" : publicationState === "published" ? "Live" : publicationState === "archived" ? "Archived" : "Draft"}</Badge>
+            {publicSlug ? <Link href={`/courses/${publicSlug}`} className="normal-case tracking-normal text-[hsl(var(--primary))]">View course</Link> : null}
+          </span>
         </div>
         <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-[hsl(var(--muted))]">
           <div className="h-full rounded-full bg-[hsl(var(--primary))] transition-all" style={{ width: `${((step + 1) / steps.length) * 100}%` }} />
@@ -710,9 +822,7 @@ export function EasyCoursePublisher({
         <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
         {steps.map((item, index) => {
           const Icon = item.icon;
-          const done =
-            index < step ||
-            [
+          const done = [
               checks.basicComplete,
               checks.curriculumComplete,
               checks.previewComplete,
@@ -748,16 +858,15 @@ export function EasyCoursePublisher({
       </div>
 
       {message ? (
-        <div
+        <p
+          role={saveState === "error" ? "alert" : "status"}
           className={cn(
-            "rounded-md border p-3 text-sm font-semibold",
-            saveState === "error"
-              ? "border-[hsl(var(--destructive))]/35 text-[hsl(var(--destructive))]"
-              : "border-[hsl(var(--primary))]/35 text-[hsl(var(--primary))]"
+            "px-1 text-sm font-semibold",
+            saveState === "error" ? "text-[hsl(var(--destructive))]" : "text-[hsl(var(--primary))]"
           )}
         >
           {message}
-        </div>
+        </p>
       ) : null}
 
       <section className="grid gap-5 xl:grid-cols-[1fr_24rem]">
@@ -1001,6 +1110,9 @@ export function EasyCoursePublisher({
                             })
                           }
                         />
+                        {showValidation && section.title.trim().length < 2 ? (
+                          <span className="text-xs font-bold text-red-500">Enter a section title.</span>
+                        ) : null}
                       </label>
                       <label className="grid gap-2">
                         <FieldLabel>Section description</FieldLabel>
@@ -1014,7 +1126,7 @@ export function EasyCoursePublisher({
                           }
                         />
                       </label>
-                      <div className="flex items-end">
+                      <div className="flex items-end gap-2">
                         <Button
                           type="button"
                           variant="outline"
@@ -1023,15 +1135,48 @@ export function EasyCoursePublisher({
                           <Plus className="size-4" />
                           Lesson
                         </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label={`Delete ${section.title || `section ${sectionIndex + 1}`}`}
+                          title="Delete section"
+                          onClick={() => removeSection(sectionIndex)}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
                       </div>
                     </div>
+
+                    {showValidation && section.lessons.length === 0 ? (
+                      <p className="mt-3 text-xs font-bold text-red-500">Add at least one lesson to this section.</p>
+                    ) : null}
 
                     <div className="mt-4 space-y-3">
                       {section.lessons.map((lesson, lessonIndex) => (
                         <div
                           key={lessonIndex}
-                          className="grid gap-3 rounded-md bg-[hsl(var(--muted))]/45 p-3 lg:grid-cols-[1.1fr_1.35fr_7rem_8rem_auto]"
+                          className="grid gap-3 rounded-md bg-[hsl(var(--muted))]/45 p-3 lg:grid-cols-[8rem_1.1fr_1.35fr_7rem_7rem_auto]"
                         >
+                          <label className="grid gap-2">
+                            <FieldLabel required>Type</FieldLabel>
+                            <select
+                              value={lesson.type}
+                              onChange={(event) =>
+                                updateLesson(sectionIndex, lessonIndex, {
+                                  type: event.target.value as LessonDraft["type"]
+                                })
+                              }
+                              className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3 text-sm"
+                            >
+                              <option value="video">Video</option>
+                              <option value="article">Article</option>
+                              <option value="image">Image</option>
+                              <option value="quiz">Quiz</option>
+                              <option value="assignment">Assignment</option>
+                              <option value="download">Download</option>
+                            </select>
+                          </label>
                           <label className="grid gap-2">
                             <FieldLabel required>Lesson title</FieldLabel>
                             <Input
@@ -1045,26 +1190,40 @@ export function EasyCoursePublisher({
                                 })
                               }
                             />
+                            {showValidation && lesson.title.trim().length < 2 ? (
+                              <span className="text-xs font-bold text-red-500">Enter a lesson title.</span>
+                            ) : null}
                           </label>
                           <label className="grid gap-2">
-                            <FieldLabel required>
-                              Video URL
+                            <FieldLabel required={lesson.type === "video"}>
+                              {lesson.type === "video" ? "Video URL" : "Media URL (optional)"}
                             </FieldLabel>
                             <Input
-                              aria-invalid={showValidation && !isSupportedVideoLink(lesson.videoUrl)}
-                              className={showValidation && !isSupportedVideoLink(lesson.videoUrl) ? "border-red-500 bg-red-500/5" : undefined}
+                              aria-invalid={showValidation && lesson.type === "video" && !isSupportedVideoLink(lesson.videoUrl)}
+                              className={showValidation && lesson.type === "video" && !isSupportedVideoLink(lesson.videoUrl) ? "border-red-500 bg-red-500/5" : undefined}
                               value={lesson.videoUrl}
                               onChange={(event) =>
                                 updateLesson(sectionIndex, lessonIndex, {
                                   videoUrl: event.target.value
                                 })
                               }
-                              placeholder="YouTube, Vimeo, Google Drive, MP4..."
+                              placeholder={
+                                lesson.type === "video"
+                                  ? "YouTube, Vimeo, Google Drive, MP4..."
+                                  : lesson.type === "image"
+                                    ? "Image URL (optional)"
+                                    : "Optional supporting link"
+                              }
                             />
-                            {lesson.videoUrl &&
+                            {showValidation && lesson.type === "video" &&
                             !isSupportedVideoLink(lesson.videoUrl) ? (
-                              <span className="text-xs font-semibold text-amber-500">
+                              <span className="text-xs font-bold text-red-500">
                                 Paste a valid YouTube, Vimeo, Google Drive, or direct video URL.
+                              </span>
+                            ) : null}
+                            {lesson.type === "video" && /drive\.google\.com|docs\.google\.com/i.test(lesson.videoUrl) ? (
+                              <span className="text-xs text-amber-600">
+                                Google Drive may not report exact playback time. YouTube, Vimeo, or MP4 gives the most reliable automatic tracking.
                               </span>
                             ) : null}
                           </label>
@@ -1081,6 +1240,9 @@ export function EasyCoursePublisher({
                               }
                               inputMode="numeric"
                             />
+                            {showValidation && Number(lesson.durationMinutes) <= 0 ? (
+                              <span className="text-xs font-bold text-red-500">Enter the lesson duration in minutes.</span>
+                            ) : null}
                           </label>
                           <label className="flex items-center gap-2 pt-6 text-sm font-semibold">
                             <input
@@ -1107,6 +1269,19 @@ export function EasyCoursePublisher({
                               <Trash2 className="size-4" />
                             </Button>
                           </div>
+                          <label className="grid gap-2 lg:col-span-full">
+                            <FieldLabel>Lesson instructions or summary</FieldLabel>
+                            <textarea
+                              value={lesson.description}
+                              onChange={(event) =>
+                                updateLesson(sectionIndex, lessonIndex, {
+                                  description: event.target.value
+                                })
+                              }
+                              className="min-h-20 rounded-md border border-[hsl(var(--border))] bg-transparent p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--ring))]"
+                              placeholder="Explain what the learner will watch, read, practice, or submit."
+                            />
+                          </label>
                         </div>
                       ))}
                     </div>
@@ -1130,9 +1305,9 @@ export function EasyCoursePublisher({
                     "Recommended. Student watches part of a real lesson before the paywall."
                   ],
                   [
-                    "custom",
-                    "Custom Preview Video",
-                    "Use a trailer or overview video from Google Drive."
+                    "timed",
+                    "Timed Preview",
+                    "Play a controlled part of a real lesson, then show the correct access prompt."
                   ],
                   [
                     "none",
@@ -1164,10 +1339,10 @@ export function EasyCoursePublisher({
                     </span>
                   </label>
                 ))}
-                {preview.type === "custom" ? (
+                {preview.type === "timed" ? (
                   <label className="grid gap-2">
                     <FieldLabel required>
-                      Custom Google Drive preview link
+                      Optional trailer or lesson preview link
                     </FieldLabel>
                     <Input
                       value={preview.customPreviewUrl}
@@ -1181,6 +1356,7 @@ export function EasyCoursePublisher({
                     />
                   </label>
                 ) : null}
+                {preview.type !== "none" ? (
                 <div className="grid gap-4 md:grid-cols-3">
                   <label className="grid gap-2">
                     <FieldLabel>Default duration</FieldLabel>
@@ -1195,11 +1371,9 @@ export function EasyCoursePublisher({
                       className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
                     >
                       {[
-                        ["30", "30 seconds"],
+                        ["45", "45 seconds"],
                         ["60", "60 seconds"],
-                        ["90", "90 seconds"],
-                        ["120", "2 minutes"],
-                        ["300", "5 minutes"]
+                        ["90", "90 seconds"]
                       ].map(([value, label]) => (
                         <option key={value} value={value}>
                           {label}
@@ -1225,6 +1399,8 @@ export function EasyCoursePublisher({
                     </select>
                   </label>
                 </div>
+                ) : null}
+                {preview.type !== "none" ? (
                 <label className="grid gap-2">
                   <FieldLabel>Paywall message</FieldLabel>
                   <Input
@@ -1237,6 +1413,7 @@ export function EasyCoursePublisher({
                     }
                   />
                 </label>
+                ) : null}
               </div>
             </StudioPanel>
           ) : null}
@@ -1573,7 +1750,7 @@ export function EasyCoursePublisher({
                 ok={allLessons.length > 0}
               />
               <CheckRow
-                label={`${linkedVideoCount}/${allLessons.length || 1} video links`}
+                label={`${linkedVideoCount} video · ${Math.max(0, allLessons.length - linkedVideoCount)} other lesson types`}
                 ok={checks.curriculumComplete}
               />
               <CheckRow
@@ -1612,26 +1789,6 @@ export function EasyCoursePublisher({
             )}
           </StudioPanel>
 
-          <StudioPanel>
-            <div className="space-y-2">
-              <p className="font-black">Admin review flow</p>
-              <p className="text-sm text-[hsl(var(--muted-foreground))]">
-                Draft to Submitted to Approved to Published.
-              </p>
-            </div>
-            <div className="mt-4 grid gap-2">
-              {["Draft", "Submitted", "Approved", "Published"].map(
-                (item, index) => (
-                  <div key={item} className="flex items-center gap-3 text-sm">
-                    <span className="grid size-7 place-items-center rounded-full bg-[hsl(var(--primary))]/10 text-xs font-black text-[hsl(var(--primary))]">
-                      {index + 1}
-                    </span>
-                    <span className="font-semibold">{item}</span>
-                  </div>
-                )
-              )}
-            </div>
-          </StudioPanel>
         </aside>
       </section>
 
@@ -1652,28 +1809,28 @@ export function EasyCoursePublisher({
             onClick={() => void saveCourse("draft")}
           >
             <Save className="size-4" />
-            Save
+            Save Draft
           </Button>
+          {courseId ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saveState === "saving"}
+              onClick={() => void saveCourse("archived")}
+            >
+              <FileArchive className="size-4" />
+              Archive
+            </Button>
+          ) : null}
           {step < steps.length - 1 ? (
             <Button
               type="button"
-              onClick={() =>
-                setStep((current) => Math.min(steps.length - 1, current + 1))
-              }
+              onClick={goNext}
             >
               Next
               <ArrowRight className="size-4" />
             </Button>
-          ) : (
-            <Button
-              type="button"
-              disabled={saveState === "saving"}
-              onClick={() => void saveCourse("submitted")}
-            >
-              Submit for Review
-              <Sparkles className="size-4" />
-            </Button>
-          )}
+          ) : null}
           {step === steps.length - 1 ? (
             <Button
               type="button"

@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AdminActionMenu } from "@/components/admin/admin-action-menu";
+import { certificatePdfPath } from "@/lib/certificate-url";
 
 export type AdminCertificateRow = {
   id: string;
@@ -36,19 +38,7 @@ function formatDate(value?: string) {
 }
 
 function certificateUrl(row: AdminCertificateRow, download = false) {
-  const params = new URLSearchParams({
-    student: row.learnerName,
-    course: row.courseTitle,
-    code: row.verificationCode ?? "PENDING",
-    issuedAt: row.issuedAt ?? new Date().toISOString(),
-    instructor: row.instructor ?? "MR Creativist Instructor",
-    template: "Professional",
-    hours: "42 hours",
-    score: "96%"
-  });
-
-  if (download) params.set("download", "1");
-  return `/api/certificates/pdf?${params.toString()}`;
+  return certificatePdfPath(row.verificationCode, download);
 }
 
 export function AdminCertificatesConsole({ initialRows }: { initialRows: AdminCertificateRow[] }) {
@@ -218,44 +208,44 @@ export function AdminCertificatesConsole({ initialRows }: { initialRows: AdminCe
                       <td className="p-4">
                         <Badge className={statusTone(row.status)}>{row.status}</Badge>
                       </td>
-                      <td className="p-4">
-                        <div className="flex flex-wrap justify-end gap-2">
-                          <Button size="sm" variant="outline" onClick={() => setSelectedRow(row)}>
+                      <td className="p-4 text-right">
+                        <AdminActionMenu label={`Actions for ${row.learnerName}'s certificate`}>
+                          <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => setSelectedRow(row)}>
                             <Eye className="size-4" />
                             View
                           </Button>
                           {row.status === "eligible" ? (
-                            <Button size="sm" onClick={() => void issueEligible(row)} disabled={busy === `${row.id}:issue`}>
+                            <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => void issueEligible(row)} disabled={busy === `${row.id}:issue`}>
                               <Award className="size-4" />
                               Issue
                             </Button>
                           ) : null}
                           {row.verificationCode ? (
                             <>
-                              <Button asChild size="sm" variant="outline">
+                              <Button asChild size="sm" variant="ghost" className="w-full justify-start">
                                 <Link href={certificateUrl(row, true)}>
                                   <Download className="size-4" />
                                   PDF
                                 </Link>
                               </Button>
                               {row.status === "revoked" ? (
-                                <Button size="sm" variant="outline" onClick={() => void updateCertificate(row, "restore")} disabled={busy === `${row.id}:restore`}>
+                                <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => void updateCertificate(row, "restore")} disabled={busy === `${row.id}:restore`}>
                                   <CheckCircle2 className="size-4" />
                                   Restore
                                 </Button>
                               ) : (
-                                <Button size="sm" variant="outline" onClick={() => void updateCertificate(row, "revoke")} disabled={busy === `${row.id}:revoke`}>
+                                <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => void updateCertificate(row, "revoke")} disabled={busy === `${row.id}:revoke`}>
                                   <XCircle className="size-4" />
                                   Revoke
                                 </Button>
                               )}
-                              <Button size="sm" variant="outline" onClick={() => void updateCertificate(row, "delete")} disabled={busy === `${row.id}:delete`}>
+                              <Button size="sm" variant="ghost" className="w-full justify-start text-[hsl(var(--destructive))]" onClick={() => void updateCertificate(row, "delete")} disabled={busy === `${row.id}:delete`}>
                                 <Trash2 className="size-4" />
                                 Delete
                               </Button>
                             </>
                           ) : null}
-                        </div>
+                        </AdminActionMenu>
                       </td>
                     </tr>
                   ))

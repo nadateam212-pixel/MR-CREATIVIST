@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Toaster } from "@/components/ui/toaster";
 import { Providers } from "@/components/providers";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -6,6 +7,10 @@ import { darkThemeIds, themeIds, themeStorageKey } from "@/lib/themes";
 import { seoKeywords, organizationJsonLd, websiteJsonLd } from "@/lib/seo";
 import { getSiteUrl } from "@/lib/site-url";
 import "./globals.css";
+
+// DirectAdmin's Nginx Unit Node adapter does not reliably serve Next.js
+// prerender-cache responses. Render pages at request time for this deployment.
+export const dynamic = "force-dynamic";
 
 const siteUrl = getSiteUrl();
 const themeInitScript = `
@@ -50,11 +55,15 @@ export const metadata: Metadata = {
   },
   icons: {
     icon: [
-      { url: "/icons/icon.png", type: "image/png" },
-      { url: "/icons/logo.png", type: "image/png" }
+      {
+        url: "/icons/favicon-96.png",
+        type: "image/png",
+        sizes: "96x96"
+      },
+      { url: "/icons/icon.png", type: "image/png", sizes: "880x880" }
     ],
-    shortcut: "/icons/icon.png",
-    apple: "/icons/icon.png"
+    shortcut: "/icons/favicon-96.png",
+    apple: [{ url: "/icons/icon.png", sizes: "880x880", type: "image/png" }]
   },
   manifest: "/manifest.webmanifest",
   robots: {
@@ -98,12 +107,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" data-scroll-behavior="smooth" suppressHydrationWarning>
       <body className="font-sans antialiased">
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <Script id="theme-initializer" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <ThemeProvider>
           <Providers>{children}</Providers>
           <Toaster />
         </ThemeProvider>
-        <script
+        <Script
+          id="platform-structured-data"
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
         />

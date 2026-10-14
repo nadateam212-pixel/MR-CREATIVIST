@@ -8,15 +8,16 @@ function clean<T>(value: T): T {
 }
 
 function fallbackReferral(email?: string | null) {
-  const local = String(email ?? "user")
-    .split("@")[0]
-    ?.replace(/[^a-z0-9]+/gi, "")
-    .slice(0, 8)
-    .toUpperCase() || "MRC";
+  const local =
+    String(email ?? "user")
+      .split("@")[0]
+      ?.replace(/[^a-z0-9]+/gi, "")
+      .slice(0, 8)
+      .toUpperCase() || "MRC";
 
   return {
     code: `MRC-${local}`,
-    commissionRate: 0.05,
+    commissionRate: 0.1,
     clicks: 0,
     conversions: 0,
     revenue: 0,
@@ -29,7 +30,8 @@ export async function getEarningsReferralView(user: Session["user"]) {
   await connectMongoDB();
 
   const inviteFilter = [];
-  if (user.email) inviteFilter.push({ referredByEmail: user.email.toLowerCase() });
+  if (user.email)
+    inviteFilter.push({ referredByEmail: user.email.toLowerCase() });
   if (user.id) inviteFilter.push({ referredByUserId: user.id });
 
   const invites = inviteFilter.length
@@ -45,7 +47,7 @@ export async function getEarningsReferralView(user: Session["user"]) {
     referral: live.referral
       ? {
           code: live.referral.code,
-          commissionRate: Number(live.referral.commissionRate ?? 0.05),
+          commissionRate: Number(live.referral.commissionRate ?? 0.1),
           clicks: Number(live.referral.clicks ?? 0),
           conversions: Number(live.referral.conversions ?? 0),
           revenue: Number(live.referral.revenue ?? 0),

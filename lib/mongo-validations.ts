@@ -12,20 +12,35 @@ function normalizeOptionalUrl(value: unknown) {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) return trimmed;
-  if (/^(www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:[/:?#]|$)/i.test(trimmed)) return `https://${trimmed}`;
+  if (/^(www\.|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:[/:?#]|$)/i.test(trimmed))
+    return `https://${trimmed}`;
 
   return trimmed;
 }
 
 const optionalUrl = z.preprocess(normalizeOptionalUrl, z.url().optional());
-const dataImageUrl = z.string().regex(/^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i, "Use a valid uploaded image.");
+const dataImageUrl = z
+  .string()
+  .regex(
+    /^data:image\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=]+$/i,
+    "Use a valid uploaded image."
+  );
 const assetUrl = z
   .url()
   .or(z.string().regex(/^\/[^\s]*$/, "Use a valid URL or public asset path."))
   .or(dataImageUrl)
   .or(z.literal(""));
-const optionalAssetUrl = assetUrl.optional().transform((value) => value || undefined);
-const reviewStatus = z.enum(["draft", "submitted", "changes_requested", "approved", "published", "archived"]);
+const optionalAssetUrl = assetUrl
+  .optional()
+  .transform((value) => value || undefined);
+const reviewStatus = z.enum([
+  "draft",
+  "submitted",
+  "changes_requested",
+  "approved",
+  "published",
+  "archived"
+]);
 const courseResourceSchema = z.object({
   title: z.string().min(1).max(180),
   label: z.string().max(180).optional(),
@@ -43,21 +58,32 @@ export const courseSchema = z.object({
   shortDescription: z.string().min(10).max(260),
   description: z.string().min(20).max(5000),
   instructorName: z.string().min(2).max(120),
-  level: z.enum(["Beginner", "Intermediate", "Advanced", "All levels", "Expert"]).default("Beginner"),
+  level: z
+    .enum(["Beginner", "Intermediate", "Advanced", "All levels", "Expert"])
+    .default("Beginner"),
   category: z.string().min(2).max(120),
   location: z.string().min(2).max(180).default("Kigali, Rwanda"),
   subcategory: z.string().max(120).optional(),
-  language: z.enum(["Kinyarwanda", "English", "French", "Other"]).default("English"),
+  language: z
+    .enum(["Kinyarwanda", "English", "French", "Other"])
+    .default("English"),
   price: z.coerce.number().min(0),
   compareAtPrice: z.coerce.number().min(0).optional(),
   currency: z.enum(["USD", "FRW"]).default("USD"),
   image: assetUrl,
   trailerUrl: optionalUrl,
-  previewType: z.enum(["smart", "custom", "none"]).default("smart"),
+  previewType: z.enum(["smart", "timed", "custom", "none"]).default("smart"),
   defaultPreviewDuration: z.coerce.number().int().min(0).default(90),
   previewApplyTo: z.enum(["first", "selected", "all"]).default("first"),
-  paywallMessage: z.string().max(400).default("This is a preview. Enroll now to continue watching the full lesson."),
-  pricingType: z.enum(["free", "paid", "subscription", "manual"]).default("paid"),
+  paywallMessage: z
+    .string()
+    .max(400)
+    .default(
+      "This is a preview. Enroll now to continue watching the full lesson."
+    ),
+  pricingType: z
+    .enum(["free", "paid", "subscription", "manual"])
+    .default("paid"),
   targetAudience: z.string().max(1200).optional(),
   duration: z.string().min(2).max(80).default("Self-paced"),
   lessonsCount: z.coerce.number().int().min(0).default(0),
@@ -78,8 +104,19 @@ export const courseSchema = z.object({
           .array(
             z.object({
               title: z.string().min(2).max(180),
-              type: z.enum(["video", "article", "image", "quiz", "assignment", "download"]).default("video"),
-              sourceType: z.enum(["google-drive", "external-link", "upload", "text"]).default("google-drive"),
+              type: z
+                .enum([
+                  "video",
+                  "article",
+                  "image",
+                  "quiz",
+                  "assignment",
+                  "download"
+                ])
+                .default("video"),
+              sourceType: z
+                .enum(["google-drive", "external-link", "upload", "text"])
+                .default("google-drive"),
               durationMinutes: z.coerce.number().int().min(0).default(0),
               durationSeconds: z.coerce.number().int().min(0).default(0),
               summary: z.string().max(1200).optional(),
@@ -93,7 +130,9 @@ export const courseSchema = z.object({
                     title: z.string().max(180).optional(),
                     type: z.string().max(80).optional(),
                     url: assetUrl,
-                    accessRule: z.enum(["enrolled", "free"]).default("enrolled"),
+                    accessRule: z
+                      .enum(["enrolled", "free"])
+                      .default("enrolled"),
                     downloadable: z.boolean().default(true)
                   })
                 )
@@ -121,14 +160,32 @@ export const courseSchema = z.object({
     .default([]),
   resources: z.array(courseResourceSchema).default([]),
   reviewNotes: z.string().max(2000).optional(),
-  status: z.enum(["draft", "submitted", "changes_requested", "approved", "published", "unlisted", "archived"]).default("draft"),
+  status: z
+    .enum([
+      "draft",
+      "submitted",
+      "changes_requested",
+      "approved",
+      "published",
+      "unlisted",
+      "archived"
+    ])
+    .default("draft"),
   isFeatured: z.boolean().default(false)
 });
 
 export const productSchema = z.object({
   name: z.string().min(3).max(180),
   slug: slug.optional(),
-  type: z.enum(["Digital", "Physical", "Template", "Download", "Software", "Creator assets", "Service"]),
+  type: z.enum([
+    "Digital",
+    "Physical",
+    "Template",
+    "Download",
+    "Software",
+    "Creator assets",
+    "Service"
+  ]),
   description: z.string().min(20).max(5000),
   sellerName: z.string().min(2).max(120),
   price: z.coerce.number().min(0),
@@ -136,10 +193,23 @@ export const productSchema = z.object({
   currency: z.enum(["USD", "FRW"]).default("USD"),
   images: z.array(assetUrl).min(1),
   category: z.string().min(2).max(120),
+  subcategory: z.string().max(120).optional(),
+  brand: z.string().max(120).optional(),
+  variant: z.string().max(120).optional(),
+  condition: z
+    .enum([
+      "New",
+      "Used - like new",
+      "Used - good",
+      "Refurbished",
+      "Not applicable"
+    ])
+    .optional(),
   stock: z.coerce.number().int().min(0).default(0),
   rating: z.coerce.number().min(0).max(5).default(0),
   downloads: z.coerce.number().int().min(0).default(0),
   delivery: z.string().min(2).max(160),
+  deliveryEstimate: z.string().max(120).optional(),
   tools: z.array(z.string().min(2).max(120)).default([]),
   tags: z.array(z.string().min(2).max(60)).default([]),
   status: reviewStatus.default("draft"),
@@ -154,7 +224,9 @@ export const jobPostSchema = z.object({
   companyLogo: optionalAssetUrl,
   location: z.string().min(2).max(180),
   workplaceType: z.enum(["Remote", "Hybrid", "On-site"]).default("Remote"),
-  employmentType: z.enum(["Full-time", "Part-time", "Contract", "Internship", "Freelance"]).default("Full-time"),
+  employmentType: z
+    .enum(["Full-time", "Part-time", "Contract", "Internship", "Freelance"])
+    .default("Full-time"),
   salaryMin: z.coerce.number().min(0).default(0),
   salaryMax: z.coerce.number().min(0).default(0),
   currency: z.enum(["USD", "FRW"]).default("USD"),
@@ -165,9 +237,16 @@ export const jobPostSchema = z.object({
   benefits: z.array(z.string().min(2).max(180)).default([]),
   skills: z.array(z.string().min(2).max(100)).default([]),
   applyUrl: optionalUrl,
-  contactEmail: z.email().optional().or(z.literal("")).transform((value) => value || undefined),
+  contactEmail: z
+    .email()
+    .optional()
+    .or(z.literal(""))
+    .transform((value) => value || undefined),
   applicationDeadline: z.coerce.date().optional(),
-  status: z.enum(["draft", "published", "closed", "archived"]).default("published"),
+  howToApply: z.string().max(4000).optional(),
+  status: z
+    .enum(["draft", "published", "closed", "archived"])
+    .default("published"),
   isFeatured: z.boolean().default(false)
 });
 
@@ -180,7 +259,11 @@ export const shopProfileSchema = z.object({
   logo: optionalAssetUrl,
   coverImage: optionalAssetUrl,
   contactName: z.string().max(120).optional(),
-  contactEmail: z.email().optional().or(z.literal("")).transform((value) => value || undefined),
+  contactEmail: z
+    .email()
+    .optional()
+    .or(z.literal(""))
+    .transform((value) => value || undefined),
   phone: z.string().max(50).optional(),
   whatsapp: z.string().max(50).optional(),
   website: optionalUrl,
@@ -230,9 +313,17 @@ export const consultingServiceSchema = z.object({
   expertise: z.array(z.string().min(2).max(120)).min(1),
   languages: z.array(z.string().min(2).max(80)).default(["English"]),
   sessionTypes: z
-    .array(z.object({ label: z.string().min(2), durationMinutes: z.coerce.number().int().min(15), price: z.coerce.number().min(0).optional() }))
+    .array(
+      z.object({
+        label: z.string().min(2),
+        durationMinutes: z.coerce.number().int().min(15),
+        price: z.coerce.number().min(0).optional()
+      })
+    )
     .default([]),
-  availability: z.array(z.object({ day: z.string(), slots: z.array(z.string()) })).default([]),
+  availability: z
+    .array(z.object({ day: z.string(), slots: z.array(z.string()) }))
+    .default([]),
   rating: z.coerce.number().min(0).max(5).default(0),
   heroImage: z.url(),
   status: reviewStatus.default("draft"),
@@ -246,6 +337,7 @@ export const freelancerProfileSchema = z.object({
   specialty: z.string().min(2).max(120),
   location: z.string().min(2).max(160),
   hourlyRate: z.coerce.number().min(0),
+  currency: z.enum(["USD", "FRW"]).default("USD"),
   rating: z.coerce.number().min(0).max(5).default(0),
   completedJobs: z.coerce.number().int().min(0).default(0),
   responseHours: z.coerce.number().min(0).default(24),
@@ -256,8 +348,24 @@ export const freelancerProfileSchema = z.object({
   verifiedBadges: z.array(z.string().min(2)).default([]),
   image: assetUrl,
   bio: z.string().max(2000).optional(),
-  gigs: z.array(z.object({ title: z.string(), price: z.coerce.number().min(0), deliveryDays: z.coerce.number().int().min(1) })).default([]),
-  portfolio: z.array(z.object({ title: z.string().min(1).max(180), url: assetUrl, image: optionalAssetUrl })).default([]),
+  gigs: z
+    .array(
+      z.object({
+        title: z.string(),
+        price: z.coerce.number().min(0),
+        deliveryDays: z.coerce.number().int().min(1)
+      })
+    )
+    .default([]),
+  portfolio: z
+    .array(
+      z.object({
+        title: z.string().min(1).max(180),
+        url: assetUrl,
+        image: optionalAssetUrl
+      })
+    )
+    .default([]),
   status: reviewStatus.default("draft"),
   isVerified: z.boolean().default(false)
 });
@@ -294,7 +402,9 @@ export const aiToolSchema = z.object({
   category: z.string().min(2).max(120),
   icon: z.string().min(2).max(80).default("sparkles"),
   demoUrl: optionalUrl,
-  pricingPlan: z.enum(["free", "starter", "pro", "enterprise"]).default("starter"),
+  pricingPlan: z
+    .enum(["free", "starter", "pro", "enterprise"])
+    .default("starter"),
   apiAvailable: z.boolean().default(false),
   endpointKey: z.string().max(120).optional(),
   features: z.array(z.string().min(2).max(140)).default([]),
@@ -305,7 +415,15 @@ export const aiToolSchema = z.object({
 export const multimediaProjectSchema = z.object({
   title: z.string().min(3).max(180),
   slug: slug.optional(),
-  type: z.enum(["video", "audio", "brand", "photo", "animation", "campaign", "showreel"]),
+  type: z.enum([
+    "video",
+    "audio",
+    "brand",
+    "photo",
+    "animation",
+    "campaign",
+    "showreel"
+  ]),
   creatorName: z.string().min(2).max(120),
   description: z.string().min(20).max(4000),
   coverImage: z.url(),
@@ -358,7 +476,14 @@ export const bookingSchema = z.object({
 export const orderSchema = z.object({
   buyerName: z.string().min(2).max(120),
   buyerEmail: z.email(),
-  items: z.array(z.object({ productId: z.string().min(1), quantity: z.coerce.number().int().min(1) })).min(1),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1),
+        quantity: z.coerce.number().int().min(1)
+      })
+    )
+    .min(1),
   discount: z.coerce.number().min(0).default(0),
   tax: z.coerce.number().min(0).default(0),
   paymentMethod: z.string().min(2).max(80)

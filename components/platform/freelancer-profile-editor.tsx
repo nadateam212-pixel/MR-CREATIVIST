@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MediaUploadRequirements } from "@/components/ui/media-upload-requirements";
 
 type PortfolioItem = { title: string; url: string; image?: string };
 type ProfileRecord = {
@@ -20,6 +21,7 @@ type ProfileRecord = {
   specialty: string;
   location: string;
   hourlyRate: number;
+  currency?: "USD" | "FRW";
   rating?: number;
   completedJobs?: number;
   responseHours: number;
@@ -49,6 +51,7 @@ export function FreelancerProfileEditor({ initialProfile, user }: { initialProfi
     specialty: initialProfile?.specialty ?? "Creative services",
     location: initialProfile?.location ?? "Kigali, Rwanda",
     hourlyRate: String(initialProfile?.hourlyRate ?? 0),
+    currency: initialProfile?.currency ?? "USD",
     responseHours: String(initialProfile?.responseHours ?? 8),
     availabilityPercent: String(initialProfile?.availabilityPercent ?? 80),
     portfolioScore: String(initialProfile?.portfolioScore ?? 80),
@@ -113,6 +116,7 @@ export function FreelancerProfileEditor({ initialProfile, user }: { initialProfi
           specialty: form.specialty,
           location: form.location,
           hourlyRate: Number(form.hourlyRate) || 0,
+          currency: form.currency,
           responseHours: Number(form.responseHours) || 24,
           availabilityPercent: Number(form.availabilityPercent) || 0,
           portfolioScore: Number(form.portfolioScore) || 0,
@@ -154,9 +158,9 @@ export function FreelancerProfileEditor({ initialProfile, user }: { initialProfi
           <Card className="rounded-md"><CardHeader><CardTitle>Professional details</CardTitle></CardHeader><CardContent className="grid gap-4 md:grid-cols-2">
             <label className="grid gap-2 text-sm font-semibold">Display name<Input value={form.name} onChange={(event) => update("name", event.target.value)} /></label>
             <label className="grid gap-2 text-sm font-semibold">Professional title<Input value={form.role} onChange={(event) => update("role", event.target.value)} /></label>
-            <label className="grid gap-2 text-sm font-semibold">Specialty<Input value={form.specialty} onChange={(event) => update("specialty", event.target.value)} /></label>
+            <label className="grid gap-2 text-sm font-semibold">Specialty<select value={form.specialty} onChange={(event) => update("specialty", event.target.value)} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"><option value={form.specialty}>{form.specialty}</option>{["AI & Automation", "Business & Consulting", "Design & Creative", "Digital Marketing", "Hospitality", "Programming & Technology", "Sound & Music", "Video & Animation", "Writing & Translation"].filter((item) => item !== form.specialty).map((item) => <option key={item}>{item}</option>)}</select></label>
             <label className="grid gap-2 text-sm font-semibold">Location<Input value={form.location} onChange={(event) => update("location", event.target.value)} /></label>
-            <label className="grid gap-2 text-sm font-semibold">Hourly rate (FRW)<Input inputMode="numeric" value={form.hourlyRate} onChange={(event) => update("hourlyRate", event.target.value)} /></label>
+            <label className="grid gap-2 text-sm font-semibold">Hourly rate<div className="grid grid-cols-[1fr_6rem] gap-2"><Input inputMode="decimal" value={form.hourlyRate} onChange={(event) => update("hourlyRate", event.target.value)} /><select value={form.currency} onChange={(event) => update("currency", event.target.value)} className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-2 font-black"><option value="USD">USD</option><option value="FRW">FRW</option></select></div><small className="font-medium text-[hsl(var(--muted-foreground))]">Visitors see the live converted amount in their preferred currency.</small></label>
             <label className="grid gap-2 text-sm font-semibold">Response time (hours)<Input inputMode="numeric" value={form.responseHours} onChange={(event) => update("responseHours", event.target.value)} /></label>
             <label className="grid gap-2 text-sm font-semibold">Availability (%)<Input inputMode="numeric" value={form.availabilityPercent} onChange={(event) => update("availabilityPercent", event.target.value)} /></label>
             <label className="grid gap-2 text-sm font-semibold">Portfolio completion (%)<Input inputMode="numeric" value={form.portfolioScore} onChange={(event) => update("portfolioScore", event.target.value)} /></label>
@@ -165,7 +169,7 @@ export function FreelancerProfileEditor({ initialProfile, user }: { initialProfi
             <label className="grid gap-2 text-sm font-semibold">Skills<Input value={form.skills} onChange={(event) => update("skills", event.target.value)} placeholder="Video editing, Strategy" /></label>
           </CardContent></Card>
 
-          <Card id="portfolio" className="rounded-md"><CardHeader className="flex flex-row items-center justify-between"><CardTitle>Portfolio gallery</CardTitle><Button size="sm" variant="outline" onClick={() => setPortfolio((current) => [...current, { title: "", url: "", image: "" }])}><Plus className="size-4" />Add project</Button></CardHeader><CardContent className="space-y-4">
+          <Card id="portfolio" className="rounded-md"><CardHeader className="flex flex-row items-center justify-between"><CardTitle>Portfolio gallery</CardTitle><Button size="sm" variant="outline" onClick={() => setPortfolio((current) => [...current, { title: "", url: "", image: "" }])}><Plus className="size-4" />Add project</Button></CardHeader><CardContent className="space-y-4"><MediaUploadRequirements kind="cover" />
             {portfolio.map((item, index) => <div key={index} className="grid gap-3 rounded-md border border-[hsl(var(--border))] p-3 md:grid-cols-[9rem_1fr_auto]">
               <div className="overflow-hidden rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted))]">{item.image ? <img src={item.image} alt="" className="aspect-square w-full object-cover" /> : <span className="grid aspect-square place-items-center"><ImagePlus className="size-6" /></span>}</div>
               <div className="grid gap-2"><Input value={item.title} onChange={(event) => updatePortfolio(index, "title", event.target.value)} placeholder="Project title" /><Input value={item.url} onChange={(event) => updatePortfolio(index, "url", event.target.value)} placeholder="Project link or asset URL" /><Button asChild size="sm" variant="outline" className="w-max"><label className="cursor-pointer"><Upload className="size-4" />Upload image<input type="file" accept="image/*" className="sr-only" onChange={(event) => void uploadImage(event.target.files?.[0], (url) => updatePortfolio(index, "image", url))} /></label></Button></div>
@@ -176,7 +180,7 @@ export function FreelancerProfileEditor({ initialProfile, user }: { initialProfi
         </div>
 
         <aside className="space-y-4">
-          <Card className="rounded-md"><CardHeader><CardTitle>Profile image</CardTitle></CardHeader><CardContent className="space-y-3"><div className="overflow-hidden rounded-md border border-[hsl(var(--border))]"><img src={form.image || "/icons/logo.png"} alt={form.name} className="aspect-square w-full object-cover" /></div><Button asChild variant="outline" className="w-full"><label className="cursor-pointer">{busy === "upload" ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}Upload portrait<input type="file" accept="image/*" className="sr-only" onChange={(event) => void uploadImage(event.target.files?.[0], (url) => update("image", url))} /></label></Button></CardContent></Card>
+          <Card className="rounded-md"><CardHeader><CardTitle>Profile image</CardTitle></CardHeader><CardContent className="space-y-3"><div className="overflow-hidden rounded-md border border-[hsl(var(--border))]"><img src={form.image || "/icons/logo.png"} alt={form.name} className="aspect-square w-full object-cover" /></div><MediaUploadRequirements kind="portrait" /><Button asChild variant="outline" className="w-full"><label className="cursor-pointer">{busy === "upload" ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}Upload portrait<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => void uploadImage(event.target.files?.[0], (url) => update("image", url))} /></label></Button></CardContent></Card>
           <Card className="rounded-md"><CardHeader><CardTitle>Publishing</CardTitle></CardHeader><CardContent className="grid gap-2"><Button onClick={() => void save("submitted")} disabled={Boolean(busy)}>{busy === "submitted" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}Publish profile</Button><Button variant="outline" onClick={() => void save("draft")} disabled={Boolean(busy)}>{busy === "draft" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}Save draft</Button></CardContent></Card>
         </aside>
       </div>

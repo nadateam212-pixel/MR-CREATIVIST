@@ -2,12 +2,23 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { ExternalLink, ImageIcon, Loader2, Newspaper, Pencil, Send, Trash2, Upload, X } from "lucide-react";
+import {
+  ExternalLink,
+  ImageIcon,
+  Loader2,
+  Newspaper,
+  Pencil,
+  Send,
+  Trash2,
+  Upload,
+  X
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SafeImage } from "@/components/ui/safe-image";
+import { AdminActionMenu } from "@/components/admin/admin-action-menu";
 
 export type PublicBlogPost = {
   id?: string;
@@ -24,16 +35,19 @@ export type PublicBlogPost = {
 };
 
 const emptyPostForm = {
-  title: "How creators can use AI to sell digital products",
-  excerpt: "A practical MR Creativist guide for turning ideas, skills and AI workflows into sellable digital assets.",
-  image: "https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=1200&q=85",
-  categoryName: "Platform Updates",
-  content:
-    "Creators win when they package knowledge clearly. Start with one customer problem, build a useful resource, add examples, and publish it with a strong shop or marketplace listing.\n\nUse MrCreativist.AI to draft outlines, product descriptions, course lessons and buyer messages, then edit the result with your own voice.",
-  published: true
+  title: "",
+  excerpt: "",
+  image: "",
+  categoryName: "",
+  content: "",
+  published: false
 };
 
-export function BlogAdminConsole({ initialPosts = [] }: { initialPosts?: PublicBlogPost[] }) {
+export function BlogAdminConsole({
+  initialPosts = []
+}: {
+  initialPosts?: PublicBlogPost[];
+}) {
   const [posts, setPosts] = useState(initialPosts);
   const [form, setForm] = useState(emptyPostForm);
   const [editingPostId, setEditingPostId] = useState<string | null>(null);
@@ -50,7 +64,7 @@ export function BlogAdminConsole({ initialPosts = [] }: { initialPosts?: PublicB
       title: post.title,
       excerpt: post.excerpt ?? "",
       image: post.image ?? "",
-      categoryName: post.categoryName ?? "Platform Updates",
+      categoryName: post.categoryName ?? "",
       content: post.content ?? "",
       published: Boolean(post.published)
     });
@@ -76,15 +90,19 @@ export function BlogAdminConsole({ initialPosts = [] }: { initialPosts?: PublicB
       });
       const payload = await response.json();
 
-      if (!response.ok) throw new Error(payload.error ?? "Image upload failed.");
+      if (!response.ok)
+        throw new Error(payload.error ?? "Image upload failed.");
 
       const nextImage = payload.asset?.secureUrl ?? payload.asset?.url;
-      if (!nextImage) throw new Error("Image upload did not return a usable URL.");
+      if (!nextImage)
+        throw new Error("Image upload did not return a usable URL.");
 
       update("image", nextImage);
       setMessage("Image attached to blog post.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Image upload failed.");
+      setMessage(
+        error instanceof Error ? error.message : "Image upload failed."
+      );
     } finally {
       setUploadingImage(false);
     }
@@ -98,27 +116,41 @@ export function BlogAdminConsole({ initialPosts = [] }: { initialPosts?: PublicB
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setMessage(editingPostId ? "Saving blog post..." : "Publishing blog post...");
+    setMessage(
+      editingPostId ? "Saving blog post..." : "Publishing blog post..."
+    );
 
     try {
-      const response = await fetch(editingPostId ? `/api/posts/${editingPostId}` : "/api/posts", {
-        method: editingPostId ? "PATCH" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form)
-      });
+      const response = await fetch(
+        editingPostId ? `/api/posts/${editingPostId}` : "/api/posts",
+        {
+          method: editingPostId ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(form)
+        }
+      );
       const payload = await response.json();
 
-      if (!response.ok) throw new Error(payload.error ?? "Blog post save failed.");
+      if (!response.ok)
+        throw new Error(payload.error ?? "Blog post save failed.");
 
       setPosts((current) =>
         editingPostId
-          ? current.map((post) => (String(post.id ?? post.slug) === editingPostId ? payload : post))
+          ? current.map((post) =>
+              String(post.id ?? post.slug) === editingPostId ? payload : post
+            )
           : [payload, ...current]
       );
       setEditingPostId(null);
-      setMessage(editingPostId ? "Blog post updated." : "Blog post published to the public blog.");
+      setMessage(
+        editingPostId
+          ? "Blog post updated."
+          : "Blog post published to the public blog."
+      );
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Blog post save failed.");
+      setMessage(
+        error instanceof Error ? error.message : "Blog post save failed."
+      );
     }
   }
 
@@ -129,16 +161,23 @@ export function BlogAdminConsole({ initialPosts = [] }: { initialPosts?: PublicB
     setMessage("Deleting blog post...");
 
     try {
-      const response = await fetch(`/api/posts/${recordId}`, { method: "DELETE" });
+      const response = await fetch(`/api/posts/${recordId}`, {
+        method: "DELETE"
+      });
       const payload = await response.json();
 
-      if (!response.ok) throw new Error(payload.error ?? "Blog post delete failed.");
+      if (!response.ok)
+        throw new Error(payload.error ?? "Blog post delete failed.");
 
-      setPosts((current) => current.filter((item) => String(item.id ?? item.slug) !== recordId));
+      setPosts((current) =>
+        current.filter((item) => String(item.id ?? item.slug) !== recordId)
+      );
       if (editingPostId === recordId) resetForm();
       setMessage("Blog post removed from the public blog.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Blog post delete failed.");
+      setMessage(
+        error instanceof Error ? error.message : "Blog post delete failed."
+      );
     }
   }
 
@@ -153,21 +192,49 @@ export function BlogAdminConsole({ initialPosts = [] }: { initialPosts?: PublicB
         </CardHeader>
         <CardContent>
           <form className="grid gap-4" onSubmit={submit}>
-            <Input value={form.title} onChange={(event) => update("title", event.target.value)} placeholder="Post title" />
-            <Input value={form.categoryName} onChange={(event) => update("categoryName", event.target.value)} placeholder="Category" />
+            <Input
+              value={form.title}
+              onChange={(event) => update("title", event.target.value)}
+              placeholder="Post title"
+            />
+            <Input
+              value={form.categoryName}
+              onChange={(event) => update("categoryName", event.target.value)}
+              placeholder="Category"
+            />
             <div className="grid gap-2">
-              <Input value={form.image} onChange={(event) => update("image", event.target.value)} placeholder="Cover image URL" />
+              <Input
+                value={form.image}
+                onChange={(event) => update("image", event.target.value)}
+                placeholder="Cover image URL"
+              />
               <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-[hsl(var(--border))] p-3 text-sm font-semibold text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]/40">
-                {uploadingImage ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+                {uploadingImage ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Upload className="size-4" />
+                )}
                 {uploadingImage ? "Uploading image..." : "Upload cover image"}
                 <input
                   type="file"
                   accept="image/*"
                   disabled={uploadingImage}
                   className="sr-only"
-                  onChange={(event) => void uploadImage(event.target.files?.[0] ?? null)}
+                  onChange={(event) =>
+                    void uploadImage(event.target.files?.[0] ?? null)
+                  }
                 />
               </label>
+              {form.image ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => update("image", "")}
+                >
+                  <X className="size-4" />
+                  Remove cover image
+                </Button>
+              ) : null}
             </div>
             <textarea
               value={form.excerpt}
@@ -202,7 +269,11 @@ export function BlogAdminConsole({ initialPosts = [] }: { initialPosts?: PublicB
                 </Button>
               ) : null}
             </div>
-            {message ? <p className="text-sm text-[hsl(var(--muted-foreground))]">{message}</p> : null}
+            {message ? (
+              <p className="text-sm text-[hsl(var(--muted-foreground))]">
+                {message}
+              </p>
+            ) : null}
           </form>
         </CardContent>
       </Card>
@@ -213,48 +284,67 @@ export function BlogAdminConsole({ initialPosts = [] }: { initialPosts?: PublicB
         </CardHeader>
         <CardContent className="grid gap-3">
           {posts.map((post) => (
-            <div key={post.slug} className="rounded-md border border-[hsl(var(--border))] p-4">
+            <div
+              key={post.slug}
+              className="rounded-md border border-[hsl(var(--border))] p-4"
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 gap-3">
                   <div className="relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-[hsl(var(--muted))]">
                     {post.image ? (
-                      <SafeImage src={post.image} alt="" fill sizes="56px" className="object-cover" />
+                      <SafeImage
+                        src={post.image}
+                        alt=""
+                        fill
+                        sizes="56px"
+                        className="object-cover"
+                      />
                     ) : (
                       <ImageIcon className="size-5 text-[hsl(var(--muted-foreground))]" />
                     )}
                   </div>
                   <div className="min-w-0">
-                  <p className="font-semibold">{post.title}</p>
-                  <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
-                    {post.categoryName ?? "Platform Updates"} - {post.published ? "Published" : "Draft"}
-                  </p>
+                    <p className="font-semibold">{post.title}</p>
+                    <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+                      {post.categoryName ?? "Platform Updates"} -{" "}
+                      {post.published ? "Published" : "Draft"}
+                    </p>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge className={post.published ? "border-[hsl(var(--primary))]/35 text-[hsl(var(--primary))]" : ""}>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    className={
+                      post.published
+                        ? "border-[hsl(var(--primary))]/35 text-[hsl(var(--primary))]"
+                        : ""
+                    }
+                  >
                     {post.published ? "published" : "draft"}
                   </Badge>
-                  <Button asChild size="sm" variant="outline">
-                    <Link href={`/blog/${post.slug}`} target="_blank">
-                      <ExternalLink className="size-4" />
-                      View
-                    </Link>
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => startEdit(post)}>
-                    <Pencil className="size-4" />
-                    Edit
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => void deletePost(post)}>
-                    <Trash2 className="size-4" />
-                    Delete
-                  </Button>
+                  <AdminActionMenu label={`Actions for ${post.title}`}>
+                    <Button asChild size="sm" variant="ghost" className="w-full justify-start">
+                      <Link href={`/blog/${post.slug}`} target="_blank">
+                        <ExternalLink className="size-4" />
+                        View
+                      </Link>
+                    </Button>
+                    <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => startEdit(post)}>
+                      <Pencil className="size-4" />
+                      Edit
+                    </Button>
+                    <Button size="sm" variant="ghost" className="w-full justify-start text-[hsl(var(--destructive))]" onClick={() => void deletePost(post)}>
+                      <Trash2 className="size-4" />
+                      Delete
+                    </Button>
+                  </AdminActionMenu>
                 </div>
               </div>
             </div>
           ))}
           {posts.length === 0 ? (
             <div className="rounded-md border border-dashed border-[hsl(var(--border))] p-8 text-center text-sm text-[hsl(var(--muted-foreground))]">
-              No blog posts yet. Create the first public blog, news or information post.
+              No blog posts yet. Create the first public blog, news or
+              information post.
             </div>
           ) : null}
         </CardContent>

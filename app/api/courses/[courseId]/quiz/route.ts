@@ -3,7 +3,13 @@ import Course from "@/models/Course";
 import Enrollment from "@/models/Enrollment";
 import WorkspaceRecord from "@/models/WorkspaceRecord";
 import { buildCourseStructure } from "@/lib/learning-engine";
-import { jsonError, jsonOk, mongoIdOrSlug, readJson, requireMongo } from "@/lib/mongo-api";
+import {
+  jsonError,
+  jsonOk,
+  mongoIdOrSlug,
+  readJson,
+  requireMongo
+} from "@/lib/mongo-api";
 
 const PASSING_SCORE = 75;
 
@@ -22,9 +28,11 @@ function fallbackQuestions(course: {
 }) {
   const seeds = [
     ...(course.outcomes ?? []),
-    ...((course.modules ?? []).map((module) => module.title))
+    ...(course.modules ?? []).map((module) => module.title)
   ].slice(0, 6);
-  const source = seeds.length ? seeds : ["core concept", "practical workflow", "final outcome"];
+  const source = seeds.length
+    ? seeds
+    : ["core concept", "practical workflow", "final outcome"];
 
   return source.map((seed, index) => ({
     id: `q-${index + 1}`,
@@ -39,22 +47,45 @@ function fallbackQuestions(course: {
   }));
 }
 
-function buildQuestions(course: Record<string, unknown>, lessonKey?: string): QuizQuestion[] {
+function buildQuestions(
+  course: Record<string, unknown>,
+  lessonKey?: string
+): QuizQuestion[] {
   const structure = buildCourseStructure(course);
-  const lesson = lessonKey ? structure.flatLessons.find((item: { key: string }) => item.key === lessonKey) : null;
+  const lesson = lessonKey
+    ? structure.flatLessons.find(
+        (item: { key: string }) => item.key === lessonKey
+      )
+    : null;
 
   if (lesson?.quizQuestions?.length) {
-    return lesson.quizQuestions.map((question: { id?: string; question: string; options: string[]; correctIndex: number; explanation?: string }, index: number) => ({
-      id: question.id || `q-${index + 1}`,
-      question: question.question,
-      options: question.options,
-      correctIndex: Math.min(question.options.length - 1, Math.max(0, Number(question.correctIndex ?? 0))),
-      explanation: question.explanation ?? ""
-    }));
+    return lesson.quizQuestions.map(
+      (
+        question: {
+          id?: string;
+          question: string;
+          options: string[];
+          correctIndex: number;
+          explanation?: string;
+        },
+        index: number
+      ) => ({
+        id: question.id || `q-${index + 1}`,
+        question: question.question,
+        options: question.options,
+        correctIndex: Math.min(
+          question.options.length - 1,
+          Math.max(0, Number(question.correctIndex ?? 0))
+        ),
+        explanation: question.explanation ?? ""
+      })
+    );
   }
 
   const moduleTitle = lesson?.moduleTitle;
-  const moduleSeed = moduleTitle ? [{ title: moduleTitle }] : (course.modules as { title: string }[] | undefined);
+  const moduleSeed = moduleTitle
+    ? [{ title: moduleTitle }]
+    : (course.modules as { title: string }[] | undefined);
 
   return fallbackQuestions({
     title: String(course.title ?? "Course"),
@@ -76,51 +107,94 @@ function normalizeAnswers(input: unknown, questions: { id: string }[]) {
   return questions.map(() => Number.NaN);
 }
 
-export async function GET(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ courseId: string }> }
+) {
   try {
     await requireMongo();
     const { courseId } = await params;
-    const lessonKey = new URL(request.url).searchParams.get("lessonKey") ?? undefined;
-    const course = await Course.findOne(mongoIdOrSlug(courseId)).select("title slug outcomes modules").lean();
+    const lessonKey =
+      new URL(request.url).searchParams.get("lessonKey") ?? undefined;
+    const course = await Course.findOne(mongoIdOrSlug(courseId))
+      .select("title slug outcomes modules")
+      .lean();
     if (!course) return jsonOk({ error: "Course not found." }, 404);
 
-    return jsonOk({ courseTitle: course.title, passingScore: PASSING_SCORE, questions: buildQuestions(course, lessonKey) });
+    return jsonOk({
+      courseTitle: course.title,
+      passingScore: PASSING_SCORE,
+      questions: buildQuestions(course, lessonKey)
+    });
   } catch (error) {
     return jsonError(error);
   }
 }
 
-export async function POST(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ courseId: string }> }
+) {
   try {
     await requireMongo();
     const session = await auth();
-    if (!session?.user) return jsonOk({ error: "Authentication required." }, 401);
+    if (!session?.user)
+      return jsonOk({ error: "Authentication required." }, 401);
+    if (!session.user.email) {
+      return jsonOk({ error: "A verified account email is required." }, 401);
+    }
 
     const { courseId } = await params;
     const body = await readJson(request);
-    const course = await Course.findOne(mongoIdOrSlug(courseId)).select("_id title slug outcomes modules").lean();
+    const course = await Course.findOne(mongoIdOrSlug(courseId))
+      .select("_id title slug outcomes modules")
+      .lean();
     if (!course) return jsonOk({ error: "Course not found." }, 404);
 
-    const questions = buildQuestions(course, typeof body.lessonKey === "string" ? body.lessonKey : undefined);
+    const lessonKey =
+      typeof body.lessonKey === "string" ? body.lessonKey.trim() : "";
+    const structure = buildCourseStructure(course);
+    const lesson = lessonKey
+      ? structure.flatLessons.find(
+          (item: { key: string; type: string }) =>
+            item.key === lessonKey && item.type === "quiz"
+        )
+      : null;
+    if (lessonKey && !lesson) {
+      return jsonOk({ error: "Quiz lesson not found in this course." }, 404);
+    }
+
+    const questions = buildQuestions(course, lesson?.key);
     const answers = normalizeAnswers(body.answers, questions);
     const correct = questions.reduce(
       (total: number, question: QuizQuestion, index: number) =>
         total + (Number(answers[index]) === question.correctIndex ? 1 : 0),
       0
     );
-    const score = questions.length ? Math.round((correct / questions.length) * 100) : 0;
-    const existingEnrollment = await Enrollment.findOne({ courseId: course._id, learnerEmail: session.user.email }).lean();
-    const nextProgress = Math.max(Number(existingEnrollment?.progressPercent ?? 0), score >= PASSING_SCORE ? Number(existingEnrollment?.progressPercent ?? 0) : Math.round(score / 2));
+    const score = questions.length
+      ? Math.round((correct / questions.length) * 100)
+      : 0;
+    const learnerEmail = session.user.email.toLowerCase();
+    const existingEnrollment = await Enrollment.findOne({
+      courseId: course._id,
+      learnerEmail
+    }).lean();
+    const nextProgress = Math.max(
+      Number(existingEnrollment?.progressPercent ?? 0),
+      score >= PASSING_SCORE
+        ? Number(existingEnrollment?.progressPercent ?? 0)
+        : Math.round(score / 2)
+    );
     const passed = score >= PASSING_SCORE;
 
     await Promise.all([
       Enrollment.findOneAndUpdate(
-        { courseId: course._id, learnerEmail: session.user.email },
+        { courseId: course._id, learnerEmail },
         {
           courseId: course._id,
           userId: session.user.id,
           learnerName: session.user.name ?? "Learner",
-          learnerEmail: session.user.email,
+          learnerEmail,
           progressPercent: nextProgress,
           status: nextProgress >= 100 ? "completed" : "active"
         },
@@ -128,15 +202,23 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       ),
       WorkspaceRecord.create({
         userId: session.user.id,
-        userEmail: session.user.email,
+        userEmail: learnerEmail,
         role: session.user.role,
-        pathname: `/dashboard/learning/${course.slug}/quiz`,
+        pathname: `/courses/${course.slug}`,
         module: "quiz",
         title: `${course.title} quiz attempt`,
         description: `Quiz score ${score}%`,
         kind: "quiz_attempt",
         status: passed ? "approved" : "needs_review",
-        metadata: { score, correct, total: questions.length }
+        metadata: {
+          courseId: String(course._id),
+          lessonKey: lesson?.key ?? "course-final",
+          score,
+          correct,
+          total: questions.length,
+          passingScore: PASSING_SCORE,
+          passed
+        }
       })
     ]);
 
@@ -149,7 +231,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
         passed,
         corrections: questions.map((question: QuizQuestion, index: number) => ({
           id: question.id,
-          selectedIndex: Number.isFinite(answers[index]) ? answers[index] : null,
+          selectedIndex: Number.isFinite(answers[index])
+            ? answers[index]
+            : null,
           correctIndex: question.correctIndex,
           correctAnswer: question.options[question.correctIndex],
           explanation: question.explanation ?? ""

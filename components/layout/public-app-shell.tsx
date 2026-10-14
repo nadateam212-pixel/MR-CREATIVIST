@@ -20,18 +20,20 @@ import {
   LayoutDashboard,
   MessageSquare,
   Newspaper,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Search,
   ShoppingBag,
   ShoppingCart,
   Sparkles,
   User,
-  Users,
-  X
+  Users
 } from "lucide-react";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { LanguageCurrencySettings } from "@/components/layout/language-currency-settings";
 import { MarketingFooter } from "@/components/layout/marketing-footer";
+import { ContextualSearch } from "@/components/layout/contextual-search";
 import { ModeToggle } from "@/components/mode-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,15 +44,55 @@ import { cn } from "@/lib/utils";
 
 const tools = [
   { href: "/", labelKey: "nav.home", fallback: "Home", icon: Home },
-  { href: "/courses", labelKey: "nav.courses", fallback: "Courses", icon: GraduationCap },
-  { href: "/freelancers", labelKey: "nav.freelancers", fallback: "Freelancers", icon: Users },
-  { href: "/marketplace", labelKey: "nav.marketplace", fallback: "Marketplace", icon: ShoppingBag },
-  { href: "/business-directory", labelKey: "nav.businesses", fallback: "Businesses", icon: Building2 },
-  { href: "/jobs", labelKey: "nav.jobs", fallback: "Jobs", icon: BriefcaseBusiness },
+  {
+    href: "/courses",
+    labelKey: "nav.courses",
+    fallback: "Courses",
+    icon: GraduationCap
+  },
+  {
+    href: "/freelancers",
+    labelKey: "nav.freelancers",
+    fallback: "Freelancers",
+    icon: Users
+  },
+  {
+    href: "/marketplace",
+    labelKey: "nav.marketplace",
+    fallback: "Marketplace",
+    icon: ShoppingBag
+  },
+  {
+    href: "/business-directory",
+    labelKey: "nav.businesses",
+    fallback: "Businesses",
+    icon: Building2
+  },
+  {
+    href: "/jobs",
+    labelKey: "nav.jobs",
+    fallback: "Jobs",
+    icon: BriefcaseBusiness
+  },
   { href: "/blog", labelKey: "nav.blogs", fallback: "Blogs", icon: Newspaper },
-  { href: "/ai-tools", labelKey: "nav.aiTools", fallback: "AI Tools", icon: Bot },
-  { href: "/messages", labelKey: "nav.messages", fallback: "Messages", icon: MessageSquare },
-  { href: "/support", labelKey: "nav.support", fallback: "Support", icon: Headphones },
+  {
+    href: "/ai-tools",
+    labelKey: "nav.aiTools",
+    fallback: "AI Tools",
+    icon: Bot
+  },
+  {
+    href: "/messages",
+    labelKey: "nav.messages",
+    fallback: "Messages",
+    icon: MessageSquare
+  },
+  {
+    href: "/support",
+    labelKey: "nav.support",
+    fallback: "Support",
+    icon: Headphones
+  },
   { href: "/profile", labelKey: "nav.profile", fallback: "Profile", icon: User }
 ];
 
@@ -64,27 +106,84 @@ const activityItems = [
 
 const mobileNavItems = [
   { href: "/", labelKey: "nav.home", fallback: "Home", icon: Home },
-  { href: "/courses", labelKey: "nav.courses", fallback: "Courses", icon: GraduationCap },
-  { href: "/jobs", labelKey: "nav.jobs", fallback: "Jobs", icon: BriefcaseBusiness },
-  { href: "/marketplace", labelKey: "nav.marketplace", fallback: "Marketplace", icon: ShoppingBag },
+  {
+    href: "/courses",
+    labelKey: "nav.courses",
+    fallback: "Learn",
+    icon: GraduationCap
+  },
+  {
+    href: "/marketplace",
+    labelKey: "nav.marketplace",
+    fallback: "Market",
+    icon: ShoppingBag
+  },
+  {
+    href: "/jobs",
+    labelKey: "nav.jobs",
+    fallback: "Work",
+    icon: BriefcaseBusiness
+  },
   { href: "/profile", labelKey: "nav.profile", fallback: "Profile", icon: User }
 ];
 
 const mobileNavLabels: Record<string, string> = {
   "/": "Home",
-  "/courses": "Courses",
-  "/jobs": "Jobs",
+  "/courses": "Learn",
   "/marketplace": "Market",
+  "/jobs": "Work",
   "/profile": "Profile"
 };
 
+function mobilePageName(pathname: string) {
+  if (pathname === "/") return "Home";
+  if (pathname.startsWith("/courses")) return "Courses";
+  if (pathname.startsWith("/marketplace")) return "Marketplace";
+  if (pathname.startsWith("/jobs")) return "Jobs";
+  if (pathname.startsWith("/ai-tools")) return "MR Creativist AI";
+  if (pathname.startsWith("/profile")) return "My Profile";
+  if (pathname.startsWith("/freelancers")) return "Freelancers";
+  if (pathname.startsWith("/business-directory")) return "Businesses";
+  return "MR Creativist";
+}
+
 const createItems = [
-  { href: "/instructor/courses/create", label: "Create Course", helper: "Publish lessons and learning content", icon: GraduationCap },
-  { href: "/seller/products/create", label: "Add Product", helper: "Sell digital or physical products", icon: ShoppingBag },
-  { href: "/freelancer/gigs", label: "Create Gig", helper: "Offer services to clients", icon: Sparkles },
-  { href: "/admin/jobs", label: "Post Job", helper: "Publish hiring opportunities", icon: BriefcaseBusiness },
-  { href: "/seller/shop", label: "Business Listing", helper: "Manage your public storefront", icon: Building2 },
-  { href: "/studio", label: "Creator Studio", helper: "Manage everything you publish", icon: Bot }
+  {
+    href: "/instructor/courses/create",
+    label: "Create Course",
+    helper: "Publish lessons and learning content",
+    icon: GraduationCap
+  },
+  {
+    href: "/seller/products/create",
+    label: "Add Product",
+    helper: "Sell digital or physical products",
+    icon: ShoppingBag
+  },
+  {
+    href: "/freelancer/gigs",
+    label: "Create Gig",
+    helper: "Offer services to clients",
+    icon: Sparkles
+  },
+  {
+    href: "/studio/jobs",
+    label: "Post Job",
+    helper: "Publish hiring opportunities",
+    icon: BriefcaseBusiness
+  },
+  {
+    href: "/seller/shop",
+    label: "Business Listing",
+    helper: "Manage your public storefront",
+    icon: Building2
+  },
+  {
+    href: "/studio",
+    label: "Creator Studio",
+    helper: "Manage everything you publish",
+    icon: Bot
+  }
 ];
 
 function initials(value?: string | null) {
@@ -113,8 +212,12 @@ function CreateActionsPanel({ onSelect }: { onSelect?: () => void }) {
               <Icon className="size-5" />
             </span>
             <span className="min-w-0">
-              <span className="block truncate text-sm font-black text-[hsl(var(--foreground))]">{item.label}</span>
-              <span className="mt-0.5 block truncate text-xs font-semibold text-[hsl(var(--muted-foreground))]">{item.helper}</span>
+              <span className="block truncate text-sm font-black text-[hsl(var(--foreground))]">
+                {item.label}
+              </span>
+              <span className="mt-0.5 hidden truncate text-xs font-semibold text-[hsl(var(--muted-foreground))] sm:block">
+                {item.helper}
+              </span>
             </span>
             <ChevronDown className="-rotate-90 size-4 text-[hsl(var(--muted-foreground))]" />
           </Link>
@@ -127,78 +230,42 @@ function CreateActionsPanel({ onSelect }: { onSelect?: () => void }) {
 function MobileBottomNav() {
   const pathname = usePathname();
   const { t } = useI18n();
-  const [createOpen, setCreateOpen] = useState(false);
 
   return (
-    <>
-      {createOpen ? (
-        <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm lg:hidden" onClick={() => setCreateOpen(false)}>
-          <div
-            className="absolute inset-x-2 bottom-[5.5rem] overflow-hidden rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3 shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 grid border-t border-[hsl(var(--border))] bg-[hsl(var(--card))]/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl shadow-black/10 backdrop-blur-xl lg:hidden"
+      style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}
+    >
+      {mobileNavItems.map((item) => {
+        const Icon = item.icon;
+        const active =
+          pathname === item.href ||
+          (item.href !== "/" && pathname.startsWith(item.href));
+
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            className={cn(
+              "flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-md px-1 text-[10px] font-black leading-none transition-colors",
+              active
+                ? "bg-[hsl(var(--primary))]/10 text-[hsl(var(--primary))]"
+                : "text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--foreground))]"
+            )}
           >
-            <div className="mb-2 flex items-center justify-between px-1">
-              <div>
-                <p className="text-base font-black">Create / Post</p>
-                <p className="text-xs font-semibold text-[hsl(var(--muted-foreground))]">Choose what you want to publish.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                className="grid size-9 place-items-center rounded-md border border-[hsl(var(--border))] text-[hsl(var(--foreground))]"
-                aria-label="Close create menu"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-            <CreateActionsPanel onSelect={() => setCreateOpen(false)} />
-          </div>
-        </div>
-      ) : null}
-
-      <nav
-        className="fixed inset-x-0 bottom-0 z-40 grid border-t border-[hsl(var(--border))] bg-[hsl(var(--card))]/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl shadow-black/10 backdrop-blur-xl lg:hidden"
-        style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}
-      >
-        {mobileNavItems.map((item, index) => {
-          const Icon = item.icon;
-          const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
-
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              style={{ gridColumn: index < 2 ? index + 1 : index + 2 }}
-              className={cn(
-                "flex min-h-12 min-w-0 flex-col items-center justify-center gap-1 rounded-md px-1 text-[10px] font-black leading-none transition-colors",
-                active
-                  ? "bg-[hsl(var(--primary))]/10 text-[hsl(var(--primary))]"
-                  : "text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--foreground))]"
-              )}
-            >
-              <Icon className="size-5 shrink-0" />
-              <span className="max-w-full truncate">{mobileNavLabels[item.href] ?? t(item.labelKey, item.fallback).split(" ")[0]}</span>
-            </Link>
-          );
-        })}
-        <button
-          type="button"
-          onClick={() => setCreateOpen((current) => !current)}
-          className="absolute left-1/2 top-1 grid size-14 -translate-x-1/2 -translate-y-4 place-items-center rounded-full border-4 border-[hsl(var(--background))] bg-[hsl(var(--primary))] text-[hsl(var(--primary-foreground))] shadow-2xl"
-          aria-label="Create or post"
-        >
-          <Plus className="size-7" />
-        </button>
-      </nav>
-    </>
+            <Icon className="size-5 shrink-0" />
+            <span className="max-w-full truncate">
+              {mobileNavLabels[item.href] ??
+                t(item.labelKey, item.fallback).split(" ")[0]}
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
-export function PublicAppShell({
-  children
-}: {
-  children: React.ReactNode;
-}) {
+export function PublicAppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data: session } = useSession();
   const user = session?.user;
@@ -209,9 +276,29 @@ export function PublicAppShell({
   const [createOpen, setCreateOpen] = useState(false);
   const [messageCount, setMessageCount] = useState(0);
   const [notificationCount, setNotificationCount] = useState(0);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const activityMenuRef = useRef<HTMLDivElement | null>(null);
   const createMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () =>
+        setSidebarCollapsed(
+          window.localStorage.getItem("mrc:sidebar-collapsed") === "1"
+        ),
+      0
+    );
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  function toggleSidebar() {
+    setSidebarCollapsed((current) => {
+      const next = !current;
+      window.localStorage.setItem("mrc:sidebar-collapsed", next ? "1" : "0");
+      return next;
+    });
+  }
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -227,15 +314,27 @@ export function PublicAppShell({
     function closeOpenMenus(event: PointerEvent) {
       const target = event.target as Node;
 
-      if (profileOpen && profileMenuRef.current && !profileMenuRef.current.contains(target)) {
+      if (
+        profileOpen &&
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(target)
+      ) {
         setProfileOpen(false);
       }
 
-      if (activityOpen && activityMenuRef.current && !activityMenuRef.current.contains(target)) {
+      if (
+        activityOpen &&
+        activityMenuRef.current &&
+        !activityMenuRef.current.contains(target)
+      ) {
         setActivityOpen(false);
       }
 
-      if (createOpen && createMenuRef.current && !createMenuRef.current.contains(target)) {
+      if (
+        createOpen &&
+        createMenuRef.current &&
+        !createMenuRef.current.contains(target)
+      ) {
         setCreateOpen(false);
       }
     }
@@ -276,8 +375,12 @@ export function PublicAppShell({
           fetch("/api/notifications?summary=1", { cache: "no-store" })
         ]);
         const [messagesPayload, notificationsPayload] = await Promise.all([
-          messagesResponse.ok ? messagesResponse.json() : Promise.resolve({ unreadCount: 0 }),
-          notificationsResponse.ok ? notificationsResponse.json() : Promise.resolve({ unreadCount: 0 })
+          messagesResponse.ok
+            ? messagesResponse.json()
+            : Promise.resolve({ unreadCount: 0 }),
+          notificationsResponse.ok
+            ? notificationsResponse.json()
+            : Promise.resolve({ unreadCount: 0 })
         ]);
         if (!cancelled) {
           setMessageCount(Number(messagesPayload.unreadCount ?? 0));
@@ -302,47 +405,118 @@ export function PublicAppShell({
 
   return (
     <div className="public-theme-shell min-h-screen overflow-x-hidden bg-[hsl(var(--background))] pb-20 text-[hsl(var(--foreground))] lg:pb-0">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 border-r border-[hsl(var(--border))] bg-[hsl(var(--card))] lg:block">
+      <aside
+        className={cn(
+          "fixed inset-y-0 left-0 z-40 hidden border-r border-[hsl(var(--border))] bg-[hsl(var(--card))] transition-[width] lg:block",
+          sidebarCollapsed ? "w-20" : "w-64"
+        )}
+      >
+        <Button
+          type="button"
+          size="icon"
+          variant="outline"
+          onClick={toggleSidebar}
+          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          className="absolute -right-4 top-24 z-10 size-8 rounded-full bg-[hsl(var(--card))]"
+        >
+          {sidebarCollapsed ? (
+            <PanelLeftOpen className="size-4" />
+          ) : (
+            <PanelLeftClose className="size-4" />
+          )}
+        </Button>
         <div className="flex h-full flex-col">
-          <Link href="/" className="flex items-center gap-3 px-5 py-7" aria-label={`${brand.name} home`}>
+          <Link
+            href="/"
+            className={cn(
+              "flex items-center gap-3 py-7",
+              sidebarCollapsed ? "justify-center px-2" : "px-5"
+            )}
+            aria-label={`${brand.name} home`}
+          >
             <span
               className="relative flex size-16 shrink-0 overflow-hidden rounded-md bg-white p-1 shadow-lg"
               style={{ boxShadow: "0 16px 45px hsl(var(--primary) / 0.1)" }}
             >
-              <Image src={brand.logo} alt={brand.name} fill sizes="64px" className="object-contain p-1" priority />
+              <Image
+                src={brand.logo}
+                alt={brand.name}
+                fill
+                sizes="64px"
+                className="object-contain p-1"
+                priority
+              />
             </span>
-            <span className="min-w-0">
-              <span className="block truncate text-lg font-black uppercase tracking-wide">MR CREATIVIST</span>
-              <span className="mt-1 block text-[0.65rem] font-bold uppercase tracking-[0.22em] text-[hsl(var(--muted-foreground))]">Create. Learn. Sell.</span>
+            <span className={sidebarCollapsed ? "sr-only" : "min-w-0"}>
+              <span className="block truncate text-lg font-black uppercase tracking-wide">
+                MR CREATIVIST
+              </span>
+              <span className="mt-1 block text-[0.65rem] font-bold uppercase tracking-[0.22em] text-[hsl(var(--muted-foreground))]">
+                Create. Learn. Sell.
+              </span>
             </span>
           </Link>
 
-          <nav className="flex-1 overflow-y-auto px-3 pb-4">
+          <nav
+            className={cn(
+              "flex-1 overflow-y-auto pb-4",
+              sidebarCollapsed ? "px-2" : "px-3"
+            )}
+          >
             <div className="grid gap-1">
               {tools.map((item) => {
                 const Icon = item.icon;
-                const active = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
+                const active =
+                  pathname === item.href ||
+                  (item.href !== "/" && pathname.startsWith(item.href));
 
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    style={active ? { background: "var(--gradient-primary)", boxShadow: "0 14px 32px hsl(var(--primary) / 0.22)", color: "#fff" } : undefined}
+                    style={
+                      active
+                        ? {
+                            background: "var(--gradient-primary)",
+                            boxShadow: "0 14px 32px hsl(var(--primary) / 0.22)",
+                            color: "#fff"
+                          }
+                        : undefined
+                    }
                     className={cn(
                       "flex h-11 items-center gap-3 rounded-md px-3 text-sm font-semibold transition-colors",
+                      sidebarCollapsed && "justify-center px-2",
                       active
                         ? "text-white"
                         : "text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))] hover:text-[hsl(var(--foreground))]"
                     )}
+                    title={
+                      sidebarCollapsed
+                        ? t(item.labelKey, item.fallback)
+                        : undefined
+                    }
+                    aria-label={
+                      sidebarCollapsed
+                        ? t(item.labelKey, item.fallback)
+                        : undefined
+                    }
                   >
                     <Icon className="size-5" />
-                    {t(item.labelKey, item.fallback)}
+                    <span className={sidebarCollapsed ? "sr-only" : undefined}>
+                      {t(item.labelKey, item.fallback)}
+                    </span>
                   </Link>
                 );
               })}
             </div>
 
-            <div className="mt-5 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted))]/40 p-3">
+            <div
+              className={cn(
+                "mt-5 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted))]/40 p-3",
+                sidebarCollapsed && "hidden"
+              )}
+            >
               <p className="mb-3 text-xs font-black uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]">
                 {t("settings.languageCurrency")}
               </p>
@@ -350,38 +524,74 @@ export function PublicAppShell({
             </div>
           </nav>
 
-          <div className="border-t border-[hsl(var(--border))] p-4">
+          <div
+            className={cn(
+              "border-t border-[hsl(var(--border))]",
+              sidebarCollapsed ? "p-2" : "p-4"
+            )}
+          >
             <Button
               asChild
               variant="outline"
-              className="w-full border-[hsl(var(--primary))]/35 bg-[hsl(var(--primary))]/10 text-[hsl(var(--foreground))] hover:bg-[hsl(var(--primary))]/20"
+              className={cn(
+                "w-full border-[hsl(var(--primary))]/35 bg-[hsl(var(--primary))]/10 text-[hsl(var(--foreground))] hover:bg-[hsl(var(--primary))]/20",
+                sidebarCollapsed && "px-2"
+              )}
             >
               <Link href="/profile">
-                {user ? <User className="size-4" /> : <Sparkles className="size-4" />}
-                {user ? "Profile" : t("nav.createProfile")}
+                {user ? (
+                  <User className="size-4" />
+                ) : (
+                  <Sparkles className="size-4" />
+                )}
+                <span className={sidebarCollapsed ? "sr-only" : undefined}>
+                  {user ? "Profile" : t("nav.createProfile")}
+                </span>
               </Link>
             </Button>
           </div>
         </div>
       </aside>
 
-      <div className="lg:pl-64">
+      <div
+        className={
+          sidebarCollapsed
+            ? "transition-[padding] lg:pl-20"
+            : "transition-[padding] lg:pl-64"
+        }
+      >
         <header className="sticky top-0 z-30 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-4 py-3 backdrop-blur-xl sm:px-6">
-          <div className="mx-auto flex w-full max-w-[100rem] items-center gap-3">
-            <Link href="/" className="relative flex size-11 shrink-0 overflow-hidden rounded-md bg-white p-1 lg:hidden">
-              <Image src={brand.logo} alt={brand.name} fill sizes="44px" className="object-contain p-1" />
+          <div className="mx-auto flex w-full max-w-[120rem] items-center gap-3">
+            <Link
+              href="/"
+              className="relative flex size-11 shrink-0 overflow-hidden rounded-md bg-white p-1 lg:hidden"
+            >
+              <Image
+                src={brand.logo}
+                alt={brand.name}
+                fill
+                sizes="44px"
+                className="object-contain p-1"
+              />
             </Link>
 
-            <form action="/search" className="relative min-w-0 flex-1">
-              <Search className="absolute left-4 top-1/2 size-5 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
-              <input
-                name="q"
-                placeholder={t("common.searchPlatform")}
-                className="h-11 w-full rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--card))] pl-12 pr-4 text-sm text-[hsl(var(--foreground))] outline-none placeholder:text-[hsl(var(--muted-foreground))] focus:border-[hsl(var(--primary))]"
-              />
-            </form>
+            <span className="mobile-page-heading min-w-0 flex-1 truncate text-base font-black text-[hsl(var(--foreground))] lg:hidden">
+              {mobilePageName(pathname)}
+            </span>
+
+            <ContextualSearch />
 
             <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+              <Button
+                asChild
+                size="icon"
+                variant="outline"
+                className="mobile-header-search border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] sm:hidden"
+              >
+                <Link href="/search" aria-label="Search">
+                  <Search className="size-4" />
+                </Link>
+              </Button>
               <div className="relative hidden sm:block" ref={createMenuRef}>
                 <Button
                   type="button"
@@ -402,7 +612,7 @@ export function PublicAppShell({
                 asChild
                 size="icon"
                 variant="outline"
-                className="relative border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]"
+                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] sm:inline-flex"
               >
                 <Link href="/marketplace/cart" aria-label="Shopping cart">
                   <ShoppingCart className="size-4" />
@@ -417,7 +627,7 @@ export function PublicAppShell({
                 asChild
                 size="icon"
                 variant="outline"
-                className="relative border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]"
+                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] sm:inline-flex"
               >
                 <Link href="/messages" aria-label="Messages">
                   <MessageSquare className="size-4" />
@@ -432,7 +642,7 @@ export function PublicAppShell({
                 asChild
                 size="icon"
                 variant="outline"
-                className="relative border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]"
+                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] sm:inline-flex"
               >
                 <Link href="/notifications" aria-label="Notifications">
                   <Bell className="size-4" />
@@ -453,20 +663,43 @@ export function PublicAppShell({
                     className="flex h-11 items-center gap-2 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-2 text-left hover:bg-[hsl(var(--muted))]"
                   >
                     <span className="relative flex size-8 items-center justify-center overflow-hidden rounded-full bg-[hsl(var(--primary))] text-xs font-black text-[hsl(var(--primary-foreground))]">
-                      {user.image ? <img src={user.image} alt={user.name ?? "Profile"} className="h-full w-full object-cover" referrerPolicy="no-referrer" /> : initials(user.name)}
+                      {user.image ? (
+                        <img
+                          src={user.image}
+                          alt={user.name ?? "Profile"}
+                          className="h-full w-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        initials(user.name)
+                      )}
                     </span>
-                    <span className="hidden max-w-28 truncate text-sm font-semibold sm:block">{user.name ?? "Profile"}</span>
+                    <span className="hidden max-w-28 truncate text-sm font-semibold sm:block">
+                      {user.name ?? "Profile"}
+                    </span>
                     <ChevronDown className="hidden size-4 text-[hsl(var(--muted-foreground))] sm:block" />
                   </button>
 
                   {profileOpen ? (
-                    <div className="absolute right-0 mt-2 w-56 overflow-hidden rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-2 shadow-2xl shadow-black/15">
+                    <div className="fixed inset-x-3 top-[4.5rem] z-50 overflow-hidden rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-2 shadow-2xl shadow-black/15 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 sm:mt-2 sm:w-56">
                       {[
-                        { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+                        {
+                          href: "/dashboard",
+                          label: "Dashboard",
+                          icon: LayoutDashboard
+                        },
                         { href: "/studio", label: "MrC. Studio", icon: Bot },
                         { href: "/profile", label: "Profile", icon: User },
-                        { href: "/messages", label: "Messages", icon: MessageSquare },
-                        { href: "/notifications", label: "Notifications", icon: Bell }
+                        {
+                          href: "/messages",
+                          label: "Messages",
+                          icon: MessageSquare
+                        },
+                        {
+                          href: "/notifications",
+                          label: "Notifications",
+                          icon: Bell
+                        }
                       ].map((item) => (
                         <Link
                           key={item.href}
@@ -521,12 +754,19 @@ export function PublicAppShell({
 
       <MobileBottomNav />
 
-      <div className="fixed bottom-24 right-5 z-50 hidden lg:block lg:bottom-5" ref={activityMenuRef}>
+      <div
+        className="fixed bottom-24 right-5 z-50 hidden lg:block lg:bottom-5"
+        ref={activityMenuRef}
+      >
         {activityOpen ? (
           <div className="mb-3 w-80 max-w-[calc(100vw-2.5rem)] rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 text-[hsl(var(--foreground))] shadow-2xl shadow-black/15">
             <div className="mb-3 flex items-center justify-between">
-              <p className="font-black uppercase tracking-wide">{t("common.liveActivity")}</p>
-              <Badge className="border-[hsl(var(--primary))] text-[hsl(var(--primary))]">{t("common.recent")}</Badge>
+              <p className="font-black uppercase tracking-wide">
+                {t("common.liveActivity")}
+              </p>
+              <Badge className="border-[hsl(var(--primary))] text-[hsl(var(--primary))]">
+                {t("common.recent")}
+              </Badge>
             </div>
             <div className="grid gap-2">
               {activityItems.map((item, index) => (
@@ -536,7 +776,9 @@ export function PublicAppShell({
                 >
                   <Clock3 className="mt-0.5 size-4 shrink-0 text-[hsl(var(--primary))]" />
                   <span>{item}</span>
-                  <span className="ml-auto shrink-0 text-xs text-[hsl(var(--muted-foreground))]">{index + 2}m</span>
+                  <span className="ml-auto shrink-0 text-xs text-[hsl(var(--muted-foreground))]">
+                    {index + 2}m
+                  </span>
                 </div>
               ))}
             </div>
@@ -546,7 +788,10 @@ export function PublicAppShell({
           type="button"
           onClick={() => setActivityOpen((current) => !current)}
           className="flex size-14 items-center justify-center rounded-full text-white"
-          style={{ background: "var(--gradient-primary)", boxShadow: "0 22px 55px hsl(var(--primary) / 0.25)" }}
+          style={{
+            background: "var(--gradient-primary)",
+            boxShadow: "0 22px 55px hsl(var(--primary) / 0.25)"
+          }}
           aria-label="Live activity"
         >
           <Sparkles className="size-6" />

@@ -60,7 +60,7 @@ export function RegisterForm({ callbackUrl = "", referral = "" }: { callbackUrl?
         return;
       }
 
-      toast.success("Account exists. Sign in to continue.");
+      toast.success(payload.existing ? "Account exists. Sign in to continue." : "Account created. Sign in to continue.");
       window.location.assign(`/login?callbackUrl=${encodeURIComponent(redirectTo)}`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Registration could not finish.");

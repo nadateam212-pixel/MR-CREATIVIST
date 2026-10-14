@@ -1,0 +1,4 @@
+import { requireMobileUser } from "@/lib/mobile-auth";
+import { jsonError, jsonOk, requireMongo } from "@/lib/mongo-api";
+import Course from "@/models/Course"; import Product from "@/models/Product"; import Order from "@/models/Order"; import Message from "@/models/Message";
+export async function GET(request: Request) { try { await requireMongo(); const user = await requireMobileUser(request); const [courses, products, orders, messages] = await Promise.all([Course.countDocuments({ instructorId: user.id, status: { $ne: "archived" } }), Product.countDocuments({ sellerId: user.id, status: { $ne: "archived" } }), Order.countDocuments({ $or: [{ buyerId: user.id }, { buyerEmail: user.email }] }), Message.countDocuments({ $or: [{ senderId: user.id }, { receiverId: user.id }] })]); return jsonOk({ metrics: { courses, products, orders, messages }, recent: [] }); } catch (error) { return jsonError(error); } }

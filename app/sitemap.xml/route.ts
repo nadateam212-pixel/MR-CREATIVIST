@@ -36,7 +36,11 @@ type SitemapRecord = {
   updatedAt?: string | Date;
 };
 
-export const revalidate = 3600;
+// The DirectAdmin build runs without production database credentials, so this
+// route must be rendered against the live database instead of being frozen at
+// build time with an empty dynamic catalog.
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 function escapeXml(value: string) {
   return value
@@ -112,7 +116,7 @@ export async function GET() {
       .map((freelancer: SitemapRecord) => `/freelancers/${freelancer.slug ?? freelancer.profileId ?? freelancer.id}`),
     ...jobs
       .filter((job: SitemapRecord) => Boolean(job.slug))
-      .map((job: SitemapRecord) => `/jobs?q=${encodeURIComponent(String(job.slug))}`),
+      .map((job: SitemapRecord) => `/jobs/${encodeURIComponent(String(job.slug))}`),
     ...shops
       .filter((shop: SitemapRecord) => Boolean(shop.slug))
       .map((shop: SitemapRecord) => `/business-directory?q=${encodeURIComponent(String(shop.slug))}`),

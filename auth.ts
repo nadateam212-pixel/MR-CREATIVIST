@@ -140,7 +140,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         if (!user || user.accountStatus === "suspended") return null;
         if (purpose === "register" && !previousUser?.emailVerifiedAt) {
-          void sendWelcomeEmail(user.email, user.name);
+          await sendWelcomeEmail(user.email, user.name);
         }
 
         return serializeUser(user);

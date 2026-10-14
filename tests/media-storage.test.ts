@@ -15,12 +15,12 @@ afterEach(async () => {
   }
 });
 
-describe("cPanel media storage", () => {
-  it("stores product images on cPanel media storage when configured", async () => {
-    tempDir = await mkdtemp(path.join(tmpdir(), "mrc-cpanel-media-"));
-    process.env.CPANEL_MEDIA_DIR = tempDir;
-    process.env.CPANEL_MEDIA_PUBLIC_URL = "/uploads";
-    process.env.PRODUCT_IMAGE_PROVIDER = "cpanel";
+describe("DirectAdmin media storage", () => {
+  it("stores product images on DirectAdmin media storage when configured", async () => {
+    tempDir = await mkdtemp(path.join(tmpdir(), "mrc-directadmin-media-"));
+    process.env.DIRECTADMIN_MEDIA_DIR = tempDir;
+    process.env.DIRECTADMIN_MEDIA_PUBLIC_URL = "/uploads";
+    process.env.PRODUCT_IMAGE_PROVIDER = "directadmin";
     delete process.env.CLOUDINARY_URL;
     delete process.env.CLOUDINARY_CLOUD_NAME;
     delete process.env.CLOUDINARY_API_KEY;
@@ -39,13 +39,15 @@ describe("cPanel media storage", () => {
       metadata: { source: "test" }
     });
 
-    expect(mediaProvidersStatus().cpanel).toBe(true);
-    expect(asset?.provider).toBe("cpanel");
+    expect(mediaProvidersStatus().directadmin).toBe(true);
+    expect(asset?.provider).toBe("directadmin");
     expect(asset?.url).toMatch(/^\/uploads\/product\/product-123\//);
     expect(asset?.thumbnailUrl).toBe(asset?.url);
     expect(asset?.metadata).not.toHaveProperty("diskPath");
 
-    const saved = await readFile(path.join(tempDir, asset?.providerAssetId ?? ""));
+    const saved = await readFile(
+      path.join(tempDir, asset?.providerAssetId ?? "")
+    );
     expect([...saved]).toEqual([1, 2, 3]);
   });
 });

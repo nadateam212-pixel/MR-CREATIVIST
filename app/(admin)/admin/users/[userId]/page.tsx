@@ -23,19 +23,22 @@ export default async function AdminUserDetailPage({ params }: { params: Promise<
   const user = await User.findById(userId).lean();
   if (!user) notFound();
 
-  const [enrollments, orders, transactions, walletRows] = await Promise.all([
+  const [enrollments, orders, transactions, completedWalletTransactions] = await Promise.all([
     Enrollment.find({ $or: [{ userId: user._id }, { learnerEmail: user.email }] }).sort({ createdAt: -1 }).limit(6).populate("courseId", "title slug").lean(),
     Order.find({ $or: [{ buyerId: user._id }, { buyerEmail: user.email }] }).sort({ createdAt: -1 }).limit(6).lean(),
     WalletTransaction.find({ $or: [{ userId: user._id }, { userEmail: user.email }] }).sort({ createdAt: -1 }).limit(8).lean(),
-    WalletTransaction.aggregate([
-      { $match: { userEmail: user.email, status: "completed" } },
-      { $group: { _id: { currency: "$currency", direction: "$direction" }, total: { $sum: "$amount" } } }
-    ])
+    WalletTransaction.find({ userEmail: user.email, status: "completed" })
+      .select("currency direction amount")
+      .lean()
   ]);
 
   const wallet = (currency: "FRW" | "USD") => {
-    const credit = Number(walletRows.find((row) => row._id.currency === currency && row._id.direction === "credit")?.total ?? 0);
-    const debit = Number(walletRows.find((row) => row._id.currency === currency && row._id.direction === "debit")?.total ?? 0);
+    const credit = completedWalletTransactions
+      .filter((row) => row.currency === currency && row.direction === "credit")
+      .reduce((total, row) => total + Number(row.amount ?? 0), 0);
+    const debit = completedWalletTransactions
+      .filter((row) => row.currency === currency && row.direction === "debit")
+      .reduce((total, row) => total + Number(row.amount ?? 0), 0);
     return Math.max(0, credit - debit);
   };
 

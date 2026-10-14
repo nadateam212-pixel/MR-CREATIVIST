@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { isValidObjectId } from "@/lib/sql-model";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { apiError, apiOk, ApiError } from "@/lib/api";
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     const body = requestSchema.parse(await request.json());
     if (body.action === "change_role" && !body.role) throw new ApiError("Choose a role for the selected users.", 400);
 
-    const ids = Array.from(new Set(body.userIds)).filter((id) => mongoose.isValidObjectId(id));
+    const ids = Array.from(new Set(body.userIds)).filter((id) => isValidObjectId(id));
     if (!ids.length) throw new ApiError("No valid users were selected.", 400);
 
     await connectMongoDB();

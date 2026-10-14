@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { isValidObjectId } from "@/lib/sql-model";
 import { auth } from "@/auth";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import connectMongoDB from "@/lib/mongodb";
@@ -10,7 +10,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ ses
     if (!session?.user) throw new ApiError("Unauthorized.", 401);
 
     const { sessionId } = await params;
-    if (!mongoose.Types.ObjectId.isValid(sessionId)) {
+    if (!isValidObjectId(sessionId)) {
       throw new ApiError("Session not found.", 404);
     }
 

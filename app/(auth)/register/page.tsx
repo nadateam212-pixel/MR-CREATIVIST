@@ -64,7 +64,7 @@ export default async function RegisterPage({
         </section>
 
         <section className="mx-auto flex min-h-screen w-full max-w-xl items-center lg:mt-0 lg:min-h-0">
-          <div className="rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 shadow-2xl shadow-black/10 backdrop-blur sm:p-8">
+          <div className="w-full rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 shadow-2xl shadow-black/10 backdrop-blur sm:p-8">
             <div className="mb-6 hidden text-center sm:block">
               <Rocket className="mx-auto mb-3 size-8 text-[hsl(var(--primary))]" />
               <h2 className="text-2xl font-black tracking-tight">Create account</h2>

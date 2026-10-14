@@ -6,13 +6,29 @@ import { redirect } from "next/navigation";
 import { signIn } from "@/auth";
 import { createAndSendAuthOtp, type AuthOtpPurpose } from "@/lib/auth-otp";
 import connectMongoDB from "@/lib/mongodb";
-import { createAndSendPasswordReset, resetPasswordWithToken } from "@/lib/password-reset";
+import {
+  createAndSendPasswordReset,
+  resetPasswordWithToken
+} from "@/lib/password-reset";
 import { rateLimit } from "@/lib/rate-limit";
-import { forgotPasswordSchema, loginSchema, registerSchema, resetPasswordSchema } from "@/lib/validations";
+import { envBoolean } from "@/lib/env";
+import {
+  forgotPasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema
+} from "@/lib/validations";
 import ReferralProfile from "@/models/ReferralProfile";
 import User from "@/models/User";
 
-const defaultValidatedRoles = ["client", "student", "instructor", "seller", "freelancer", "consultant"];
+const defaultValidatedRoles = [
+  "client",
+  "student",
+  "instructor",
+  "seller",
+  "freelancer",
+  "consultant"
+];
 
 export type FormState = {
   ok: boolean;
@@ -57,17 +73,28 @@ function normalizeReferralCode(value?: unknown) {
 }
 
 function referralCodeFor(email: string) {
-  const local = email.split("@")[0]?.replace(/[^a-z0-9]+/gi, "").slice(0, 8).toUpperCase() || "MRC";
+  const local =
+    email
+      .split("@")[0]
+      ?.replace(/[^a-z0-9]+/gi, "")
+      .slice(0, 8)
+      .toUpperCase() || "MRC";
   return `MRC-${local}`;
 }
 
-export async function loginAction(_state: FormState, formData: FormData): Promise<FormState> {
+export async function loginAction(
+  _state: FormState,
+  formData: FormData
+): Promise<FormState> {
   const raw = Object.fromEntries(formData);
   const callbackUrl = sanitizeRedirectTarget(raw.callbackUrl);
   const parsed = loginSchema.safeParse(raw);
 
   if (!parsed.success) {
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid login details." };
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Invalid login details."
+    };
   }
 
   const normalizedEmail = parsed.data.email.toLowerCase();
@@ -81,20 +108,30 @@ export async function loginAction(_state: FormState, formData: FormData): Promis
 
   try {
     await connectMongoDB();
-    const user = await User.findOne({ email: normalizedEmail }).select("+passwordHash _id name role accountStatus").lean();
+    const user = await User.findOne({ email: normalizedEmail })
+      .select("+passwordHash _id name role accountStatus")
+      .lean();
     if (!user?.passwordHash || user.accountStatus === "suspended") {
       return { ok: false, message: "Email or password is incorrect." };
     }
 
-    const validPassword = await bcrypt.compare(parsed.data.password, user.passwordHash);
+    const validPassword = await bcrypt.compare(
+      parsed.data.password,
+      user.passwordHash
+    );
     if (!validPassword) {
       return { ok: false, message: "Email or password is incorrect." };
     }
 
-    const role = String(user?.role ?? "client");
+    const role = String(user?.role ?? "client").toLowerCase();
+    const isAdmin = role === "admin";
 
-    if (role === "admin") {
-      redirectTo = callbackUrl.startsWith("/admin") ? callbackUrl : "/admin/dashboard";
+    if (isAdmin || !envBoolean("AUTH_REQUIRE_LOGIN_OTP", true)) {
+      redirectTo = isAdmin
+        ? callbackUrl.startsWith("/admin")
+          ? callbackUrl
+          : "/admin/dashboard"
+        : callbackUrl || "/dashboard";
       try {
         await signIn("credentials", {
           email: normalizedEmail,
@@ -122,26 +159,39 @@ export async function loginAction(_state: FormState, formData: FormData): Promis
       nextRedirect = `/verify-otp?email=${encodeURIComponent(normalizedEmail)}&mode=login&callbackUrl=${encodeURIComponent(redirectTo)}`;
     }
   } catch {
-    return { ok: false, message: "Sign in could not finish. Check your connection and try again." };
+    return {
+      ok: false,
+      message: "Sign in could not finish. Check your connection and try again."
+    };
   }
 
   redirect(nextRedirect);
 }
 
-export async function registerAction(_state: FormState, formData: FormData): Promise<FormState> {
+export async function registerAction(
+  _state: FormState,
+  formData: FormData
+): Promise<FormState> {
   const raw = Object.fromEntries(formData);
   const callbackUrl = sanitizeRedirectTarget(raw.callbackUrl);
   const redirectTo = callbackUrl || "/dashboard";
   const parsed = registerSchema.safeParse(raw);
 
   if (!parsed.success) {
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Invalid registration details." };
+    return {
+      ok: false,
+      message:
+        parsed.error.issues[0]?.message ?? "Invalid registration details."
+    };
   }
 
   const normalizedEmail = parsed.data.email.toLowerCase();
   const limit = rateLimit(`register:${normalizedEmail}`, 5, 60 * 60_000);
   if (!limit.success) {
-    return { ok: false, message: "Too many registration attempts. Try again later." };
+    return {
+      ok: false,
+      message: "Too many registration attempts. Try again later."
+    };
   }
 
   await connectMongoDB();
@@ -151,12 +201,20 @@ export async function registerAction(_state: FormState, formData: FormData): Pro
         .select("userId userEmail code")
         .lean()
     : null;
-  const existingUser = await User.findOne({ email: normalizedEmail }).select("+passwordHash emailVerifiedAt name").lean();
+  const existingUser = await User.findOne({ email: normalizedEmail })
+    .select("+passwordHash emailVerifiedAt name")
+    .lean();
 
   if (existingUser) {
     if (!existingUser.emailVerifiedAt && existingUser.passwordHash) {
-      const validPassword = await bcrypt.compare(parsed.data.password, existingUser.passwordHash);
+      const validPassword = await bcrypt.compare(
+        parsed.data.password,
+        existingUser.passwordHash
+      );
       if (validPassword) {
+        if (!envBoolean("AUTH_REQUIRE_REGISTRATION_OTP", true)) {
+          redirect(`/login?callbackUrl=${encodeURIComponent(redirectTo)}`);
+        }
         const otp = await createAndSendAuthOtp(normalizedEmail, "register", {
           userId: String(existingUser._id),
           name: existingUser.name
@@ -164,7 +222,9 @@ export async function registerAction(_state: FormState, formData: FormData): Pro
         if (!otp.delivery.ok) {
           return { ok: false, message: otp.delivery.message };
         }
-        redirect(`/verify-otp?email=${encodeURIComponent(normalizedEmail)}&mode=register&callbackUrl=${encodeURIComponent(redirectTo)}`);
+        redirect(
+          `/verify-otp?email=${encodeURIComponent(normalizedEmail)}&mode=register&callbackUrl=${encodeURIComponent(redirectTo)}`
+        );
       }
     }
 
@@ -196,32 +256,47 @@ export async function registerAction(_state: FormState, formData: FormData): Pro
         userId: user._id,
         userEmail: normalizedEmail,
         code: referralCodeFor(normalizedEmail),
-        commissionRate: 0.05,
+        commissionRate: 0.1,
         metadata: { source: "registration" }
       }
     },
     { upsert: true }
   );
 
+  if (!envBoolean("AUTH_REQUIRE_REGISTRATION_OTP", true)) {
+    redirect(`/login?callbackUrl=${encodeURIComponent(redirectTo)}`);
+  }
+
   const otp = await createAndSendAuthOtp(user.email, "register", {
     userId: String(user._id),
     name: user.name
   });
-  if (!otp.delivery.ok) {
-    return { ok: false, message: otp.delivery.message };
-  }
+  if (!otp.delivery.ok) return { ok: false, message: otp.delivery.message };
 
-  redirect(`/verify-otp?email=${encodeURIComponent(user.email)}&mode=register&callbackUrl=${encodeURIComponent(redirectTo)}`);
+  redirect(
+    `/verify-otp?email=${encodeURIComponent(user.email)}&mode=register&callbackUrl=${encodeURIComponent(redirectTo)}`
+  );
 }
 
-export async function verifyOtpAction(_state: OtpFormState, formData: FormData): Promise<OtpFormState> {
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+export async function verifyOtpAction(
+  _state: OtpFormState,
+  formData: FormData
+): Promise<OtpFormState> {
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase();
   const code = String(formData.get("code") ?? "").trim();
-  const purpose = (formData.get("mode") === "register" ? "register" : "login") as AuthOtpPurpose;
+  const purpose = (
+    formData.get("mode") === "register" ? "register" : "login"
+  ) as AuthOtpPurpose;
   const callbackUrl = sanitizeRedirectTarget(formData.get("callbackUrl"));
 
   if (!email || !/^\d{6}$/.test(code)) {
-    return { ok: false, email, message: "Enter the 6-digit OTP sent to your email." };
+    return {
+      ok: false,
+      email,
+      message: "Enter the 6-digit OTP sent to your email."
+    };
   }
 
   try {
@@ -233,10 +308,20 @@ export async function verifyOtpAction(_state: OtpFormState, formData: FormData):
     });
   } catch (error) {
     if (error instanceof AuthError) {
-      return { ok: false, email, message: "The OTP code is invalid or expired." };
+      return {
+        ok: false,
+        email,
+        message: "The OTP code is invalid or expired."
+      };
     }
 
-    throw error;
+    console.error("[auth:otp] Sign-in failed after OTP verification", error);
+    return {
+      ok: false,
+      email,
+      message:
+        "Your code was accepted, but the secure session could not start. Request a new OTP and try again."
+    };
   }
 
   let redirectTo = callbackUrl || "/dashboard";
@@ -245,7 +330,9 @@ export async function verifyOtpAction(_state: OtpFormState, formData: FormData):
     await connectMongoDB();
     const user = await User.findOne({ email }).select("role").lean();
     if (String(user?.role ?? "client") === "admin") {
-      redirectTo = callbackUrl.startsWith("/admin") ? callbackUrl : "/admin/dashboard";
+      redirectTo = callbackUrl.startsWith("/admin")
+        ? callbackUrl
+        : "/admin/dashboard";
     }
   } catch {
     redirectTo = callbackUrl || "/dashboard";
@@ -259,9 +346,16 @@ export async function verifyOtpAction(_state: OtpFormState, formData: FormData):
   };
 }
 
-export async function resendOtpAction(_state: OtpFormState, formData: FormData): Promise<OtpFormState> {
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const purpose = (formData.get("mode") === "register" ? "register" : "login") as AuthOtpPurpose;
+export async function resendOtpAction(
+  _state: OtpFormState,
+  formData: FormData
+): Promise<OtpFormState> {
+  const email = String(formData.get("email") ?? "")
+    .trim()
+    .toLowerCase();
+  const purpose = (
+    formData.get("mode") === "register" ? "register" : "login"
+  ) as AuthOtpPurpose;
 
   if (!email) {
     return { ok: false, message: "Email is required to resend the OTP." };
@@ -269,29 +363,47 @@ export async function resendOtpAction(_state: OtpFormState, formData: FormData):
 
   const limit = rateLimit(`resend-otp:${purpose}:${email}`, 3, 10 * 60_000);
   if (!limit.success) {
-    return { ok: false, email, message: "Too many OTP requests. Wait a few minutes and try again." };
-  }
-
-  await connectMongoDB();
-  const user = await User.findOne({ email }).select("_id name").lean();
-  if (!user) {
-    return { ok: false, email, message: "No account exists for this email." };
-  }
-
-  const otp = await createAndSendAuthOtp(email, purpose, {
-    userId: String(user._id),
-    name: user.name
-  });
-
-  if (!otp.delivery.ok) {
     return {
       ok: false,
       email,
-      message: otp.delivery.message
+      message: "Too many OTP requests. Wait a few minutes and try again."
     };
   }
 
-  return { ok: true, email, message: "A new OTP was sent to your email." };
+  try {
+    await connectMongoDB();
+    const user = await User.findOne({ email }).select("_id name").lean();
+    if (!user) {
+      return { ok: false, email, message: "No account exists for this email." };
+    }
+
+    const otp = await createAndSendAuthOtp(email, purpose, {
+      userId: String(user._id),
+      name: user.name
+    });
+
+    if (!otp.delivery.ok) {
+      return {
+        ok: false,
+        email,
+        message: otp.delivery.message
+      };
+    }
+
+    return {
+      ok: true,
+      email,
+      message: "A new OTP was accepted by the email provider."
+    };
+  } catch (error) {
+    console.error("[auth:otp] Resend request failed", error);
+    return {
+      ok: false,
+      email,
+      message:
+        "The email service could not process this OTP request. Refresh the page and try again."
+    };
+  }
 }
 
 export async function requestPasswordResetAction(
@@ -301,13 +413,20 @@ export async function requestPasswordResetAction(
   const parsed = forgotPasswordSchema.safeParse(Object.fromEntries(formData));
 
   if (!parsed.success) {
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Enter a valid email address." };
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Enter a valid email address."
+    };
   }
 
   const email = parsed.data.email.toLowerCase();
   const limit = rateLimit(`password-reset:${email}`, 4, 60 * 60_000);
   if (!limit.success) {
-    return { ok: false, email, message: "Too many reset requests. Try again later." };
+    return {
+      ok: false,
+      email,
+      message: "Too many reset requests. Try again later."
+    };
   }
 
   const result = await createAndSendPasswordReset(email);
@@ -335,10 +454,16 @@ export async function resetPasswordAction(
   const parsed = resetPasswordSchema.safeParse(Object.fromEntries(formData));
 
   if (!parsed.success) {
-    return { ok: false, message: parsed.error.issues[0]?.message ?? "Enter a valid new password." };
+    return {
+      ok: false,
+      message: parsed.error.issues[0]?.message ?? "Enter a valid new password."
+    };
   }
 
-  const result = await resetPasswordWithToken(parsed.data.token, parsed.data.password);
+  const result = await resetPasswordWithToken(
+    parsed.data.token,
+    parsed.data.password
+  );
   if (!result.ok) {
     return { ok: false, message: result.message ?? "Password reset failed." };
   }
@@ -351,7 +476,10 @@ export async function resetPasswordAction(
     });
   } catch (error) {
     if (error instanceof AuthError) {
-      return { ok: true, message: "Password updated. Sign in with your new password." };
+      return {
+        ok: true,
+        message: "Password updated. Sign in with your new password."
+      };
     }
 
     throw error;

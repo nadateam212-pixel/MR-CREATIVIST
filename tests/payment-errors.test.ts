@@ -4,17 +4,18 @@ import { publicPaymentErrorMessage } from "@/lib/payment-errors";
 describe("publicPaymentErrorMessage", () => {
   it("explains IntouchPay allowlist failures without exposing raw proxy noise", () => {
     const message = publicPaymentErrorMessage(
-      "IntouchPay proxy endpoints failed. https://mrcreativist.ca/intouch-pay/index.php: proxy-curl Proxy could not reach IntouchPay from the cPanel server. Connection timed out after 60001 milliseconds"
+      "IntouchPay rejected server IP 69.10.42.26. Ask IntouchPay to whitelist this IP for the MR Creativist account."
     );
 
     expect(message).toContain("IntouchPay server allowlist");
-    expect(message).toContain("194.163.174.55");
-    expect(message).not.toContain("proxy-curl");
+    expect(message).toContain("69.10.42.26");
   });
 
-  it("keeps pending provider-reference guidance separate from infrastructure failures", () => {
-    expect(publicPaymentErrorMessage("Missing transaction ID information.")).toBe(
-      "Payment request is pending with MTN MoMo. Confirm the prompt on your phone, then sync again when the provider reference arrives."
+  it("does not misreport a missing provider ID as a pending phone prompt", () => {
+    expect(
+      publicPaymentErrorMessage("Missing transaction ID information.")
+    ).toBe(
+      "This IntouchPay record has no provider transaction ID and cannot be synced. Start a new MTN request; do not wait for a phone prompt from this record."
     );
   });
 });

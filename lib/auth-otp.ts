@@ -73,7 +73,7 @@ export async function createAndSendAuthOtp(email: string, purpose: AuthOtpPurpos
 
   await connectMongoDB();
   await AuthOtp.updateMany({ email: normalizedEmail, purpose, consumedAt: { $exists: false } }, { consumedAt: new Date() });
-  await AuthOtp.create({
+  const record = await AuthOtp.create({
     email: normalizedEmail,
     purpose,
     codeHash: hashOtp(normalizedEmail, purpose, code),
@@ -91,6 +91,10 @@ export async function createAndSendAuthOtp(email: string, purpose: AuthOtpPurpos
       "X-MRCreativist-Purpose": `auth-${purpose}`
     }
   });
+
+  if (!delivery.ok) {
+    await AuthOtp.updateOne({ _id: record._id }, { consumedAt: new Date() });
+  }
 
   return { email: normalizedEmail, expiresAt, delivery };
 }

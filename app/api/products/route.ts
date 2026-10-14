@@ -1,6 +1,14 @@
 import Product from "@/models/Product";
 import User from "@/models/User";
-import { jsonError, jsonOk, parsePagination, readJson, requireMongo, requireRole, uniqueSlugFor } from "@/lib/mongo-api";
+import {
+  jsonError,
+  jsonOk,
+  parsePagination,
+  readJson,
+  requireMongo,
+  requireRole,
+  uniqueSlugFor
+} from "@/lib/mongo-api";
 import { normalizeProduct, slugify } from "@/lib/platform-db";
 import { productSchema } from "@/lib/mongo-validations";
 import { revalidatePublicContent } from "@/lib/public-revalidation";
@@ -14,13 +22,24 @@ export async function GET(request: Request) {
 
     if (q) {
       const term = new RegExp(q, "i");
-      filter.$or = [{ name: term }, { category: term }, { sellerName: term }, { type: term }];
+      filter.$or = [
+        { name: term },
+        { category: term },
+        { sellerName: term },
+        { type: term }
+      ];
     }
 
     const [items, total] = await Promise.all([
       Product.find(filter)
-        .select("name slug type sellerId sellerName price compareAtPrice currency category location stock rating downloads delivery images tools status isFeatured isVerified createdAt updatedAt")
-        .populate({ path: "sellerId", select: "name email phone profileImage isVerified", model: User })
+        .select(
+          "name slug type sellerId sellerName description price compareAtPrice currency category subcategory brand variant condition location stock rating ratingCount reviewCount downloads delivery deliveryEstimate images tools tags status isFeatured isVerified createdAt updatedAt"
+        )
+        .populate({
+          path: "sellerId",
+          select: "name email phone profileImage isVerified",
+          model: User
+        })
         .sort({ isFeatured: -1, createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -28,7 +47,12 @@ export async function GET(request: Request) {
       Product.countDocuments(filter)
     ]);
 
-    return jsonOk({ items: items.map((item) => normalizeProduct(item, { includeImages: true })), total });
+    return jsonOk({
+      items: items.map((item) =>
+        normalizeProduct(item, { includeImages: true })
+      ),
+      total
+    });
   } catch (error) {
     return jsonError(error);
   }
@@ -47,7 +71,12 @@ export async function POST(request: Request) {
       studioId: studioTrackId(session.user),
       sellerId: session.user.id,
       sellerName: body.sellerName || session.user.name || session.user.email,
-      status: session.user.role === "admin" ? body.status : body.status === "draft" ? "draft" : "submitted",
+      status:
+        session.user.role === "admin"
+          ? body.status
+          : body.status === "draft"
+            ? "draft"
+            : "submitted",
       isVerified: session.user.role === "admin" ? body.isVerified : false
     });
     revalidatePublicContent("product", product.slug);

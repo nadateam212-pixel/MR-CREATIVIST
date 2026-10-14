@@ -1,6 +1,7 @@
 import NewsletterSubscriber from "@/models/NewsletterSubscriber";
 import { newsletterSchema } from "@/lib/mongo-validations";
 import { jsonError, jsonOk, readJson, requireMongo } from "@/lib/mongo-api";
+import { sendNewsletterConfirmationEmail } from "@/lib/transactional-email";
 
 export async function POST(request: Request) {
   try {
@@ -11,8 +12,9 @@ export async function POST(request: Request) {
       { ...body, status: "active" },
       { returnDocument: "after", upsert: true, runValidators: true }
     );
+    const emailDelivery = await sendNewsletterConfirmationEmail(body);
 
-    return jsonOk({ item: subscriber, message: "Subscription saved." }, 201);
+    return jsonOk({ item: subscriber, emailDelivery, message: "Subscription saved and confirmation email sent." }, 201);
   } catch (error) {
     return jsonError(error);
   }

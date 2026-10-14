@@ -10,9 +10,23 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { LocalizedPrice } from "@/components/platform/localized-price";
-import { CourseCardActions } from "@/components/ui/course-card-actions";
+import {
+  BusinessCard,
+  type BusinessCardData
+} from "@/components/ui/business-card";
+import { CourseCard } from "@/components/ui/course-card";
+import {
+  FreelancerCard,
+  type FreelancerCardData
+} from "@/components/ui/freelancer-card";
+import { JobCard, type JobCardData } from "@/components/ui/job-card";
+import {
+  ProductCard,
+  type ProductCardProduct
+} from "@/components/ui/product-card";
 import { SafeImage } from "@/components/ui/safe-image";
 import { VerifiedMark } from "@/components/ui/verified-mark";
+import { ContentHeroCarousel } from "@/components/ui/content-hero-carousel";
 import { accessBadgeClass } from "@/lib/access-styles";
 import { brand } from "@/lib/brand";
 import {
@@ -28,7 +42,33 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const HOME_QUERY_LIMIT = 72;
-const HOME_SECTION_LIMIT = 12;
+const HOME_SECTION_LIMITS = {
+  courses: 10,
+  products: 20,
+  freelancers: 4,
+  jobs: 4,
+  businesses: 8,
+  gigs: 5
+} as const;
+
+const mobileHomeActions = [
+  { href: "/courses", label: "Courses", icon: PlayCircle, tone: "blue" },
+  {
+    href: "/marketplace",
+    label: "Marketplace",
+    icon: ShoppingBag,
+    tone: "orange"
+  },
+  { href: "/jobs", label: "Jobs", icon: BriefcaseBusiness, tone: "cyan" },
+  { href: "/freelancers", label: "Freelancers", icon: Users, tone: "violet" },
+  {
+    href: "/business-directory",
+    label: "Business",
+    icon: Building2,
+    tone: "green"
+  },
+  { href: "/ai-tools", label: "AI Studio", icon: Sparkles, tone: "indigo" }
+];
 
 type RankedItem = {
   [key: string]: unknown;
@@ -90,7 +130,22 @@ type HomeRecord = {
   verified?: boolean;
   media?: "cover" | "logo";
   students?: number;
+  rating?: number;
+  level?: string;
+  category?: string;
   publishedAt?: string | Date;
+  compareAt?: string;
+  description?: string;
+  stock?: number;
+  soldCount?: number;
+  delivery?: string;
+  sellerId?: string;
+  sellerPhone?: string;
+  checkoutVerified?: boolean;
+  tools?: string[];
+  applicationDeadline?: string | Date;
+  status?: string;
+  source?: RankedItem;
   weight: number;
 };
 
@@ -177,30 +232,6 @@ function formatCompact(value: number) {
   }).format(value);
 }
 
-function initials(value: string) {
-  return value
-    .split(/\s+/)
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
-
-function relativeCourseDate(value?: string | Date) {
-  if (!value) return "Recently";
-  const timestamp = new Date(value).getTime();
-  if (!Number.isFinite(timestamp)) return "Recently";
-  const days = Math.max(0, Math.floor((Date.now() - timestamp) / 86_400_000));
-  if (days < 1) return "Today";
-  if (days < 7) return `${days} day${days === 1 ? "" : "s"} ago`;
-  if (days < 35) {
-    const weeks = Math.floor(days / 7);
-    return `${weeks} week${weeks === 1 ? "" : "s"} ago`;
-  }
-  const months = Math.floor(days / 30);
-  return `${months} month${months === 1 ? "" : "s"} ago`;
-}
-
 function accessLabel(item: RankedItem) {
   const explicit = String(
     item.accessType ?? item.pricingType ?? ""
@@ -249,6 +280,10 @@ function courseRecord(course: RankedItem): HomeRecord {
     badgeClass: accessBadgeClass(access.toLowerCase()),
     verified: Boolean(course.instructorVerified),
     students: numberValue(course.learners),
+    rating: numberValue(course.rating),
+    level: textValue(course.level, "Beginner"),
+    category: textValue(course.category),
+    price: textValue(course.price),
     publishedAt: textValue(course.publishedAt ?? course.createdAt) || undefined,
     weight: 4
   };
@@ -262,11 +297,25 @@ function productRecord(product: RankedItem): HomeRecord {
     brand: "Product",
     title: textValue(product.name, "Product"),
     subtitle: textValue(product.seller ?? product.category, "Marketplace"),
-    meta: `${formatCompact(numberValue(product.soldCount ?? product.downloads))} sold`,
+    meta: `${formatCompact(numberValue(product.soldCount ?? product.downloads))} sales`,
     image: textValue(product.image, brand.logo),
     icon: ShoppingBag,
     badge: textValue(product.category, "Product"),
     price: textValue(product.price),
+    compareAt: textValue(product.compareAt),
+    description: textValue(product.description),
+    category: textValue(product.category),
+    stock: numberValue(product.stock),
+    rating: numberValue(product.rating),
+    soldCount: numberValue(product.soldCount ?? product.downloads),
+    delivery: textValue(product.delivery),
+    sellerId: textValue(product.sellerId),
+    sellerPhone: textValue(product.sellerPhone),
+    checkoutVerified: Boolean(product.isVerified || product.sellerVerified),
+    tools: Array.isArray(product.tools)
+      ? product.tools.map((tool) => textValue(tool)).filter(Boolean)
+      : [],
+    source: product,
     weight: 1
   };
 }
@@ -286,14 +335,16 @@ function freelancerRecord(freelancer: RankedItem): HomeRecord {
     icon: Users,
     badge: `${Number(freelancer.rating ?? 0).toFixed(1)} rating`,
     verified: Boolean(freelancer.isVerified),
+    source: freelancer,
     weight: 1.5
   };
 }
 
 function jobRecord(job: RankedItem): HomeRecord {
+  const slug = textValue(job.slug);
   return {
-    key: `job-${textValue(job.slug) || job.title}`,
-    href: "/jobs",
+    key: `job-${slug || job.title}`,
+    href: slug ? `/jobs/${slug}` : "/jobs",
     brand: "Job",
     title: textValue(job.title, "Open job"),
     subtitle: textValue(job.companyName, "Hiring company"),
@@ -302,7 +353,10 @@ function jobRecord(job: RankedItem): HomeRecord {
     icon: BriefcaseBusiness,
     badge: textValue(job.employmentType, "Job"),
     verified: Boolean(job.isFeatured),
-    media: "logo",
+    applicationDeadline: textValue(job.applicationDeadline) || undefined,
+    status: textValue(job.status),
+    media: "cover",
+    source: job,
     weight: 2.5
   };
 }
@@ -329,6 +383,7 @@ function businessRecord(shop: RankedItem): HomeRecord {
     badge: `${Number(shop.rating ?? 0).toFixed(1)} rating`,
     verified: Boolean(shop.isVerified),
     media: shop.coverImage || offerImage ? "cover" : "logo",
+    source: shop,
     weight: 1
   };
 }
@@ -378,73 +433,88 @@ function HomeCard({
 
   if (record.brand === "Course") {
     return (
-      <article
-        data-course-card
-        className="reference-card h-full overflow-visible"
-      >
-        <Link href={record.href} className="block">
-          <div className="reference-card-media aspect-video overflow-hidden rounded-t-lg">
-            <SafeImage
-              src={record.image}
-              alt={record.title}
-              fill
-              sizes="(min-width: 1024px) 28vw, 100vw"
-              priority={priority}
-              fetchPriority={priority ? "high" : undefined}
-              className="object-cover"
-            />
-          </div>
-        </Link>
-        <div className="flex items-start gap-3 p-3">
-          <span className="relative mt-0.5 grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[hsl(var(--primary))]/10 text-xs font-black text-[hsl(var(--primary))]">
-            {record.instructorAvatar ? (
-              <SafeImage
-                src={record.instructorAvatar}
-                alt={record.subtitle}
-                fill
-                sizes="40px"
-                className="object-cover"
-              />
-            ) : (
-              initials(record.subtitle || "MC")
-            )}
-          </span>
-          <div className="min-w-0 flex-1">
-            <Link href={record.href} className="block">
-              <p className="line-clamp-2 text-sm font-black leading-5">
-                {record.title}
-              </p>
-            </Link>
-            <p className="mt-1 inline-flex max-w-full items-center gap-1 text-xs font-semibold text-[hsl(var(--muted-foreground))]">
-              <span className="truncate">{record.subtitle}</span>
-              {record.verified ? (
-                <VerifiedMark
-                  label="Verified instructor"
-                  className="size-3.5"
-                />
-              ) : null}
-            </p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.68rem] font-semibold text-[hsl(var(--muted-foreground))]">
-              <span>{formatCompact(record.students ?? 0)} students</span>
-              <span aria-hidden>•</span>
-              <span>{relativeCourseDate(record.publishedAt)}</span>
-              <span aria-hidden>•</span>
-              <span
-                className={`rounded border px-1.5 py-0.5 ${record.badgeClass ?? ""}`}
-              >
-                {record.badge}
-              </span>
-            </div>
-          </div>
-          <CourseCardActions title={record.title} href={record.href} />
-        </div>
-      </article>
+      <CourseCard
+        course={{
+          title: record.title,
+          slug: record.href.replace(/^\/courses\//, ""),
+          level: record.level || "Beginner",
+          category: record.category,
+          price: record.price || "FRW 0",
+          rating: record.rating ?? 0,
+          image: record.image,
+          instructor: record.subtitle,
+          instructorAvatar: record.instructorAvatar,
+          instructorVerified: record.verified,
+          learners: record.students,
+          publishedAt: record.publishedAt,
+          accessType: record.badge
+        }}
+      />
     );
+  }
+
+  if (record.brand === "Product") {
+    if (record.source) {
+      return (
+        <ProductCard
+          priority={priority}
+          product={record.source as ProductCardProduct}
+        />
+      );
+    }
+    return (
+      <ProductCard
+        priority={priority}
+        product={{
+          name: record.title,
+          slug: record.href.replace(/^\/marketplace\/product\//, ""),
+          type: "Product",
+          category: record.category || record.badge,
+          description: record.description,
+          price: record.price || "FRW 0",
+          compareAt: record.compareAt,
+          seller: record.subtitle,
+          sellerId: record.sellerId,
+          sellerPhone: record.sellerPhone,
+          stock: record.stock,
+          rating: record.rating,
+          soldCount: record.soldCount,
+          delivery: record.delivery,
+          image: record.image,
+          tools: record.tools,
+          isVerified: record.checkoutVerified,
+          sellerVerified: record.checkoutVerified
+        }}
+      />
+    );
+  }
+
+  if (record.brand === "Freelancer" && record.source) {
+    return (
+      <FreelancerCard
+        freelancer={record.source as FreelancerCardData}
+        priority={priority}
+      />
+    );
+  }
+
+  if (record.brand === "Business" && record.source) {
+    return (
+      <BusinessCard
+        business={record.source as BusinessCardData}
+        priority={priority}
+      />
+    );
+  }
+
+  if (record.brand === "Job" && record.source) {
+    return <JobCard job={record.source as JobCardData} priority={priority} />;
   }
 
   return (
     <Link
       href={record.href}
+      data-home-brand={record.brand}
       className="reference-card group flex h-full flex-col transition-colors hover:bg-[hsl(var(--muted))]/35"
     >
       <div
@@ -511,23 +581,126 @@ function HomeCard({
   );
 }
 
+// Retained as a compatible fallback for older cached mobile shells.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function MobileHomeHero({ course }: { course?: HomeRecord }) {
+  return (
+    <section className="pwa-mobile-home" aria-label="MR Creativist mobile home">
+      <div className="pwa-mobile-hero">
+        <SafeImage
+          src="/images/mr-creativist-mobile-hero-v2.png"
+          alt="Smiling MR Creativist creator"
+          fill
+          sizes="100vw"
+          priority
+          fetchPriority="high"
+          className="object-cover"
+        />
+        <div className="pwa-mobile-hero-shade" />
+        <div className="pwa-mobile-hero-copy">
+          <span className="pwa-mobile-hero-brand">
+            <span className="relative size-8 overflow-hidden rounded-lg">
+              <SafeImage
+                src={brand.logo}
+                alt=""
+                fill
+                sizes="32px"
+                className="object-cover"
+              />
+            </span>
+            MR CREATIVIST
+          </span>
+          <h1>
+            Skills.
+            <br />
+            Opportunities.
+            <br />
+            Real Growth.
+          </h1>
+          <p>Learn, work, sell and grow in one place.</p>
+          <Link href="/courses" className="pwa-mobile-hero-button">
+            Explore now <ArrowRight className="size-4" />
+          </Link>
+        </div>
+      </div>
+
+      <div className="pwa-mobile-quick-grid">
+        {mobileHomeActions.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="pwa-mobile-quick-card"
+            >
+              <span data-tone={item.tone}>
+                <Icon className="size-5" />
+              </span>
+              <strong>{item.label}</strong>
+            </Link>
+          );
+        })}
+      </div>
+
+      {course ? (
+        <div className="pwa-mobile-continue">
+          <SectionTitle title="Continue learning" href="/courses" />
+          <Link href={course.href} className="pwa-mobile-continue-card">
+            <span className="relative h-[5.4rem] w-[6.75rem] shrink-0 overflow-hidden rounded-xl">
+              <SafeImage
+                src={course.image}
+                alt={course.title}
+                fill
+                sizes="108px"
+                className="object-cover"
+              />
+              <span className="absolute bottom-2 left-2 grid size-7 place-items-center rounded-full bg-[hsl(var(--primary))] text-white">
+                <PlayCircle className="size-4" />
+              </span>
+            </span>
+            <span className="min-w-0 flex-1">
+              <strong className="line-clamp-2">{course.title}</strong>
+              <small>{course.subtitle}</small>
+              <span className="pwa-mobile-progress">
+                <i />
+              </span>
+              <small className="flex justify-between">
+                <span>Continue course</span>
+                <span>60%</span>
+              </small>
+            </span>
+          </Link>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function SectionGrid({
   title,
   href,
   records,
+  variant,
   priority = false
 }: {
   title: string;
   href: string;
   records: HomeRecord[];
+  variant:
+    | "courses"
+    | "products"
+    | "freelancers"
+    | "jobs"
+    | "businesses"
+    | "gigs";
   priority?: boolean;
 }) {
   if (!records.length) return null;
 
   return (
-    <section>
+    <section data-home-section={variant}>
       <SectionTitle title={title} href={href} />
-      <div className="home-section-grid">
+      <div className={`home-section-grid home-section-grid-${variant}`}>
         {records.map((record, index) => (
           <HomeCard
             key={record.key}
@@ -544,7 +717,7 @@ export default async function HomePage() {
   const [courses, products, freelancers, jobs, shops, gigs] = await Promise.all(
     [
       getCourses({ includeImage: true, limit: HOME_QUERY_LIMIT }),
-      getProducts({ includeImages: false, limit: HOME_QUERY_LIMIT }),
+      getProducts({ includeImages: true, limit: HOME_QUERY_LIMIT }),
       getFreelancers({ limit: HOME_QUERY_LIMIT }),
       getJobPosts({ limit: HOME_QUERY_LIMIT }),
       getShopProfiles({ limit: HOME_QUERY_LIMIT }),
@@ -553,50 +726,102 @@ export default async function HomePage() {
   );
 
   const courseRecords = topItems(courses, courseScore)
-    .slice(0, HOME_SECTION_LIMIT)
+    .slice(0, HOME_SECTION_LIMITS.courses)
     .map(courseRecord);
   const productRecords = topItems(products, productScore)
-    .slice(0, HOME_SECTION_LIMIT)
+    .slice(0, HOME_SECTION_LIMITS.products)
     .map(productRecord);
   const freelancerRecords = topItems(freelancers, freelancerScore)
-    .slice(0, HOME_SECTION_LIMIT)
+    .slice(0, HOME_SECTION_LIMITS.freelancers)
     .map(freelancerRecord);
   const jobRecords = topItems(jobs, freshFeaturedScore)
-    .slice(0, HOME_SECTION_LIMIT)
+    .slice(0, HOME_SECTION_LIMITS.jobs)
     .map(jobRecord);
   const businessRecords = topItems(shops, freshFeaturedScore)
-    .slice(0, HOME_SECTION_LIMIT)
+    .slice(0, HOME_SECTION_LIMITS.businesses)
     .map(businessRecord);
   const gigRecords = topItems(
     gigs.filter((gig: RankedItem) => gig.status === "published"),
     freshFeaturedScore
   )
-    .slice(0, HOME_SECTION_LIMIT)
+    .slice(0, HOME_SECTION_LIMITS.gigs)
     .map(gigRecord);
+  const heroRecords = [
+    courseRecords[0],
+    productRecords[0],
+    freelancerRecords[0],
+    jobRecords[0],
+    businessRecords[0]
+  ].filter(Boolean) as HomeRecord[];
   return (
-    <div className="app-frame space-y-6 py-3 sm:py-5">
+    <div className="app-frame home-page-shell space-y-6 py-3 sm:py-5">
+      <ContentHeroCarousel
+        slides={heroRecords.map((record) => ({
+          eyebrow: "One platform. More opportunities.",
+          title: record.title,
+          accent:
+            record.brand === "Course"
+              ? "Learn. Grow."
+              : record.brand === "Product"
+                ? "Shop. Sell."
+                : "Work. Connect.",
+          description: `${record.subtitle} - ${record.meta}`,
+          image: record.image,
+          href: record.href,
+          cta: `Explore ${record.brand.toLowerCase()}`,
+          secondaryHref: "/studio",
+          secondaryLabel: "Start creating"
+        }))}
+      />
+      <div className="home-quick-actions">
+        {mobileHomeActions.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link key={item.href} href={item.href}>
+              <span data-tone={item.tone}>
+                <Icon className="size-4" />
+              </span>
+              <strong>{item.label}</strong>
+            </Link>
+          );
+        })}
+      </div>
       <SectionGrid
         title="Featured Courses"
         href="/courses"
         records={courseRecords}
+        variant="courses"
         priority
       />
-      <SectionGrid title="Top Gigs" href="/freelancers" records={gigRecords} />
       <SectionGrid
         title="Popular Products"
         href="/marketplace"
         records={productRecords}
+        variant="products"
       />
-      <SectionGrid title="Find Work" href="/jobs" records={jobRecords} />
       <SectionGrid
-        title="Top Freelancers"
+        title="Hire Top Freelancers"
         href="/freelancers"
         records={freelancerRecords}
+        variant="freelancers"
       />
       <SectionGrid
-        title="Businesses"
+        title="Listed Businesses"
         href="/business-directory"
         records={businessRecords}
+        variant="businesses"
+      />
+      <SectionGrid
+        title="Latest Job Opportunities"
+        href="/jobs"
+        records={jobRecords}
+        variant="jobs"
+      />
+      <SectionGrid
+        title="Top Gigs"
+        href="/freelancers"
+        records={gigRecords}
+        variant="gigs"
       />
     </div>
   );

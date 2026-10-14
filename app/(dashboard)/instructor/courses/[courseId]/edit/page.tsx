@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
-import { CourseStudioTools } from "@/components/platform/course-studio-tools";
+import { EasyCoursePublisher } from "@/components/platform/easy-course-publisher";
 import connectMongoDB from "@/lib/mongodb";
 import { mongoIdOrSlug } from "@/lib/mongo-api";
 import Course from "@/models/Course";
@@ -32,5 +32,10 @@ export default async function EditCoursePage({ params }: { params: Promise<{ cou
   const course = await getCourse(courseId, session.user.role === "admin" ? undefined : session.user.id);
   if (!course) notFound();
 
-  return <CourseStudioTools mode="edit" initialCourse={course} />;
+  return (
+    <EasyCoursePublisher
+      instructorName={session.user.name ?? "MR Creativist Instructor"}
+      initialCourse={course}
+    />
+  );
 }

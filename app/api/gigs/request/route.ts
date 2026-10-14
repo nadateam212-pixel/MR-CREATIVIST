@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { isValidObjectId } from "@/lib/sql-model";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { apiError, apiOk, ApiError } from "@/lib/api";
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
 
     await connectMongoDB();
 
-    let receiverId = body.ownerId && mongoose.Types.ObjectId.isValid(body.ownerId) ? body.ownerId : "";
+    let receiverId = body.ownerId && isValidObjectId(body.ownerId) ? body.ownerId : "";
     if (!receiverId || receiverId === session.user.id) {
       const fallbackOwner = await User.findOne({
         _id: { $ne: session.user.id },

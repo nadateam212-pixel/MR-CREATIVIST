@@ -4,10 +4,18 @@ import connectMongoDB from "@/lib/mongodb";
 import { rateLimit } from "@/lib/rate-limit";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import { registerSchema } from "@/lib/validations";
+import { envBoolean } from "@/lib/env";
 import ReferralProfile from "@/models/ReferralProfile";
 import User from "@/models/User";
 
-const defaultValidatedRoles = ["client", "student", "instructor", "seller", "freelancer", "consultant"];
+const defaultValidatedRoles = [
+  "client",
+  "student",
+  "instructor",
+  "seller",
+  "freelancer",
+  "consultant"
+];
 
 function normalizeReferralCode(value?: string) {
   const raw = String(value ?? "").trim();
@@ -29,7 +37,12 @@ function normalizeReferralCode(value?: string) {
 }
 
 function referralCodeFor(email: string) {
-  const local = email.split("@")[0]?.replace(/[^a-z0-9]+/gi, "").slice(0, 8).toUpperCase() || "MRC";
+  const local =
+    email
+      .split("@")[0]
+      ?.replace(/[^a-z0-9]+/gi, "")
+      .slice(0, 8)
+      .toUpperCase() || "MRC";
   return `MRC-${local}`;
 }
 
@@ -39,13 +52,19 @@ export async function POST(request: Request) {
     const body = registerSchema.parse(raw);
     const normalizedEmail = body.email.toLowerCase();
     const callbackUrl =
-      typeof raw.callbackUrl === "string" && raw.callbackUrl.startsWith("/") && !raw.callbackUrl.startsWith("//") && !raw.callbackUrl.includes("://")
+      typeof raw.callbackUrl === "string" &&
+      raw.callbackUrl.startsWith("/") &&
+      !raw.callbackUrl.startsWith("//") &&
+      !raw.callbackUrl.includes("://")
         ? raw.callbackUrl
         : "/dashboard";
     const limit = rateLimit(`api-register:${normalizedEmail}`, 5, 60 * 60_000);
 
     if (!limit.success) {
-      throw new ApiError("Too many registration attempts. Try again later.", 429);
+      throw new ApiError(
+        "Too many registration attempts. Try again later.",
+        429
+      );
     }
 
     await connectMongoDB();
@@ -56,7 +75,9 @@ export async function POST(request: Request) {
           .lean()
       : null;
 
-    const existingUser = await User.findOne({ email: normalizedEmail }).select("+passwordHash name email role emailVerifiedAt").lean();
+    const existingUser = await User.findOne({ email: normalizedEmail })
+      .select("+passwordHash name email role emailVerifiedAt")
+      .lean();
 
     if (existingUser) {
       const validPassword = existingUser.passwordHash
@@ -64,18 +85,26 @@ export async function POST(request: Request) {
         : false;
 
       if (!validPassword) {
-        throw new ApiError("An account already exists for this email. Sign in instead.", 409);
+        throw new ApiError(
+          "An account already exists for this email. Sign in instead.",
+          409
+        );
       }
 
-      const otp = !existingUser.emailVerifiedAt
-        ? await createAndSendAuthOtp(existingUser.email, "register", {
-            userId: String(existingUser._id),
-            name: existingUser.name
-          })
-        : null;
+      const otp =
+        envBoolean("AUTH_REQUIRE_REGISTRATION_OTP", true) &&
+        !existingUser.emailVerifiedAt
+          ? await createAndSendAuthOtp(existingUser.email, "register", {
+              userId: String(existingUser._id),
+              name: existingUser.name
+            })
+          : null;
 
       if (otp && !otp.delivery.ok) {
-        throw new ApiError(otp.delivery.message || "OTP email could not be sent.", 503);
+        throw new ApiError(
+          otp.delivery.message || "OTP email could not be sent.",
+          503
+        );
       }
 
       return apiOk({
@@ -122,28 +151,38 @@ export async function POST(request: Request) {
           userId: user._id,
           userEmail: normalizedEmail,
           code: referralCodeFor(normalizedEmail),
-          commissionRate: 0.05,
+          commissionRate: 0.1,
           metadata: { source: "registration" }
         }
       },
       { upsert: true }
     );
 
-    const otp = await createAndSendAuthOtp(user.email, "register", {
-      userId: String(user._id),
-      name: user.name
-    });
-    if (!otp.delivery.ok) {
-      throw new ApiError(otp.delivery.message || "OTP email could not be sent.", 503);
+    const otp = envBoolean("AUTH_REQUIRE_REGISTRATION_OTP", true)
+      ? await createAndSendAuthOtp(user.email, "register", {
+          userId: String(user._id),
+          name: user.name
+        })
+      : null;
+
+    if (otp && !otp.delivery.ok) {
+      throw new ApiError(
+        otp.delivery.message || "OTP email could not be sent.",
+        503
+      );
     }
 
     return apiOk(
       {
-        requiresOtp: otp.delivery.ok,
-        verifyUrl: otp.delivery.ok
+        requiresOtp: Boolean(otp?.delivery.ok),
+        verifyUrl: otp?.delivery.ok
           ? `/verify-otp?email=${encodeURIComponent(user.email)}&mode=register&callbackUrl=${encodeURIComponent(callbackUrl)}`
           : null,
-        emailDelivery: otp.delivery,
+        emailDelivery: otp?.delivery ?? {
+          ok: true,
+          provider: "none",
+          message: "Account created. Continue with password sign-in."
+        },
         user: {
           id: String(user._id),
           name: user.name,

@@ -2,23 +2,17 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSession } from "next-auth/react";
 import {
-  Award,
-  BookOpen,
-  CheckCircle2,
-  Clock,
   CreditCard,
   Download,
   Heart,
-  Layers3,
   Lock,
   MessageCircle,
   Pause,
   Play,
   PlayCircle,
-  Share2,
-  Star,
-  Video
+  Share2
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -27,10 +21,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SafeImage } from "@/components/ui/safe-image";
 import { VerifiedMark } from "@/components/ui/verified-mark";
 import { ProtectedVideoOverlays } from "@/components/platform/protected-video-overlays";
-import { accessBadgeClass, accessLabel, courseAccessType } from "@/lib/access-styles";
-import { courseImageForCategory, normalizeCourseImage, titleFromCourseSlug } from "@/lib/course-media";
+import {
+  accessBadgeClass,
+  accessLabel,
+  courseAccessType
+} from "@/lib/access-styles";
+import { shouldGateCoursePreview } from "@/lib/course-access";
+import {
+  courseImageForCategory,
+  normalizeCourseImage,
+  titleFromCourseSlug
+} from "@/lib/course-media";
 import { videoSourceForUrl } from "@/lib/video-sources";
-import { usePlatformStore } from "@/hooks/use-platform-store";
 
 type CoursePreview = {
   id?: string;
@@ -78,7 +80,14 @@ type CourseResourcePreview = {
 
 type CourseLessonPreview = {
   title?: string;
-  type?: "video" | "article" | "image" | "quiz" | "assignment" | "download" | string;
+  type?:
+    | "video"
+    | "article"
+    | "image"
+    | "quiz"
+    | "assignment"
+    | "download"
+    | string;
   sourceType?: string;
   durationMinutes?: number;
   durationSeconds?: number;
@@ -155,13 +164,15 @@ function countLabel(value: number, singular: string, plural = `${singular}s`) {
 }
 
 function compactCount(value: number) {
-  return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(
-    Math.max(0, value)
-  );
+  return new Intl.NumberFormat("en", {
+    notation: "compact",
+    maximumFractionDigits: 1
+  }).format(Math.max(0, value));
 }
 
 function embeddedPreviewClass(provider?: string) {
-  if (provider === "google-drive") return "absolute -top-[7%] left-0 h-[114%] w-full border-0";
+  if (provider === "google-drive")
+    return "absolute -top-[7%] left-0 h-[114%] w-full border-0";
   return "absolute inset-0 h-full w-full border-0";
 }
 
@@ -189,10 +200,12 @@ function initials(value: string) {
 
 function normalizedResources(resources?: CourseResourcePreview[]) {
   return Array.isArray(resources)
-    ? resources.filter((resource) => resource.url).map((resource, index) => ({
-        ...resource,
-        label: resourceLabel(resource, index)
-      }))
+    ? resources
+        .filter((resource) => resource.url)
+        .map((resource, index) => ({
+          ...resource,
+          label: resourceLabel(resource, index)
+        }))
     : [];
 }
 
@@ -233,7 +246,12 @@ function CoursePreviewPlayer({
   const [playing, setPlaying] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const source = useMemo(
-    () => videoSourceForUrl(url, { controls: false, origin: typeof window === "undefined" ? undefined : window.location.origin }),
+    () =>
+      videoSourceForUrl(url, {
+        controls: false,
+        origin:
+          typeof window === "undefined" ? undefined : window.location.origin
+      }),
     [url]
   );
   const blocked = previewGateActive && elapsedSeconds >= previewSecondsLimit;
@@ -244,17 +262,26 @@ function CoursePreviewPlayer({
     const timer = window.setInterval(() => {
       if (document.visibilityState === "hidden") return;
       if (source.provider === "direct" && !playing) return;
-      setElapsedSeconds((current) => Math.min(previewSecondsLimit, current + 1));
+      setElapsedSeconds((current) =>
+        Math.min(previewSecondsLimit, current + 1)
+      );
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [blocked, playing, previewGateActive, previewSecondsLimit, source.provider]);
+  }, [
+    blocked,
+    playing,
+    previewGateActive,
+    previewSecondsLimit,
+    source.provider
+  ]);
 
   useEffect(() => {
     if (!blocked) return;
 
     videoRef.current?.pause();
-    if (iframeRef.current && source.embedUrl) iframeRef.current.src = source.embedUrl;
+    if (iframeRef.current && source.embedUrl)
+      iframeRef.current.src = source.embedUrl;
   }, [blocked, source.embedUrl]);
 
   async function toggleDirectPreview() {
@@ -273,16 +300,23 @@ function CoursePreviewPlayer({
     if (!blocked) return null;
 
     return (
-      <div className="absolute inset-0 z-20 grid place-items-center bg-black/70 p-4 text-white backdrop-blur-sm">
-        <div className="w-full max-w-sm rounded-lg border border-white/15 bg-black/80 p-5 text-center shadow-xl">
-          <div className="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-white/10">
-            <Lock className="size-6" />
+      <div className="absolute inset-0 z-20 grid place-items-center overflow-y-auto bg-black/70 p-2 text-white backdrop-blur-sm sm:p-4">
+        <div className="w-full max-w-sm rounded-lg border border-white/15 bg-black/85 p-3 text-center shadow-xl sm:p-5">
+          <div className="mx-auto mb-2 grid size-9 place-items-center rounded-full bg-white/10 sm:mb-3 sm:size-12">
+            <Lock className="size-4 sm:size-6" />
           </div>
-          <h2 className="text-lg font-bold">Enrollment required</h2>
-          <p className="mt-2 text-sm leading-6 text-white/75">
-            Your paid preview has ended. Unlock the full course to keep watching and save progress.
+          <h2 className="text-base font-bold sm:text-lg">
+            Enrollment required
+          </h2>
+          <p className="mt-1 line-clamp-2 text-xs leading-4 text-white/75 sm:mt-2 sm:text-sm sm:leading-6">
+            Your paid preview has ended. Unlock the full course to keep watching
+            and save progress.
           </p>
-          <Button asChild className="mt-4 w-full">
+          <Button
+            asChild
+            size="sm"
+            className="mt-2 h-8 w-full text-xs sm:mt-4 sm:h-10 sm:text-sm"
+          >
             <Link href={`/courses/${courseSlug}/enroll`}>
               <CreditCard className="size-4" />
               Enroll or pay
@@ -316,8 +350,14 @@ function CoursePreviewPlayer({
           className="group absolute inset-0 grid place-items-center text-white transition hover:bg-black/10 disabled:cursor-not-allowed"
           aria-label={playing ? "Pause preview" : "Play preview"}
         >
-          <span className={`grid size-16 place-items-center rounded-2xl bg-black/75 shadow-lg transition ${playing ? "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" : "opacity-100"}`}>
-            {playing ? <Pause className="size-8" /> : <Play className="ml-1 size-8 fill-current" />}
+          <span
+            className={`grid size-16 place-items-center rounded-2xl bg-black/75 shadow-lg transition ${playing ? "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" : "opacity-100"}`}
+          >
+            {playing ? (
+              <Pause className="size-8" />
+            ) : (
+              <Play className="ml-1 size-8 fill-current" />
+            )}
           </span>
         </button>
         {paywallOverlay()}
@@ -367,7 +407,11 @@ export function CourseDetailExperience({
   slug: string;
   initialCourse?: CoursePreview | null;
 }) {
-  const enrolledCourseSlugs = usePlatformStore((state) => state.enrolledCourseSlugs);
+  const { data: session } = useSession();
+  const [serverEnrollment, setServerEnrollment] = useState({
+    email: "",
+    enrolled: false
+  });
 
   const course = useMemo(() => {
     if (initialCourse) {
@@ -380,17 +424,55 @@ export function CourseDetailExperience({
     return fallbackCourseToPreview(slug);
   }, [initialCourse, slug]);
 
+  useEffect(() => {
+    if (!session?.user?.email || !course?.slug) {
+      return undefined;
+    }
+
+    const accountEmail = session.user.email.toLowerCase();
+    let active = true;
+    void fetch(
+      `/api/enrollments?courseId=${encodeURIComponent(course.id ?? course.slug)}`,
+      { cache: "no-store" }
+    )
+      .then(async (response) => {
+        const payload = await response.json().catch(() => ({}));
+        if (active) {
+          setServerEnrollment({
+            email: accountEmail,
+            enrolled: Boolean(response.ok && payload.item)
+          });
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setServerEnrollment({ email: accountEmail, enrolled: false });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [course?.id, course?.slug, session?.user?.email]);
+
   const curriculum = useMemo<CurriculumModule[]>(() => {
     if (!course) return [];
 
     const databaseModules = course.modules ?? [];
-    const sourceModules = databaseModules.some((module) => (module.lessons ?? []).length) ? databaseModules : [];
+    const sourceModules = databaseModules.some(
+      (module) => (module.lessons ?? []).length
+    )
+      ? databaseModules
+      : [];
 
     if (sourceModules.length) {
       return sourceModules
         .slice()
         .filter((module) => module.status !== "hidden")
-        .sort((left, right) => Number(left.orderIndex ?? 0) - Number(right.orderIndex ?? 0))
+        .sort(
+          (left, right) =>
+            Number(left.orderIndex ?? 0) - Number(right.orderIndex ?? 0)
+        )
         .map((module, moduleIndex) => ({
           title: module.title || `Module ${moduleIndex + 1}`,
           description: module.description || "",
@@ -414,28 +496,34 @@ export function CourseDetailExperience({
   }, [course]);
 
   const flatLessons = curriculum.flatMap((module) => module.lessons);
-  const firstPreviewLesson = flatLessons.find((lesson) => lesson.isPreview && lesson.videoUrl);
+  const firstPreviewLesson = flatLessons.find(
+    (lesson) => lesson.isPreview && lesson.videoUrl
+  );
   const firstVideoLesson = flatLessons.find((lesson) => lesson.videoUrl);
   const courseResources = normalizedResources(course.resources);
-  const previewVideoUrl =
-    playableVideoUrl(
-      course.trailerUrl,
-      firstPreviewLesson?.videoUrl,
-      firstVideoLesson?.videoUrl
-    );
-  const videos = flatLessons.filter((lesson) => lesson.videoUrl).length;
-  const enrolled = course ? enrolledCourseSlugs.includes(course.slug) : false;
-  const totalMinutes = flatLessons.reduce((total, lesson) => total + lesson.durationMinutes, 0);
-  const effort = totalMinutes > 0 ? `${Math.max(1, Math.round(totalMinutes / 60))} hours` : course?.duration ?? "Self-paced";
-  const outcomes = course?.outcomes?.length ? course.outcomes : [];
+  const previewVideoUrl = playableVideoUrl(
+    course.trailerUrl,
+    firstPreviewLesson?.videoUrl,
+    firstVideoLesson?.videoUrl
+  );
+  const sessionEmail = session?.user?.email?.toLowerCase() ?? "";
+  const enrolled = course
+    ? serverEnrollment.email === sessionEmail && serverEnrollment.enrolled
+    : false;
   const previewLessons = flatLessons.slice(0, 8);
   const accessType = courseAccessType(course);
   const accessText = accessLabel(accessType);
   const freeCourse = accessType === "free";
-  const previewSecondsLimit = Math.max(30, Number(process.env.NEXT_PUBLIC_COURSE_PREVIEW_SECONDS ?? 120) || 120);
-  const previewGateActive = !enrolled && accessType !== "free";
+  const previewSecondsLimit = Math.max(
+    30,
+    Number(process.env.NEXT_PUBLIC_COURSE_PREVIEW_SECONDS ?? 120) || 120
+  );
+  const previewGateActive = shouldGateCoursePreview({
+    enrolled,
+    accessType
+  });
   const learningHref = enrolled
-    ? `/dashboard/learning/${course.slug}`
+    ? `/courses/${course.slug}`
     : freeCourse
       ? `/courses/${course.slug}/enroll`
       : `/courses/${course.slug}/preview`;
@@ -444,12 +532,17 @@ export function CourseDetailExperience({
     : freeCourse
       ? "Start free course"
       : "Course tracking";
-  const commentHref = enrolled ? `/dashboard/learning/${course.slug}#comments` : `/courses/${course.slug}/preview#comments`;
+  const commentHref = enrolled
+    ? `/courses/${course.slug}#comments`
+    : `/courses/${course.slug}/preview#comments`;
   const [engagement, setEngagement] = useState<CourseEngagement>({
     likes: Number(course.likes ?? 0),
     liked: false,
     shareCount: Number(course.shareCount ?? 0),
-    comments: Math.max(0, Number(course.commentCount ?? 0) - Number(course.replyCount ?? 0)),
+    comments: Math.max(
+      0,
+      Number(course.commentCount ?? 0) - Number(course.replyCount ?? 0)
+    ),
     replies: Number(course.replyCount ?? 0),
     commentCount: Number(course.commentCount ?? 0)
   });
@@ -460,9 +553,13 @@ export function CourseDetailExperience({
 
     async function loadEngagement() {
       try {
-        const response = await fetch(`/api/courses/${encodeURIComponent(course.slug)}/engagement`, { cache: "no-store" });
+        const response = await fetch(
+          `/api/courses/${encodeURIComponent(course.slug)}/engagement`,
+          { cache: "no-store" }
+        );
         const data = await response.json();
-        if (!response.ok || data.error) throw new Error(data.error ?? "Course engagement could not load.");
+        if (!response.ok || data.error)
+          throw new Error(data.error ?? "Course engagement could not load.");
         if (!cancelled) setEngagement(data);
       } catch {
         // Keep the initial course counts if the public engagement endpoint is temporarily unavailable.
@@ -488,14 +585,18 @@ export function CourseDetailExperience({
     });
 
     try {
-      const response = await fetch(`/api/courses/${encodeURIComponent(course.slug)}/engagement`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "toggle_like" })
-      });
+      const response = await fetch(
+        `/api/courses/${encodeURIComponent(course.slug)}/engagement`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "toggle_like" })
+        }
+      );
       const data = await response.json();
 
-      if (!response.ok || data.error) throw new Error(data.error ?? "Like could not be saved.");
+      if (!response.ok || data.error)
+        throw new Error(data.error ?? "Like could not be saved.");
       setEngagement(data);
     } catch {
       if (previous) setEngagement(previous);
@@ -505,23 +606,34 @@ export function CourseDetailExperience({
   }
 
   async function shareCourse() {
-    const href = typeof window === "undefined" ? `/courses/${course.slug}` : `${window.location.origin}/courses/${course.slug}`;
-    const nav: (Navigator & { share?: (data: ShareData) => Promise<void> }) | null =
-      typeof window === "undefined" ? null : window.navigator;
+    const href =
+      typeof window === "undefined"
+        ? `/courses/${course.slug}`
+        : `${window.location.origin}/courses/${course.slug}`;
+    const nav:
+      | (Navigator & { share?: (data: ShareData) => Promise<void> })
+      | null = typeof window === "undefined" ? null : window.navigator;
 
     try {
       if (nav?.share) {
-        await nav.share({ title: course.title, text: course.description, url: href });
+        await nav.share({
+          title: course.title,
+          text: course.description,
+          url: href
+        });
       } else if (nav?.clipboard) {
         await nav.clipboard.writeText(href);
         toast.success("Course link copied.");
       }
 
-      const response = await fetch(`/api/courses/${encodeURIComponent(course.slug)}/engagement`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "share" })
-      });
+      const response = await fetch(
+        `/api/courses/${encodeURIComponent(course.slug)}/engagement`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "share" })
+        }
+      );
       const data = await response.json();
       if (response.ok && !data.error) setEngagement(data);
     } catch (error) {
@@ -531,11 +643,11 @@ export function CourseDetailExperience({
   }
 
   return (
-    <div className="app-frame py-8">
+    <div className="app-frame course-detail-native py-8">
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-5">
-          <Card className="overflow-hidden">
-            <div className="bg-black">
+          <Card className="course-detail-primary-card overflow-hidden">
+            <div className="course-detail-preview-player bg-black">
               <CoursePreviewPlayer
                 title={course.title}
                 url={previewVideoUrl}
@@ -545,7 +657,7 @@ export function CourseDetailExperience({
                 previewSecondsLimit={previewSecondsLimit}
               />
             </div>
-            <div className="flex flex-wrap items-center gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3 sm:justify-end">
+            <div className="course-detail-preview-actions flex flex-wrap items-center gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3 sm:justify-end">
               <Button
                 type="button"
                 size="sm"
@@ -553,36 +665,51 @@ export function CourseDetailExperience({
                 onClick={() => void toggleCourseLike()}
                 disabled={engagementLoading}
               >
-                <Heart className={`size-4 ${engagement.liked ? "fill-current" : ""}`} />
+                <Heart
+                  className={`size-4 ${engagement.liked ? "fill-current" : ""}`}
+                />
                 {compactCount(engagement.likes)}
               </Button>
               <Button asChild size="sm" variant="outline">
                 <Link href={commentHref}>
                   <MessageCircle className="size-4" />
-                  <span>{compactCount(engagement.commentCount || engagement.comments + engagement.replies)}</span>
+                  <span>
+                    {compactCount(
+                      engagement.commentCount ||
+                        engagement.comments + engagement.replies
+                    )}
+                  </span>
                   <span className="hidden sm:inline">comments</span>
                 </Link>
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={() => void shareCourse()}>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => void shareCourse()}
+              >
                 <Share2 className="size-4" />
                 <span className="hidden sm:inline">Share</span>
-                {engagement.shareCount ? <span>{compactCount(engagement.shareCount)}</span> : null}
+                {engagement.shareCount ? (
+                  <span>{compactCount(engagement.shareCount)}</span>
+                ) : null}
               </Button>
             </div>
-            <CardContent className="space-y-5 p-5 lg:p-6">
+            <CardContent className="space-y-3 p-3 sm:p-4">
               <div className="flex flex-wrap gap-2">
                 <Badge>{course.category}</Badge>
                 <Badge>{course.level}</Badge>
-                <Badge className={accessBadgeClass(accessType)}>{accessText}</Badge>
+                <Badge className={accessBadgeClass(accessType)}>
+                  {accessText}
+                </Badge>
                 {course.status ? <Badge>{course.status}</Badge> : null}
               </div>
 
               <div className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-start">
                 <div>
-                  <h1 className="text-3xl font-black tracking-tight sm:text-4xl">{course.title}</h1>
-                  <p className="mt-3 max-w-3xl leading-7 text-[hsl(var(--muted-foreground))]">
-                    {course.description ?? "A complete guided path from first lesson to proof of completion."}
-                  </p>
+                  <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
+                    {course.title}
+                  </h1>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button asChild>
@@ -594,93 +721,87 @@ export function CourseDetailExperience({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 border-y border-[hsl(var(--border))] py-4">
+              <div className="flex flex-wrap items-center gap-2 border-t border-[hsl(var(--border))] pt-3">
                 <span
-                  className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[hsl(var(--primary))]/10 text-sm font-black text-[hsl(var(--primary))]"
-                  style={course.instructorAvatar ? { backgroundImage: `url(${course.instructorAvatar})`, backgroundPosition: "center", backgroundSize: "cover" } : undefined}
+                  className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-[hsl(var(--primary))]/10 text-xs font-black text-[hsl(var(--primary))]"
+                  style={
+                    course.instructorAvatar
+                      ? {
+                          backgroundImage: `url(${course.instructorAvatar})`,
+                          backgroundPosition: "center",
+                          backgroundSize: "cover"
+                        }
+                      : undefined
+                  }
                 >
-                  {course.instructorAvatar ? null : initials(course.instructor || "MC")}
+                  {course.instructorAvatar
+                    ? null
+                    : initials(course.instructor || "MC")}
                 </span>
                 <div className="min-w-0">
                   <p className="inline-flex max-w-full items-center gap-1.5 font-bold">
                     <span className="truncate">{course.instructor}</span>
-                    {course.instructorVerified ? <VerifiedMark label="Verified instructor" /> : null}
-                  </p>
-                  <p className="text-sm text-[hsl(var(--muted-foreground))]">
-                    {compactCount(course.learners)} learners - {compactCount(course.likes ?? 0)} likes
+                    {course.instructorVerified ? (
+                      <VerifiedMark label="Verified instructor" />
+                    ) : null}
                   </p>
                 </div>
-                <div className="ml-auto flex flex-wrap gap-2 text-sm">
-                  <Badge><Star className="mr-1 size-3.5 fill-amber-400 text-amber-400" /> {course.rating.toFixed(1)}</Badge>
-                  <Badge><Layers3 className="mr-1 size-3.5" /> {countLabel(curriculum.length, "module")}</Badge>
-                  <Badge><Video className="mr-1 size-3.5" /> {videos} videos</Badge>
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                {[
-                  { label: "Effort", value: effort, icon: Clock },
-                  { label: "Lessons", value: countLabel(flatLessons.length || course.lessons || 0, "lesson"), icon: BookOpen },
-                  { label: "Certificate", value: course.certificate, icon: Award }
-                ].map((item) => (
-                  <div key={item.label} className="rounded-md border border-[hsl(var(--border))] p-3">
-                    <item.icon className="mb-2 size-4 text-[hsl(var(--primary))]" />
-                    <p className="text-xs text-[hsl(var(--muted-foreground))]">{item.label}</p>
-                    <p className="mt-1 text-sm font-semibold">{item.value}</p>
-                  </div>
-                ))}
               </div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle>Description</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <p className="text-sm leading-7 text-[hsl(var(--muted-foreground))]">
-                {course.description || "Course details will appear here after publishing."}
-              </p>
-              <div className="grid gap-3 md:grid-cols-2">
-                {(outcomes.length ? outcomes : ["Follow a clear lesson path", "Practice with guided checkpoints", "Finish with certificate-ready progress"]).map((outcome) => (
-                  <div key={outcome} className="rounded-md border border-[hsl(var(--border))] p-4">
-                    <CheckCircle2 className="mb-3 size-5 text-[hsl(var(--primary))]" />
-                    <p className="font-medium">{outcome}</p>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
+          <Card className="mobile-secondary-detail compact-detail-card">
             <CardHeader>
               <CardTitle>Curriculum</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-3">
               {curriculum.length ? (
                 curriculum.map((module, index) => (
-                  <div key={`${module.title}-${index}`} className="rounded-md border border-[hsl(var(--border))] p-4">
+                  <div
+                    key={`${module.title}-${index}`}
+                    className="rounded-md border border-[hsl(var(--border))] p-4"
+                  >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[hsl(var(--primary))]">Module {String(index + 1).padStart(2, "0")}</p>
+                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[hsl(var(--primary))]">
+                          Module {String(index + 1).padStart(2, "0")}
+                        </p>
                         <h2 className="mt-1 font-semibold">{module.title}</h2>
-                        {module.description ? <p className="mt-2 text-sm leading-6 text-[hsl(var(--muted-foreground))]">{module.description}</p> : null}
+                        {module.description ? (
+                          <p className="mt-2 text-sm leading-6 text-[hsl(var(--muted-foreground))]">
+                            {module.description}
+                          </p>
+                        ) : null}
                       </div>
-                      <Badge>{countLabel(module.lessons.length, "lesson")}</Badge>
+                      <Badge>
+                        {countLabel(module.lessons.length, "lesson")}
+                      </Badge>
                     </div>
                     <div className="mt-4 grid gap-2">
-                      {module.lessons.length ? module.lessons.map((lesson, lessonIndex) => (
-                        <div key={`${module.title}-${lesson.title}-${lessonIndex}`} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--background))] p-3">
-                          <div className="min-w-0">
-                            <p className="font-medium">{lesson.title}</p>
-                            <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{lesson.type} - {formatLessonMinutes(lesson.durationMinutes)}</p>
+                      {module.lessons.length ? (
+                        module.lessons.map((lesson, lessonIndex) => (
+                          <div
+                            key={`${module.title}-${lesson.title}-${lessonIndex}`}
+                            className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--background))] p-3"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-medium">{lesson.title}</p>
+                              <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+                                {lesson.type} -{" "}
+                                {formatLessonMinutes(lesson.durationMinutes)}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {lesson.videoUrl ? (
+                                <Badge className="border-[hsl(var(--primary))]/35 text-[hsl(var(--primary))]">
+                                  Video
+                                </Badge>
+                              ) : null}
+                              {lesson.isPreview ? <Badge>Preview</Badge> : null}
+                            </div>
                           </div>
-                          <div className="flex flex-wrap gap-2">
-                            {lesson.videoUrl ? <Badge className="border-[hsl(var(--primary))]/35 text-[hsl(var(--primary))]">Video</Badge> : null}
-                            {lesson.isPreview ? <Badge>Preview</Badge> : null}
-                          </div>
-                        </div>
-                      )) : (
+                        ))
+                      ) : (
                         <p className="rounded-md border border-dashed border-[hsl(var(--border))] p-3 text-sm text-[hsl(var(--muted-foreground))]">
                           No lessons are published in this module yet.
                         </p>
@@ -690,7 +811,8 @@ export function CourseDetailExperience({
                 ))
               ) : (
                 <div className="rounded-md border border-[hsl(var(--border))] p-4 text-sm text-[hsl(var(--muted-foreground))]">
-                  Curriculum modules will appear once the instructor publishes them.
+                  Curriculum modules will appear once the instructor publishes
+                  them.
                 </div>
               )}
             </CardContent>
@@ -703,25 +825,36 @@ export function CourseDetailExperience({
               <CardTitle>Preview lessons</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {previewLessons.length ? previewLessons.map((lesson, index) => (
-                <div key={`${lesson.title}-${index}`} className="grid grid-cols-[4rem_1fr] gap-3 rounded-md border border-[hsl(var(--border))] p-2">
-                  <div className="relative overflow-hidden rounded-md bg-[hsl(var(--muted))]">
-                    <SafeImage
-                      src={course.image}
-                      fallbackSrc={courseImageForCategory(course.category)}
-                      alt={lesson.title}
-                      fill
-                      sizes="64px"
-                      className="object-cover"
-                    />
+              {previewLessons.length ? (
+                previewLessons.map((lesson, index) => (
+                  <div
+                    key={`${lesson.title}-${index}`}
+                    className="grid grid-cols-[4rem_1fr] gap-3 rounded-md border border-[hsl(var(--border))] p-2"
+                  >
+                    <div className="relative overflow-hidden rounded-md bg-[hsl(var(--muted))]">
+                      <SafeImage
+                        src={course.image}
+                        fallbackSrc={courseImageForCategory(course.category)}
+                        alt={lesson.title}
+                        fill
+                        sizes="64px"
+                        className="object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="line-clamp-2 text-sm font-semibold">
+                        {lesson.title}
+                      </p>
+                      <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+                        {formatLessonMinutes(lesson.durationMinutes)}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="line-clamp-2 text-sm font-semibold">{lesson.title}</p>
-                    <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{formatLessonMinutes(lesson.durationMinutes)}</p>
-                  </div>
-                </div>
-              )) : (
-                <p className="text-sm text-[hsl(var(--muted-foreground))]">Lessons will appear after the course is synced to MongoDB.</p>
+                ))
+              ) : (
+                <p className="text-sm text-[hsl(var(--muted-foreground))]">
+                  Lessons will appear after the course is synced to MongoDB.
+                </p>
               )}
               <Button asChild className="w-full">
                 <Link href={learningHref}>
@@ -737,20 +870,24 @@ export function CourseDetailExperience({
               <CardTitle>Course files</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-2">
-              {courseResources.length ? courseResources.slice(0, 5).map((resource, index) => (
-                <a
-                  key={`${resource.url}-${index}`}
-                  href={resource.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  download={resource.downloadable ? "" : undefined}
-                  className="rounded-md border border-[hsl(var(--border))] p-3 text-sm font-medium hover:bg-[hsl(var(--muted))]/50"
-                >
-                  <Download className="mb-2 size-4 text-[hsl(var(--primary))]" />
-                  {resourceLabel(resource, index)}
-                </a>
-              )) : (
-                <p className="text-sm text-[hsl(var(--muted-foreground))]">No course downloads are published yet.</p>
+              {courseResources.length ? (
+                courseResources.slice(0, 5).map((resource, index) => (
+                  <a
+                    key={`${resource.url}-${index}`}
+                    href={resource.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    download={resource.downloadable ? "" : undefined}
+                    className="rounded-md border border-[hsl(var(--border))] p-3 text-sm font-medium hover:bg-[hsl(var(--muted))]/50"
+                  >
+                    <Download className="mb-2 size-4 text-[hsl(var(--primary))]" />
+                    {resourceLabel(resource, index)}
+                  </a>
+                ))
+              ) : (
+                <p className="text-sm text-[hsl(var(--muted-foreground))]">
+                  No course downloads are published yet.
+                </p>
               )}
             </CardContent>
           </Card>

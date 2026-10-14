@@ -33,7 +33,7 @@ function resultIcon(type: string) {
   return typeIcons[type as keyof typeof typeIcons] ?? Search;
 }
 
-export function GlobalSearchResults({ initialQuery = "" }: { initialQuery?: string }) {
+export function GlobalSearchResults({ initialQuery = "", initialScope = "all" }: { initialQuery?: string; initialScope?: string }) {
   const [query, setQuery] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -60,6 +60,7 @@ export function GlobalSearchResults({ initialQuery = "" }: { initialQuery?: stri
       try {
         const params = new URLSearchParams();
         if (submittedQuery.trim()) params.set("q", submittedQuery.trim());
+        if (initialScope !== "all") params.set("scope", initialScope);
         const response = await fetch(`/api/search?${params.toString()}`, {
           cache: "no-store",
           signal: controller.signal
@@ -82,7 +83,7 @@ export function GlobalSearchResults({ initialQuery = "" }: { initialQuery?: stri
     void search();
 
     return () => controller.abort();
-  }, [submittedQuery]);
+  }, [initialScope, submittedQuery]);
 
   return (
     <div className="app-frame py-6">

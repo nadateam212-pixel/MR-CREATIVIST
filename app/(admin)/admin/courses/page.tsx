@@ -70,6 +70,7 @@ export default async function AdminCoursesPage() {
     kind: course.level ?? "course",
     status: course.status ?? "draft",
     isVerified: Boolean(course.status === "approved" || course.status === "published"),
+    manageCourseAccess: true,
     href: course.slug ? `/courses/${course.slug}` : "/courses",
     apiPath: `/api/courses/${course.id ?? course.slug}`,
     updateMethod: "PUT",

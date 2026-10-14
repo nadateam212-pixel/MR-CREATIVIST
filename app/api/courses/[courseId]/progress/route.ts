@@ -4,13 +4,22 @@ import Course from "@/models/Course";
 import Enrollment from "@/models/Enrollment";
 import LearningProgress from "@/models/LearningProgress";
 import User from "@/models/User";
+import WorkspaceRecord from "@/models/WorkspaceRecord";
 import {
   buildCourseStructure,
   calculateProgressPercent,
-  nextLessonKey,
   publicLearningProgress
 } from "@/lib/learning-engine";
-import { jsonError, jsonOk, mongoIdOrSlug, readJson, requireMongo } from "@/lib/mongo-api";
+import { hasActiveCourseAccess } from "@/lib/course-access";
+import { courseVideoWatchRequirementSeconds } from "@/lib/course-tracking";
+import { issueCertificateCredential } from "@/lib/platform-ledger";
+import {
+  jsonError,
+  jsonOk,
+  mongoIdOrSlug,
+  readJson,
+  requireMongo
+} from "@/lib/mongo-api";
 
 const progressSchema = z.object({
   learnerEmail: z.email().optional(),
@@ -39,37 +48,26 @@ const progressSchema = z.object({
   progressPercent: z.coerce.number().min(0).max(100).optional()
 });
 
-const completionActions = new Set(["read", "watched", "completed", "quiz_passed", "assignment_submitted", "downloaded"]);
+const completionActions = new Set([
+  "read",
+  "watched",
+  "completed",
+  "quiz_passed",
+  "assignment_submitted",
+  "downloaded"
+]);
 
 function progressNumberMap(value: unknown) {
   if (!value) return {} as Record<string, number>;
-  if (value instanceof Map) return Object.fromEntries(value.entries()) as Record<string, number>;
+  if (value instanceof Map)
+    return Object.fromEntries(value.entries()) as Record<string, number>;
   return typeof value === "object" ? (value as Record<string, number>) : {};
 }
 
-function lessonWatchRequirement(lesson: { durationMinutes?: number } | null, duration?: number) {
-  const measuredDuration = Math.floor(Number(duration ?? 0));
-  if (measuredDuration > 0) return Math.max(1, measuredDuration - 2);
-
-  const savedDuration = Math.round(Number(lesson?.durationMinutes ?? 0) * 60);
-  return savedDuration > 0 ? Math.max(1, savedDuration - 2) : 1;
-}
-
-function previousModulesReady(
-  structure: ReturnType<typeof buildCourseStructure>,
-  moduleIndex: number,
-  completedLessonKeys: string[]
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ courseId: string }> }
 ) {
-  const completed = new Set(completedLessonKeys);
-
-  return structure.modules
-    .slice(0, moduleIndex)
-    .every((module: { key: string; lessons: { key: string; durationMinutes: number }[] }) =>
-      module.lessons.every((lesson) => completed.has(lesson.key))
-    );
-}
-
-export async function GET(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
   try {
     await requireMongo();
     const session = await auth();
@@ -79,10 +77,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
     if (!course) return jsonOk({ error: "Course not found." }, 404);
 
     const { searchParams } = new URL(request.url);
-    const learnerEmail = (searchParams.get("learnerEmail") ?? session?.user?.email ?? "").toLowerCase();
+    const learnerEmail = String(session?.user?.email ?? "").toLowerCase();
 
     if (searchParams.get("mine") === "1") {
-      if (!learnerEmail) return jsonOk({ error: "Authentication required." }, 401);
+      if (!session?.user || !learnerEmail)
+        return jsonOk({ error: "Authentication required." }, 401);
 
       const [progress, enrollment] = await Promise.all([
         LearningProgress.findOne({ courseId: course._id, learnerEmail }).lean(),
@@ -96,9 +95,35 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
       });
     }
 
-    const items = await Enrollment.find({ courseId: course._id }).sort({ updatedAt: -1 }).limit(50).lean();
-    const learningRecords = await LearningProgress.find({ courseId: course._id })
-      .select("learnerName learnerEmail progressPercent currentLessonKey completedLessonKeys lastActivityAt status")
+    const role = String(session?.user?.role ?? "").toLowerCase();
+    const validatedRoles = Array.isArray(session?.user?.validatedRoles)
+      ? session.user.validatedRoles.map((item) => String(item).toLowerCase())
+      : [];
+    const canViewLearners = Boolean(
+      session?.user &&
+      (role === "admin" ||
+        validatedRoles.includes("admin") ||
+        (course.instructorId &&
+          session.user.id &&
+          String(course.instructorId) === String(session.user.id)))
+    );
+    if (!canViewLearners) {
+      return jsonOk(
+        { error: "You do not have permission to view learner records." },
+        403
+      );
+    }
+
+    const items = await Enrollment.find({ courseId: course._id })
+      .sort({ updatedAt: -1 })
+      .limit(50)
+      .lean();
+    const learningRecords = await LearningProgress.find({
+      courseId: course._id
+    })
+      .select(
+        "learnerName learnerEmail progressPercent currentLessonKey completedLessonKeys lastActivityAt status"
+      )
       .sort({ lastActivityAt: -1 })
       .limit(50)
       .lean();
@@ -109,93 +134,211 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
   }
 }
 
-export async function POST(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ courseId: string }> }
+) {
   try {
     await requireMongo();
     const session = await auth();
     const { courseId } = await params;
     const body = progressSchema.parse(await readJson(request));
-    const learnerEmail = body.learnerEmail ?? session?.user?.email;
+    const learnerEmail = session?.user?.email ?? body.learnerEmail;
 
-    if (!learnerEmail) return jsonOk({ error: "Sign in or provide learner email." }, 401);
+    if (!learnerEmail)
+      return jsonOk({ error: "Sign in or provide learner email." }, 401);
 
     const course = await Course.findOne(mongoIdOrSlug(courseId)).lean();
 
     if (!course) return jsonOk({ error: "Course not found." }, 404);
 
     const structure = buildCourseStructure(course);
-    const lesson = body.lessonKey ? structure.flatLessons.find((item: { key: string }) => item.key === body.lessonKey) : null;
+    const lesson = body.lessonKey
+      ? structure.flatLessons.find(
+          (item: { key: string }) => item.key === body.lessonKey
+        )
+      : null;
 
-    if (body.lessonKey && !lesson) return jsonOk({ error: "Lesson not found in this course." }, 404);
+    if (body.lessonKey && !lesson)
+      return jsonOk({ error: "Lesson not found in this course." }, 404);
 
     const account = session?.user?.id
       ? await User.findById(session.user.id).select("_id name email").lean()
-      : await User.findOne({ email: learnerEmail.toLowerCase() }).select("_id name email").lean();
+      : await User.findOne({ email: learnerEmail.toLowerCase() })
+          .select("_id name email")
+          .lean();
     const normalizedEmail = learnerEmail.toLowerCase();
     const [existingProgress, existingEnrollment] = await Promise.all([
-      LearningProgress.findOne({ courseId: course._id, learnerEmail: normalizedEmail }).lean(),
-      Enrollment.findOne({ courseId: course._id, learnerEmail: normalizedEmail }).lean()
+      LearningProgress.findOne({
+        courseId: course._id,
+        learnerEmail: normalizedEmail
+      }).lean(),
+      Enrollment.findOne({
+        courseId: course._id,
+        learnerEmail: normalizedEmail
+      }).lean()
     ]);
     const isCourseManager =
-      ["admin", "instructor"].includes(String(session?.user?.role ?? "").toLowerCase()) ||
-      (course.instructorId && session?.user?.id && String(course.instructorId) === String(session.user.id));
-
-    if (!existingEnrollment && !isCourseManager) {
-      return jsonOk({ error: "Enroll in this course before opening the full learning workspace." }, 403);
-    }
-    const completedLessonKeys = new Set(existingProgress?.completedLessonKeys ?? []);
-
-    if (lesson && !previousModulesReady(structure, lesson.moduleIndex, Array.from(completedLessonKeys).map(String))) {
+      String(session?.user?.role ?? "").toLowerCase() === "admin" ||
+      (Array.isArray(session?.user?.validatedRoles) &&
+        session.user.validatedRoles.some(
+          (role) => String(role).toLowerCase() === "admin"
+        )) ||
+      (course.instructorId &&
+        session?.user?.id &&
+        String(course.instructorId) === String(session.user.id));
+    if (!hasActiveCourseAccess(existingEnrollment) && !isCourseManager) {
       return jsonOk(
         {
-          error: "Finish the previous chapter lessons before unlocking this chapter."
+          error:
+            "Enroll in this course before opening the full learning workspace."
         },
         403
       );
     }
+    const completedLessonKeys = new Set(
+      existingProgress?.completedLessonKeys ?? []
+    );
 
-    if (lesson?.type === "quiz" && completionActions.has(body.action) && body.action !== "quiz_passed") {
-      return jsonOk({ error: "Submit and pass the quiz before this lesson can be completed." }, 422);
+    if (
+      lesson?.type === "quiz" &&
+      completionActions.has(body.action) &&
+      body.action !== "quiz_passed"
+    ) {
+      return jsonOk(
+        {
+          error: "Submit and pass the quiz before this lesson can be completed."
+        },
+        422
+      );
     }
 
-    if (body.action === "quiz_passed" && Number(body.score ?? 0) < 75) {
-      return jsonOk({ error: "Quiz score must be at least 75% before the next chapter can unlock." }, 422);
-    }
+    if (body.action === "quiz_passed") {
+      if (lesson?.type !== "quiz") {
+        return jsonOk(
+          { error: "A passing quiz result can only complete a quiz lesson." },
+          422
+        );
+      }
 
-    const existingWatchedSeconds = progressNumberMap(existingProgress?.watchedSecondsByLesson);
-    const previousWatchedSeconds = lesson ? Number(existingWatchedSeconds[lesson.key] ?? 0) : 0;
-    const nextWatchedSeconds = lesson
-      ? Math.max(previousWatchedSeconds, Math.floor(Number(body.watchedSeconds ?? 0)), Math.floor(Number(body.seconds ?? 0)))
-      : 0;
-
-    if (lesson?.type === "video" && completionActions.has(body.action)) {
-      const requiredSeconds = lessonWatchRequirement(lesson, body.duration);
-
-      if (nextWatchedSeconds < requiredSeconds) {
+      const quizAttempt = await WorkspaceRecord.findOne({
+        module: "quiz",
+        userEmail: normalizedEmail,
+        "metadata.courseId": String(course._id),
+        "metadata.lessonKey": lesson.key,
+        "metadata.score": { $gte: 75 },
+        status: "approved"
+      })
+        .select("_id metadata.score")
+        .lean();
+      if (!quizAttempt) {
         return jsonOk(
           {
-            error: "Watch the full video before this lesson can be marked complete.",
-            requiredSeconds,
-            watchedSeconds: nextWatchedSeconds
+            error:
+              "Submit and pass the server-graded quiz before this lesson can be completed."
           },
           422
         );
       }
     }
 
+    if (
+      lesson?.type === "assignment" &&
+      body.action === "assignment_submitted"
+    ) {
+      const assignment = await WorkspaceRecord.findOne({
+        module: "course-assignment",
+        userEmail: normalizedEmail,
+        "metadata.courseId": String(course._id),
+        "metadata.lessonKey": lesson.key,
+        status: "submitted"
+      })
+        .select("_id")
+        .lean();
+      if (!assignment) {
+        return jsonOk(
+          {
+            error:
+              "Submit and save the assignment response before completing this lesson."
+          },
+          422
+        );
+      }
+    }
+
+    const existingWatchedSeconds = progressNumberMap(
+      existingProgress?.watchedSecondsByLesson
+    );
+    const previousWatchedSeconds = lesson
+      ? Number(existingWatchedSeconds[lesson.key] ?? 0)
+      : 0;
+    const watchLimit = Math.max(
+      1,
+      Math.floor(
+        Number(body.duration ?? 0) ||
+          Number(lesson?.durationMinutes ?? 0) * 60 ||
+          86_400
+      )
+    );
+    const nextWatchedSeconds = lesson
+      ? Math.max(
+          previousWatchedSeconds,
+          Math.min(
+            watchLimit,
+            Math.max(
+              Math.floor(Number(body.watchedSeconds ?? 0)),
+              Math.floor(Number(body.seconds ?? 0))
+            )
+          )
+        )
+      : 0;
+
     if (lesson && completionActions.has(body.action)) {
+      const lessonIndex = structure.flatLessons.findIndex(
+        (item: { key: string }) => item.key === lesson.key
+      );
+      const previousLesson =
+        lessonIndex > 0 ? structure.flatLessons[lessonIndex - 1] : null;
+      if (previousLesson && !completedLessonKeys.has(previousLesson.key)) {
+        return jsonOk(
+          { error: "Complete the previous lesson before continuing." },
+          422
+        );
+      }
+
+      if (lesson.type === "video") {
+        const requiredSeconds = courseVideoWatchRequirementSeconds({
+          measuredDurationSeconds:
+            Number(body.duration ?? 0) || lesson.durationSeconds,
+          durationMinutes: lesson.durationMinutes
+        });
+        if (nextWatchedSeconds < requiredSeconds) {
+          return jsonOk(
+            {
+              error: `Watch ${requiredSeconds - nextWatchedSeconds} more seconds before completing this lesson.`
+            },
+            422
+          );
+        }
+      }
+
       completedLessonKeys.add(lesson.key);
     }
 
-    if (body.progressPercent === 100 && !lesson) {
-      structure.flatLessons.forEach((item: { key: string }) => completedLessonKeys.add(item.key));
-    }
-
-    const completedKeys = Array.from(completedLessonKeys);
-    const calculatedPercent = calculateProgressPercent(structure, completedKeys);
-    const progressPercent =
-      typeof body.progressPercent === "number" ? Math.max(calculatedPercent, body.progressPercent) : calculatedPercent;
-    const nextKey = body.currentLessonKey ?? nextLessonKey(structure, completedKeys) ?? lesson?.key;
+    const completedKeys = Array.from(completedLessonKeys, (item) =>
+      String(item)
+    );
+    const progressPercent = calculateProgressPercent(structure, completedKeys);
+    const requestedCurrentLesson = body.currentLessonKey
+      ? structure.flatLessons.find(
+          (item: { key: string }) => item.key === body.currentLessonKey
+        )
+      : null;
+    const nextKey =
+      requestedCurrentLesson?.key ??
+      existingProgress?.currentLessonKey ??
+      lesson?.key ??
+      structure.flatLessons[0]?.key;
     const now = new Date();
     const learnerName = account?.name ?? session?.user?.name ?? "Learner";
     const setFields: Record<string, unknown> = {
@@ -215,7 +358,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       setFields[`lessonPositions.${lesson.key}`] = safePosition;
     }
 
-    if (lesson && (typeof body.watchedSeconds === "number" || typeof body.seconds === "number")) {
+    if (
+      lesson &&
+      (typeof body.watchedSeconds === "number" ||
+        typeof body.seconds === "number")
+    ) {
       setFields[`watchedSecondsByLesson.${lesson.key}`] = nextWatchedSeconds;
       existingWatchedSeconds[lesson.key] = nextWatchedSeconds;
     }
@@ -262,12 +409,33 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     );
 
     if (account) {
-      await User.findByIdAndUpdate(account._id, { $addToSet: { validatedRoles: { $each: ["client", "student"] } } });
+      await User.findByIdAndUpdate(account._id, {
+        $addToSet: { validatedRoles: { $each: ["client", "student"] } }
+      });
+    }
+
+    let certificate = null;
+    if (progressPercent >= 100 && session?.user) {
+      certificate = await issueCertificateCredential(session.user, {
+        courseSlug: course.slug,
+        courseTitle: course.title,
+        template: "Professional"
+      });
+      await LearningProgress.findOneAndUpdate(
+        { courseId: course._id, learnerEmail: normalizedEmail },
+        {
+          certificateIssuedAt: new Date(),
+          status: "completed",
+          progressPercent: 100
+        },
+        { returnDocument: "after" }
+      );
     }
 
     return jsonOk({
       enrollment,
-      progress: publicLearningProgress(progress, enrollment, structure)
+      progress: publicLearningProgress(progress, enrollment, structure),
+      certificate
     });
   } catch (error) {
     return jsonError(error);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   Award,
@@ -35,8 +35,20 @@ const toolIcons: Record<string, LucideIcon> = {
   settings: Settings
 };
 
+function subscribeToBrowserOrigin() {
+  return () => undefined;
+}
+
 export function ReferralCopyBox({ code }: { code: string }) {
-  const referralLink = useMemo(() => (typeof window === "undefined" ? `/register?ref=${code}` : `${window.location.origin}/register?ref=${code}`), [code]);
+  const relativeLink = `/register?ref=${code}`;
+  const browserOrigin = useSyncExternalStore(
+    subscribeToBrowserOrigin,
+    () => window.location.origin,
+    () => ""
+  );
+  const referralLink = browserOrigin
+    ? `${browserOrigin}${relativeLink}`
+    : relativeLink;
 
   function copyLink() {
     void navigator.clipboard?.writeText(referralLink);

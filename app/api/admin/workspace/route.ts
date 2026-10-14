@@ -1,6 +1,7 @@
-import mongoose from "mongoose";
+import { databaseState } from "@/lib/sql-db";
+import { isValidObjectId } from "@/lib/sql-model";
 import { auth } from "@/auth";
-import { compileCoursePublicationPatch } from "@/lib/course-publication";
+import { compileCoursePublicationPatch, coursePublicationValidationIssues } from "@/lib/course-publication";
 import connectMongoDB from "@/lib/mongodb";
 import Booking from "@/models/Booking";
 import CertificateCredential from "@/models/CertificateCredential";
@@ -473,7 +474,7 @@ async function reportingWorkspace(kind: string): Promise<{ metrics: AdminMetric[
 
     return {
       metrics: [
-        { label: "Database", value: mongoose.connection.readyState === 1 ? "Online" : "Checking", helper: "MongoDB connection state" },
+        { label: "Database", value: databaseState().readyState === 1 ? "Online" : "Checking", helper: "MariaDB connection state" },
         { label: "Processing uploads", value: compact(processingAssets), helper: "Uploading or processing assets" },
         { label: "Failed uploads", value: compact(failedAssets), helper: "Assets needing cleanup" },
         { label: "Open support", value: compact(counts.openMessages), helper: "Contact messages requiring attention" }
@@ -980,7 +981,7 @@ export async function PATCH(request: Request) {
     const action = String(body.action ?? "");
     const Model = modelForResource(resource);
 
-    if (!Model || !mongoose.Types.ObjectId.isValid(id)) {
+    if (!Model || !isValidObjectId(id)) {
       return Response.json({ error: "Unsupported admin resource." }, { status: 422 });
     }
 
@@ -1013,7 +1014,13 @@ export async function PATCH(request: Request) {
     if (resource === "course") {
       const existing = await Course.findById(id).lean();
       if (!existing) return Response.json({ error: "Course not found." }, { status: 404 });
-      Object.assign(patch, compileCoursePublicationPatch({ ...existing, ...patch }, String(patch.status ?? existing.status ?? "draft")));
+      const mergedCourse = { ...existing, ...patch };
+      if (String(patch.status ?? existing.status) === "published") {
+        const issues = coursePublicationValidationIssues(mergedCourse);
+        if (issues.length)
+          return Response.json({ error: issues[0], issues }, { status: 422 });
+      }
+      Object.assign(patch, compileCoursePublicationPatch(mergedCourse, String(patch.status ?? existing.status ?? "draft")));
     }
 
     await Model.findByIdAndUpdate(id, patch, { returnDocument: "after", runValidators: true });

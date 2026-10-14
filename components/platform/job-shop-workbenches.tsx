@@ -8,31 +8,29 @@ import {
   BriefcaseBusiness,
   CheckCircle2,
   ExternalLink,
-  Globe2,
   Loader2,
   Mail,
-  MapPin,
   MessageSquare,
   Pencil,
-  Phone,
   Save,
-  Search,
   Send,
   Share2,
   Sparkles,
-  Star,
   Store,
   Trash2,
   Upload,
-  X,
-  CalendarDays
+  X
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
+import { BusinessCard } from "@/components/ui/business-card";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { VerifiedMark } from "@/components/ui/verified-mark";
+import { JobCard } from "@/components/ui/job-card";
+import { CategoryGrid } from "@/components/ui/category-grid";
+import { ContentHeroCarousel } from "@/components/ui/content-hero-carousel";
+import { MediaUploadRequirements } from "@/components/ui/media-upload-requirements";
 import { useUserPreferences } from "@/hooks/use-user-preferences";
 import { formatConvertedAmount, type SupportedCurrency } from "@/lib/currency";
 import { AdminActionMenu } from "@/components/admin/admin-action-menu";
@@ -98,6 +96,9 @@ export type PublicShopProfile = {
   isVerified?: boolean;
 };
 
+const jobCategories = ["Hospitality & Tourism", "Creative, Media & Design", "Healthcare & Medical", "Engineering & Construction", "Programming & Technology", "Project Management", "Finance & Investment", "Banking & Financial Services", "Housekeeping & Laundry", "Arts, Culture & Creative Industries", "Monitoring & Evaluation", "Sales & Marketing", "Education & Training", "Other"];
+const businessCategories = ["Food Delivery", "Corporate & Professional Services", "Technology & Software", "Creative & Media", "Education & Training", "Health & Wellness", "Retail & E-commerce", "Hospitality & Tourism", "Finance", "Construction & Real Estate", "Transport & Logistics", "Other"];
+
 function splitList(value: string) {
   return value
     .split("\n")
@@ -137,156 +138,59 @@ function statusTone(status?: string) {
 }
 
 function jobIsClosed(job: PublicJobPost) {
-  if (["closed", "archived"].includes(String(job.status ?? "").toLowerCase())) return true;
+  if (["closed", "archived"].includes(String(job.status ?? "").toLowerCase()))
+    return true;
   if (!job.applicationDeadline) return false;
   const deadline = new Date(job.applicationDeadline);
   deadline.setHours(23, 59, 59, 999);
   return deadline.getTime() < Date.now();
 }
 
-export function JobsDirectory({ jobs, initialSelectedSlug }: { jobs: PublicJobPost[]; initialSelectedSlug?: string }) {
-  const [query, setQuery] = useState("");
+export function JobsDirectory({
+  jobs,
+  initialSelectedSlug
+}: {
+  jobs: PublicJobPost[];
+  initialSelectedSlug?: string;
+}) {
   const [activeCategory, setActiveCategory] = useState("All");
-  const [selectedJob, setSelectedJob] = useState<PublicJobPost | null>(() => jobs.find((job) => job.slug === initialSelectedSlug) ?? null);
+  const [selectedJob, setSelectedJob] = useState<PublicJobPost | null>(
+    () => jobs.find((job) => job.slug === initialSelectedSlug) ?? null
+  );
   const preferences = useUserPreferences();
   const categories = useMemo(
     () => ["All", ...Array.from(new Set(jobs.map((job) => job.category)))],
     [jobs]
   );
   const filtered = jobs.filter((job) => {
-    const target =
-      `${job.title} ${job.companyName} ${job.category} ${job.location} ${(job.skills ?? []).join(" ")}`.toLowerCase();
-    return (
-      target.includes(query.toLowerCase()) &&
-      (activeCategory === "All" || job.category === activeCategory)
-    );
+    return activeCategory === "All" || job.category === activeCategory;
   });
 
   return (
     <div className="space-y-4">
-      <section className="mobile-directory-controls flex flex-col gap-3 text-[hsl(var(--foreground))] sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-black tracking-tight sm:text-3xl">
-            Find Your Dream Job
-          </h1>
-          <p className="mt-1 text-sm font-semibold text-[hsl(var(--muted-foreground))]">
-            Discover amazing opportunities and build your future.
-          </p>
-        </div>
-        <Badge>{filtered.length} live</Badge>
-      </section>
-
-      <div className="mobile-directory-controls reference-toolbar">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="h-10 bg-[hsl(var(--card))] pl-10 text-sm font-semibold"
-            placeholder="Search jobs, skills, location or company"
-          />
-        </div>
-        <div className="reference-filter-row">
-          {categories.map((category) => (
-            <button
-              key={category}
-              type="button"
-              onClick={() => setActiveCategory(category)}
-              className={`reference-filter-chip ${activeCategory === category ? "reference-filter-chip-active" : ""}`}
-            >
-              {category}
-            </button>
-          ))}
-        </div>
-        <Button
-          variant="outline"
-          className="hidden h-10 bg-[hsl(var(--card))] lg:inline-flex"
-        >
-          <BriefcaseBusiness className="size-4" />
-          Filters
-        </Button>
-      </div>
+      <ContentHeroCarousel className="page-content-hero" slides={jobs.slice(0, 4).map((job) => ({
+        eyebrow: "Career opportunities",
+        title: job.title,
+        accent: "Make your next move.",
+        description: `${job.companyName} - ${job.location} - ${job.employmentType}`,
+        image: job.companyLogo,
+        href: `/jobs/${job.slug}`,
+        cta: jobIsClosed(job) ? "View details" : "View opportunity",
+        secondaryHref: "/studio/jobs",
+        secondaryLabel: "Post a job"
+      }))} />
+      <CategoryGrid categories={categories} active={activeCategory} onSelect={setActiveCategory} />
 
       <div className="mobile-directory-content reference-grid-4">
         {filtered.length ? (
           <>
             {filtered.map((job) => (
-              <article
+              <JobCard
                 key={job.slug}
-                className="reference-card flex min-h-0 flex-col overflow-hidden"
-              >
-                <div className="relative aspect-square w-full overflow-hidden bg-[hsl(var(--muted))]">
-                    <span className="grid size-full place-items-center text-4xl font-black text-[hsl(var(--primary))]">
-                      {job.companyLogo ? (
-                        <img
-                          src={job.companyLogo}
-                          alt={`${job.companyName} job image`}
-                          className="size-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        job.companyName?.[0] ?? "M"
-                      )}
-                    </span>
-                </div>
-                <div className="flex flex-1 flex-col gap-2.5 p-3">
-                    <div className="min-w-0">
-                      <h2 className="reference-card-title line-clamp-2 min-h-10">
-                        {job.title}
-                      </h2>
-                      <p className="reference-card-meta mt-1 flex items-center gap-1 font-bold">
-                        <span className="truncate">{job.companyName}</span>
-                        {job.isFeatured ? (
-                          <VerifiedMark
-                            label="Featured employer"
-                            className="size-3.5"
-                          />
-                        ) : null}
-                      </p>
-                    </div>
-                  <div className="reference-card-meta flex items-center justify-between gap-3 border-t border-[hsl(var(--border))] pt-2">
-                    <span className="flex items-center gap-1">
-                      <MapPin className="size-3.5 text-[hsl(var(--primary))]" />
-                      <span className="line-clamp-1">{job.location}</span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-1 text-right">
-                      <CalendarDays className="size-3.5 text-[hsl(var(--primary))]" />
-                      {job.applicationDeadline
-                        ? new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(job.applicationDeadline))
-                        : "Open until filled"}
-                    </span>
-                  </div>
-                  <div className="mt-auto">
-                    <Button
-                      className="h-9 w-full rounded-lg bg-[hsl(var(--primary))] text-xs font-black tracking-[0.12em] text-[hsl(var(--primary-foreground))] shadow-sm transition hover:-translate-y-0.5"
-                      onClick={() => setSelectedJob(job)}
-                    >
-                      <ExternalLink className="size-4" />
-                      {jobIsClosed(job) ? "CLOSED" : "APPLY"}
-                    </Button>
-                  </div>
-                </div>
-              </article>
+                job={job}
+                onOpen={() => setSelectedJob(job)}
+              />
             ))}
-            {Array.from({ length: (4 - (filtered.length % 4)) % 4 }).map(
-              (_, index) => (
-                <article
-                  key={`job-cta-${index}`}
-                  className="reference-card flex h-full min-h-[18rem] flex-col justify-between p-4"
-                >
-                  <BriefcaseBusiness className="size-8 text-[hsl(var(--primary))]" />
-                  <div>
-                    <p className="reference-card-title">Hiring?</p>
-                    <p className="mt-2 text-sm font-semibold leading-6 text-[hsl(var(--muted-foreground))]">
-                      Publish a job and reach MR Creativist talent.
-                    </p>
-                  </div>
-                  <Button asChild className="reference-primary-action">
-                    <Link href="/admin/jobs">Post a job</Link>
-                  </Button>
-                </article>
-              )
-            )}
           </>
         ) : (
           <div className="reference-card p-8 text-center text-sm text-[hsl(var(--muted-foreground))] md:col-span-4">
@@ -363,7 +267,9 @@ export function JobsDirectory({ jobs, initialSelectedSlug }: { jobs: PublicJobPo
               {selectedJob.howToApply ? (
                 <div className="rounded-md border border-[hsl(var(--border))] p-4">
                   <h3 className="font-semibold">How to apply</h3>
-                  <p className="mt-2 whitespace-pre-line text-sm leading-7 text-[hsl(var(--muted-foreground))]">{selectedJob.howToApply}</p>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-7 text-[hsl(var(--muted-foreground))]">
+                    {selectedJob.howToApply}
+                  </p>
                 </div>
               ) : null}
               <div className="grid gap-3 rounded-md border border-[hsl(var(--border))] p-4 text-sm sm:grid-cols-2">
@@ -388,7 +294,11 @@ export function JobsDirectory({ jobs, initialSelectedSlug }: { jobs: PublicJobPo
               </div>
               <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
                 {jobIsClosed(selectedJob) ? (
-                  <Button type="button" className="h-11 w-full" disabled>
+                  <Button
+                    type="button"
+                    className="h-11 w-full bg-red-600 text-white opacity-100"
+                    disabled
+                  >
                     Applications closed
                   </Button>
                 ) : selectedJob.applyUrl ? (
@@ -442,7 +352,12 @@ export function JobsDirectory({ jobs, initialSelectedSlug }: { jobs: PublicJobPo
                     <Share2 className="size-4" />
                     Share
                   </Button>
-                  <Button variant="outline" onClick={() => setSelectedJob(null)}>Close</Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => setSelectedJob(null)}
+                  >
+                    Close
+                  </Button>
                 </div>
               </div>
             </div>
@@ -460,7 +375,6 @@ export function ShopDirectory({
   shops: PublicShopProfile[];
   showHeader?: boolean;
 }) {
-  const [query, setQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("All");
   const categories = useMemo(
     () => [
@@ -470,263 +384,30 @@ export function ShopDirectory({
     [shops]
   );
   const filtered = shops.filter((shop) => {
-    const target =
-      `${shop.name} ${shop.category} ${shop.city} ${shop.country} ${(shop.tags ?? []).join(" ")}`.toLowerCase();
-    return (
-      target.includes(query.toLowerCase()) &&
-      (activeCategory === "All" || shop.category === activeCategory)
-    );
+    return activeCategory === "All" || shop.category === activeCategory;
   });
 
   return (
-    <div className="space-y-4">
-      {showHeader ? (
-        <section className="mobile-directory-controls flex flex-col gap-3 text-[hsl(var(--foreground))] sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <p className="text-xs font-black uppercase tracking-[0.18em] text-[hsl(var(--primary))]">
-              Businesses
-            </p>
-            <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">
-              Listed businesses
-            </h1>
-          </div>
-          <Button asChild>
-            <Link href="/seller/shop">
-              <Store className="size-4" />
-              List your business
-            </Link>
-          </Button>
-        </section>
-      ) : null}
-
-      <div className="mobile-directory-controls reference-toolbar">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="h-10 bg-[hsl(var(--card))] pl-10 text-sm font-semibold"
-            placeholder="Search businesses, services, city or category"
-          />
-        </div>
-        <div className="reference-filter-row">
-          {categories.map((category) => (
-            <button
-              key={category}
-              type="button"
-              onClick={() => setActiveCategory(category)}
-              className={`reference-filter-chip ${activeCategory === category ? "reference-filter-chip-active" : ""}`}
-            >
-              {category}
-            </button>
-          ))}
-        </div>
-        <Button
-          asChild
-          variant="outline"
-          className="hidden h-10 bg-[hsl(var(--card))] lg:inline-flex"
-        >
-          <Link href="/seller/shop">
-            <Store className="size-4" />
-            List
-          </Link>
-        </Button>
-      </div>
+    <div className="space-y-4" data-show-directory-heading={showHeader}>
+      <ContentHeroCarousel className="page-content-hero" slides={shops.slice(0, 4).map((shop) => ({
+        eyebrow: "Discover local and global businesses",
+        title: shop.name,
+        accent: "Build connections.",
+        description: `${shop.category} - ${[shop.city, shop.country].filter(Boolean).join(", ")}`,
+        image: shop.coverImage || shop.logo,
+        href: `/business-directory/${shop.slug}`,
+        cta: "View business",
+        secondaryHref: "/seller/shop",
+        secondaryLabel: "List your business"
+      }))} />
+      <CategoryGrid categories={categories} active={activeCategory} onSelect={setActiveCategory} />
 
       <div className="mobile-directory-content reference-grid-4">
         {filtered.length ? (
           <>
-            {filtered.map((shop) => {
-              const address =
-                [shop.address, shop.city, shop.country]
-                  .filter(Boolean)
-                  .join(", ") || "Online";
-              const status = String(shop.status ?? "published").toLowerCase();
-              const isOpen = !["closed", "archived"].includes(status);
-              const directionsHref = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
-              const websiteHref = shop.website?.startsWith("http")
-                ? shop.website
-                : shop.website
-                  ? `https://${shop.website}`
-                  : "";
-
-              return (
-                <article
-                  key={shop.slug}
-                  className="reference-card flex h-full flex-col p-3"
-                >
-                  <div className="flex items-start gap-3">
-                    <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-md border border-[hsl(var(--border))] bg-white p-1">
-                      <img
-                        src={shop.logo || shop.coverImage || "/icons/logo.png"}
-                        alt={`${shop.name} logo`}
-                        className="h-full w-full object-contain"
-                      />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="flex min-w-0 items-center gap-1.5 font-black leading-tight">
-                        <span className="truncate">{shop.name}</span>
-                        {shop.isVerified ? (
-                          <VerifiedMark
-                            label="Verified business"
-                            className="size-3.5"
-                          />
-                        ) : null}
-                      </p>
-                      <p className="mt-1 line-clamp-1 text-xs font-semibold text-[hsl(var(--muted-foreground))]">
-                        {shop.category}
-                      </p>
-                      <p className="mt-2 text-xs font-semibold text-[hsl(var(--muted-foreground))]">
-                        <Star className="mr-1 inline size-3 fill-amber-400 text-amber-400" />
-                        {(shop.rating ?? 0).toFixed(1)}{" "}
-                        {shop.isFeatured ? "(Featured)" : "(Reviews)"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {(shop.tags?.length
-                      ? shop.tags
-                      : [shop.category, shop.openingHours, shop.ownerName]
-                    )
-                      .filter(Boolean)
-                      .slice(0, 3)
-                      .map((tag) => (
-                        <Badge key={`${shop.slug}-${tag}`}>{tag}</Badge>
-                      ))}
-                  </div>
-
-                  <div className="mt-4 grid gap-2 text-sm">
-                    <p
-                      className={`flex items-center gap-2 font-semibold ${isOpen ? "text-[hsl(var(--success))]" : "text-red-500"}`}
-                    >
-                      <CheckCircle2 className="size-4" />
-                      {isOpen ? "Open now" : "Closed"}
-                    </p>
-                    <p className="reference-card-meta flex items-start gap-2">
-                      <MapPin className="mt-0.5 size-4 shrink-0 text-[hsl(var(--foreground))]" />
-                      <span className="line-clamp-1">{address}</span>
-                    </p>
-                    <a
-                      href={directionsHref}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="reference-card-meta flex items-center gap-2 text-[hsl(var(--primary))]"
-                    >
-                      <ExternalLink className="size-4" />
-                      Get Directions
-                    </a>
-                  </div>
-
-                  <p className="mt-3 line-clamp-2 text-sm leading-5 text-[hsl(var(--muted-foreground))]">
-                    {shop.tagline || shop.description}
-                  </p>
-
-                  <div className="business-actions-grid mt-auto pt-4">
-                    <Button
-                      asChild
-                      size="sm"
-                      className="business-action-button h-9"
-                    >
-                      <a
-                        href={
-                          shop.whatsapp
-                            ? `https://wa.me/${shop.whatsapp.replace(/\D/g, "")}`
-                            : `mailto:${shop.contactEmail ?? ""}`
-                        }
-                        target={shop.whatsapp ? "_blank" : undefined}
-                        rel={shop.whatsapp ? "noreferrer" : undefined}
-                      >
-                        <MessageSquare className="size-4" />
-                        <span className="reference-action-label">
-                          {shop.whatsapp ? "WhatsApp" : "Email"}
-                        </span>
-                      </a>
-                    </Button>
-                    <Button
-                      asChild
-                      size="sm"
-                      variant="outline"
-                      className="business-action-button h-9"
-                    >
-                      <a
-                        href={
-                          shop.phone
-                            ? `tel:${shop.phone.replace(/\D/g, "")}`
-                            : `mailto:${shop.contactEmail ?? ""}`
-                        }
-                      >
-                        <Phone className="size-4" />
-                        <span className="reference-action-label">Call</span>
-                      </a>
-                    </Button>
-                    {websiteHref ? (
-                      <Button
-                        asChild
-                        size="sm"
-                        variant="outline"
-                        className="business-action-button h-9"
-                      >
-                        <a href={websiteHref} target="_blank" rel="noreferrer">
-                          <Globe2 className="size-4" />
-                          <span className="reference-action-label">
-                            Website
-                          </span>
-                        </a>
-                      </Button>
-                    ) : shop.ownerId ? (
-                      <Button
-                        asChild
-                        size="sm"
-                        variant="outline"
-                        className="business-action-button h-9"
-                      >
-                        <Link href={`/messages/${shop.ownerId}`}>
-                          <Mail className="size-4" />
-                          <span className="reference-action-label">
-                            Message
-                          </span>
-                        </Link>
-                      </Button>
-                    ) : (
-                      <Button
-                        asChild
-                        size="sm"
-                        variant="outline"
-                        className="business-action-button h-9"
-                      >
-                        <a href={`mailto:${shop.contactEmail ?? ""}`}>
-                          <Mail className="size-4" />
-                          <span className="reference-action-label">Email</span>
-                        </a>
-                      </Button>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
-            {Array.from({ length: (4 - (filtered.length % 4)) % 4 }).map(
-              (_, index) => (
-                <article
-                  key={`business-cta-${index}`}
-                  className="reference-card flex h-full min-h-[18rem] flex-col justify-between p-4"
-                >
-                  <Store className="size-8 text-[hsl(var(--primary))]" />
-                  <div>
-                    <p className="reference-card-title">Grow your business</p>
-                    <p className="mt-2 text-sm font-semibold leading-6 text-[hsl(var(--muted-foreground))]">
-                      Add your services, location, calls, WhatsApp, and website.
-                    </p>
-                  </div>
-                  <Button asChild className="reference-primary-action">
-                    <Link href="/seller/shop">
-                      <Store className="size-4" />
-                      List business
-                    </Link>
-                  </Button>
-                </article>
-              )
-            )}
+            {filtered.map((shop) => (
+              <BusinessCard key={shop.slug} business={shop} />
+            ))}
           </>
         ) : (
           <div className="reference-card p-8 text-center text-sm text-[hsl(var(--muted-foreground))] md:col-span-4">
@@ -739,9 +420,11 @@ export function ShopDirectory({
 }
 
 export function JobAdminConsole({
-  initialJobs = []
+  initialJobs = [],
+  creatorMode = false
 }: {
   initialJobs?: PublicJobPost[];
+  creatorMode?: boolean;
 }) {
   const [jobs, setJobs] = useState(initialJobs);
   const [message, setMessage] = useState("");
@@ -797,7 +480,9 @@ export function JobAdminConsole({
       skills: (job.skills ?? []).join("\n"),
       applyUrl: job.applyUrl ?? "",
       contactEmail: job.contactEmail ?? "",
-      applicationDeadline: job.applicationDeadline ? job.applicationDeadline.slice(0, 10) : "",
+      applicationDeadline: job.applicationDeadline
+        ? job.applicationDeadline.slice(0, 10)
+        : "",
       howToApply: job.howToApply ?? "",
       status: job.status ?? "published"
     });
@@ -851,25 +536,47 @@ export function JobAdminConsole({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const requiredErrors = Object.fromEntries([
-      ["title", form.title.trim() ? "" : "Job title is required."],
-      ["companyName", form.companyName.trim() ? "" : "Company name is required."],
-      ["location", form.location.trim() ? "" : "Location is required."],
-      ["category", form.category.trim() ? "" : "Category is required."],
-      ["description", form.description.trim() ? "" : "Job description is required."]
-    ].filter(([, value]) => value));
+    const requiredErrors = Object.fromEntries(
+      [
+        ["title", form.title.trim() ? "" : "Job title is required."],
+        [
+          "companyName",
+          form.companyName.trim() ? "" : "Company name is required."
+        ],
+        ["location", form.location.trim() ? "" : "Location is required."],
+        ["category", form.category.trim() ? "" : "Category is required."],
+        [
+          "description",
+          form.description.trim() ? "" : "Job description is required."
+        ]
+      ].filter(([, value]) => value)
+    );
     if (Object.keys(requiredErrors).length) {
       setFormErrors(requiredErrors);
-      toast.error("Some job information is not filled correctly. Review the fields marked in red.");
+      toast.error(
+        "Some job information is not filled correctly. Review the fields marked in red."
+      );
       return;
     }
     if (form.status === "published" && !form.applicationDeadline) {
-      setFormErrors((current) => ({ ...current, applicationDeadline: "Deadline is required before publishing." }));
-      toast.error("Choose the final application date before publishing this job.");
+      setFormErrors((current) => ({
+        ...current,
+        applicationDeadline: "Deadline is required before publishing."
+      }));
+      toast.error(
+        "Choose the final application date before publishing this job."
+      );
       return;
     }
-    if (form.status === "published" && !form.howToApply.trim() && !form.applyUrl.trim() && !form.contactEmail.trim()) {
-      toast.error("Explain how to apply or provide an application URL or contact email.");
+    if (
+      form.status === "published" &&
+      !form.howToApply.trim() &&
+      !form.applyUrl.trim() &&
+      !form.contactEmail.trim()
+    ) {
+      toast.error(
+        "Explain how to apply or provide an application URL or contact email."
+      );
       return;
     }
     setMessage(editingJobId ? "Saving job..." : "Publishing job...");
@@ -890,7 +597,7 @@ export function JobAdminConsole({
             skills: splitList(form.skills),
             applicationDeadline: form.applicationDeadline || undefined,
             howToApply: form.howToApply.trim() || undefined,
-            isFeatured: true
+            isFeatured: creatorMode ? false : true
           })
         }
       );
@@ -913,7 +620,11 @@ export function JobAdminConsole({
       toast.success(nextMessage);
     } catch (error) {
       const detail = error instanceof Error ? error.message : "";
-      const nextMessage = /required|invalid|too big|too small|expected/i.test(detail) ? "Some job information is not filled correctly. Review the fields marked in red." : "SYSTEM IS DOWN, TRY AGAIN LATER";
+      const nextMessage = /required|invalid|too big|too small|expected/i.test(
+        detail
+      )
+        ? "Some job information is not filled correctly. Review the fields marked in red."
+        : "SYSTEM IS DOWN, TRY AGAIN LATER";
       setMessage(nextMessage);
       toast.error(nextMessage);
     }
@@ -967,16 +678,23 @@ export function JobAdminConsole({
         <CardContent>
           <form className="grid gap-4" onSubmit={submit}>
             <div className="grid gap-4 md:grid-cols-2">
+              <MediaUploadRequirements kind="cover" />
               <Input
                 aria-invalid={Boolean(formErrors.title)}
-                className={formErrors.title ? "border-red-500 bg-red-500/5" : undefined}
+                className={
+                  formErrors.title ? "border-red-500 bg-red-500/5" : undefined
+                }
                 value={form.title}
                 onChange={(event) => update("title", event.target.value)}
                 placeholder="Job title"
               />
               <Input
                 aria-invalid={Boolean(formErrors.companyName)}
-                className={formErrors.companyName ? "border-red-500 bg-red-500/5" : undefined}
+                className={
+                  formErrors.companyName
+                    ? "border-red-500 bg-red-500/5"
+                    : undefined
+                }
                 value={form.companyName}
                 onChange={(event) => update("companyName", event.target.value)}
                 placeholder="Company"
@@ -995,7 +713,7 @@ export function JobAdminConsole({
                 Upload job cover image
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   disabled={uploadingField === "companyLogo"}
                   className="sr-only"
                   onChange={(event) =>
@@ -1016,17 +734,20 @@ export function JobAdminConsole({
               <Input
                 value={form.location}
                 aria-invalid={Boolean(formErrors.location)}
-                className={formErrors.location ? "border-red-500 bg-red-500/5" : undefined}
+                className={
+                  formErrors.location
+                    ? "border-red-500 bg-red-500/5"
+                    : undefined
+                }
                 onChange={(event) => update("location", event.target.value)}
                 placeholder="Location"
               />
-              <Input
+              <select
                 value={form.category}
                 aria-invalid={Boolean(formErrors.category)}
-                className={formErrors.category ? "border-red-500 bg-red-500/5" : undefined}
                 onChange={(event) => update("category", event.target.value)}
-                placeholder="Category"
-              />
+                className={formErrors.category ? "h-10 rounded-md border border-red-500 bg-red-500/5 px-3" : "h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"}
+              ><option value="" disabled>Select job category</option>{form.category && !jobCategories.includes(form.category) ? <option value={form.category}>{form.category}</option> : null}{jobCategories.map((item) => <option key={item}>{item}</option>)}</select>
               <select
                 value={form.workplaceType}
                 onChange={(event) =>
@@ -1082,9 +803,15 @@ export function JobAdminConsole({
                 <Input
                   type="date"
                   aria-invalid={Boolean(formErrors.applicationDeadline)}
-                  className={formErrors.applicationDeadline ? "border-red-500 bg-red-500/5" : undefined}
+                  className={
+                    formErrors.applicationDeadline
+                      ? "border-red-500 bg-red-500/5"
+                      : undefined
+                  }
                   value={form.applicationDeadline}
-                  onChange={(event) => update("applicationDeadline", event.target.value)}
+                  onChange={(event) =>
+                    update("applicationDeadline", event.target.value)
+                  }
                   required={form.status === "published"}
                 />
               </label>
@@ -1143,7 +870,11 @@ export function JobAdminConsole({
             <div className="flex flex-wrap gap-2">
               <Button type="submit">
                 <Send className="size-4" />
-                {editingJobId ? "Save job" : form.status === "published" ? "Publish job" : "Save job"}
+                {editingJobId
+                  ? "Save job"
+                  : form.status === "published"
+                    ? "Publish job"
+                    : "Save job"}
               </Button>
               {editingJobId ? (
                 <Button type="button" variant="outline" onClick={resetForm}>
@@ -1163,7 +894,9 @@ export function JobAdminConsole({
 
       <Card>
         <CardHeader>
-          <CardTitle>Job records</CardTitle>
+          <CardTitle>
+            {creatorMode ? "Your job posts" : "Job records"}
+          </CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3">
           {jobs.map((job) => (
@@ -1184,21 +917,41 @@ export function JobAdminConsole({
                   </Badge>
                   <span className="ml-2 inline-block align-middle">
                     <AdminActionMenu label={`Actions for ${job.title}`}>
-                      <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => startEdit(job)}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="w-full justify-start"
+                        onClick={() => startEdit(job)}
+                      >
                         <Pencil className="size-4" />
                         Edit
                       </Button>
-                      <Button asChild size="sm" variant="ghost" className="w-full justify-start">
+                      <Button
+                        asChild
+                        size="sm"
+                        variant="ghost"
+                        className="w-full justify-start"
+                      >
                         <Link href={`/jobs/${job.slug}`} target="_blank">
                           <ExternalLink className="size-4" />
                           View
                         </Link>
                       </Button>
-                      <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => shareJob(job)}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="w-full justify-start"
+                        onClick={() => shareJob(job)}
+                      >
                         <Share2 className="size-4" />
                         Share
                       </Button>
-                      <Button size="sm" variant="ghost" className="w-full justify-start text-[hsl(var(--destructive))]" onClick={() => void deleteJob(job)}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="w-full justify-start text-[hsl(var(--destructive))]"
+                        onClick={() => void deleteJob(job)}
+                      >
                         <Trash2 className="size-4" />
                         Archive
                       </Button>
@@ -1469,11 +1222,11 @@ export function ShopBuilder({
                 onChange={(event) => update("name", event.target.value)}
                 placeholder="Business name"
               />
-              <Input
+              <select
                 value={form.category}
                 onChange={(event) => update("category", event.target.value)}
-                placeholder="Category"
-              />
+                className="h-10 rounded-md border border-[hsl(var(--border))] bg-transparent px-3"
+              ><option value="" disabled>Select business category</option>{form.category && !businessCategories.includes(form.category) ? <option value={form.category}>{form.category}</option> : null}{businessCategories.map((item) => <option key={item}>{item}</option>)}</select>
               <Input
                 value={form.contactName}
                 onChange={(event) => update("contactName", event.target.value)}
@@ -1524,6 +1277,7 @@ export function ShopBuilder({
                 onChange={(event) => update("logo", event.target.value)}
                 placeholder="Logo URL"
               />
+              <MediaUploadRequirements kind="portrait" />
               <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-[hsl(var(--border))] px-3 text-sm font-semibold text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]/40">
                 {uploadingImageField === "logo" ? (
                   <Loader2 className="size-4 animate-spin" />
@@ -1533,7 +1287,7 @@ export function ShopBuilder({
                 Upload logo
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   disabled={uploadingImageField === "logo"}
                   className="sr-only"
                   onChange={(event) =>
@@ -1560,6 +1314,7 @@ export function ShopBuilder({
               onChange={(event) => update("coverImage", event.target.value)}
               placeholder="Cover image URL"
             />
+            <MediaUploadRequirements kind="cover" />
             <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-[hsl(var(--border))] px-3 text-sm font-semibold text-[hsl(var(--muted-foreground))] hover:bg-[hsl(var(--muted))]/40">
               {uploadingImageField === "coverImage" ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -1569,7 +1324,7 @@ export function ShopBuilder({
               Upload cover image
               <input
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 disabled={uploadingImageField === "coverImage"}
                 className="sr-only"
                 onChange={(event) =>

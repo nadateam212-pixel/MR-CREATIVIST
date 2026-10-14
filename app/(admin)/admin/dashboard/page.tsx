@@ -1,5 +1,8 @@
 import connectMongoDB from "@/lib/mongodb";
-import { AdminDashboardOverview, type AdminDashboardData } from "@/components/admin/admin-dashboard-overview";
+import {
+  AdminDashboardOverview,
+  type AdminDashboardData
+} from "@/components/admin/admin-dashboard-overview";
 import ContactMessage from "@/models/ContactMessage";
 import Course from "@/models/Course";
 import FreelancerProfile from "@/models/FreelancerProfile";
@@ -12,20 +15,21 @@ import WalletTransaction from "@/models/WalletTransaction";
 
 export const dynamic = "force-dynamic";
 
-const revenueTypes = [
-  "deposit",
+const platformIncomeTypes = ["platform_income"];
+const commerceAllocationTypes = [
+  "platform_income",
   "course_earning",
+  "course_earning_pending",
   "product_earning",
-  "consulting_earning",
-  "freelance_earning",
-  "referral_earning",
-  "admin_adjustment"
+  "referral_earning"
 ];
 
 function monthWindows(count = 6) {
   const now = new Date();
   return Array.from({ length: count }, (_, index) => {
-    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (count - index - 1), 1));
+    const date = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (count - index - 1), 1)
+    );
     return {
       key: `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`,
       label: new Intl.DateTimeFormat("en", { month: "short" }).format(date),
@@ -36,7 +40,9 @@ function monthWindows(count = 6) {
 
 function dateValue(value: unknown) {
   const date = value ? new Date(String(value)) : new Date();
-  return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+  return Number.isNaN(date.getTime())
+    ? new Date().toISOString()
+    : date.toISOString();
 }
 
 async function getAdminDashboardData(): Promise<AdminDashboardData> {
@@ -59,8 +65,9 @@ async function getAdminDashboardData(): Promise<AdminDashboardData> {
     pendingProducts,
     pendingBusinesses,
     pendingJobs,
-    completedRevenue,
+    completedRevenueRows,
     revenueTrendRows,
+    commerceAllocationRows,
     userGrowthRows,
     newestUsers,
     newestCourses,
@@ -78,38 +85,71 @@ async function getAdminDashboardData(): Promise<AdminDashboardData> {
     Order.countDocuments({}),
     ShopProfile.countDocuments({ status: { $ne: "archived" } }),
     ContactMessage.countDocuments({ status: { $in: ["new", "read"] } }),
-    Course.countDocuments({ status: { $in: ["submitted", "changes_requested"] } }),
-    FreelancerProfile.countDocuments({ status: { $in: ["submitted", "changes_requested"] } }),
-    Product.countDocuments({ status: { $in: ["submitted", "changes_requested"] } }),
-    ShopProfile.countDocuments({ status: { $in: ["submitted", "changes_requested"] } }),
+    Course.countDocuments({
+      status: { $in: ["submitted", "changes_requested"] }
+    }),
+    FreelancerProfile.countDocuments({
+      status: { $in: ["submitted", "changes_requested"] }
+    }),
+    Product.countDocuments({
+      status: { $in: ["submitted", "changes_requested"] }
+    }),
+    ShopProfile.countDocuments({
+      status: { $in: ["submitted", "changes_requested"] }
+    }),
     JobPost.countDocuments({ status: "draft" }),
-    WalletTransaction.aggregate([
-      { $match: { status: "completed", direction: "credit", type: { $in: revenueTypes } } },
-      { $group: { _id: "$currency", total: { $sum: "$amount" } } }
-    ]),
-    WalletTransaction.aggregate([
-      {
-        $match: {
-          createdAt: { $gte: chartStart },
-          status: "completed",
-          direction: "credit",
-          currency: "FRW",
-          type: { $in: revenueTypes }
-        }
-      },
-      { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } }, value: { $sum: "$amount" } } },
-      { $sort: { _id: 1 } }
-    ]),
-    User.aggregate([
-      { $match: { createdAt: { $gte: chartStart } } },
-      { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } }, value: { $sum: 1 } } },
-      { $sort: { _id: 1 } }
-    ]),
-    User.find({}).sort({ createdAt: -1 }).limit(4).select("name email createdAt").lean(),
-    Course.find({}).sort({ createdAt: -1 }).limit(4).select("title instructorName createdAt status").lean(),
-    FreelancerProfile.find({}).sort({ createdAt: -1 }).limit(4).select("name specialty createdAt status").lean(),
-    Product.find({}).sort({ createdAt: -1 }).limit(4).select("name sellerName createdAt status").lean(),
-    WalletTransaction.find({}).sort({ createdAt: -1 }).limit(4).select("amount currency userEmail createdAt status").lean(),
+    WalletTransaction.find({
+      status: "completed",
+      direction: "credit",
+      type: { $in: platformIncomeTypes }
+    })
+      .select("amount currency createdAt")
+      .lean(),
+    WalletTransaction.find({
+      createdAt: { $gte: chartStart },
+      status: "completed",
+      direction: "credit",
+      currency: "FRW",
+      type: { $in: platformIncomeTypes }
+    })
+      .select("amount createdAt")
+      .lean(),
+    WalletTransaction.find({
+      status: "completed",
+      direction: "credit",
+      currency: "FRW",
+      type: { $in: commerceAllocationTypes }
+    })
+      .select("type amount metadata")
+      .lean(),
+    User.find({ createdAt: { $gte: chartStart } })
+      .select("createdAt")
+      .lean(),
+    User.find({})
+      .sort({ createdAt: -1 })
+      .limit(4)
+      .select("name email createdAt")
+      .lean(),
+    Course.find({})
+      .sort({ createdAt: -1 })
+      .limit(4)
+      .select("title instructorName createdAt status")
+      .lean(),
+    FreelancerProfile.find({})
+      .sort({ createdAt: -1 })
+      .limit(4)
+      .select("name specialty createdAt status")
+      .lean(),
+    Product.find({})
+      .sort({ createdAt: -1 })
+      .limit(4)
+      .select("name sellerName createdAt status")
+      .lean(),
+    WalletTransaction.find({})
+      .sort({ createdAt: -1 })
+      .limit(4)
+      .select("amount currency userEmail createdAt status")
+      .lean(),
     Course.find({ status: { $in: ["published", "approved"] } })
       .sort({ enrolledCount: -1, rating: -1 })
       .limit(5)
@@ -117,11 +157,58 @@ async function getAdminDashboardData(): Promise<AdminDashboardData> {
       .lean()
   ]);
 
-  const revenueByCurrency = new Map(
-    (completedRevenue as Array<{ _id: "FRW" | "USD"; total: number }>).map((row) => [row._id, Number(row.total ?? 0)])
-  );
-  const revenueMap = new Map((revenueTrendRows as Array<{ _id: string; value: number }>).map((row) => [row._id, Number(row.value)]));
-  const growthMap = new Map((userGrowthRows as Array<{ _id: string; value: number }>).map((row) => [row._id, Number(row.value)]));
+  const revenueByCurrency = new Map<string, number>();
+  for (const row of completedRevenueRows as Array<{
+    currency?: string;
+    amount?: number;
+  }>) {
+    const currency = row.currency === "FRW" ? "FRW" : "USD";
+    revenueByCurrency.set(
+      currency,
+      (revenueByCurrency.get(currency) ?? 0) + Number(row.amount ?? 0)
+    );
+  }
+
+  const revenueMap = new Map<string, number>();
+  for (const row of revenueTrendRows as Array<{
+    createdAt?: string | Date;
+    amount?: number;
+  }>) {
+    const key = dateValue(row.createdAt).slice(0, 7);
+    revenueMap.set(key, (revenueMap.get(key) ?? 0) + Number(row.amount ?? 0));
+  }
+
+  const allocationTotals = {
+    courseGrossFRW: 0,
+    instructorPayoutFRW: 0,
+    pendingInstructorPayoutFRW: 0,
+    referralPayoutFRW: 0,
+    productSellerPayoutFRW: 0
+  };
+  for (const row of commerceAllocationRows as Array<{
+    type?: string;
+    amount?: number;
+    metadata?: Record<string, unknown>;
+  }>) {
+    const amount = Number(row.amount ?? 0);
+    if (row.type === "platform_income") {
+      allocationTotals.courseGrossFRW += Number(row.metadata?.grossAmount ?? 0);
+    } else if (row.type === "course_earning") {
+      allocationTotals.instructorPayoutFRW += amount;
+    } else if (row.type === "course_earning_pending") {
+      allocationTotals.pendingInstructorPayoutFRW += amount;
+    } else if (row.type === "referral_earning") {
+      allocationTotals.referralPayoutFRW += amount;
+    } else if (row.type === "product_earning") {
+      allocationTotals.productSellerPayoutFRW += amount;
+    }
+  }
+
+  const growthMap = new Map<string, number>();
+  for (const row of userGrowthRows as Array<{ createdAt?: string | Date }>) {
+    const key = dateValue(row.createdAt).slice(0, 7);
+    growthMap.set(key, (growthMap.get(key) ?? 0) + 1);
+  }
 
   const recentActivity = [
     ...newestUsers.map((item) => ({
@@ -178,17 +265,44 @@ async function getAdminDashboardData(): Promise<AdminDashboardData> {
       orders: totalOrders,
       revenueFRW: revenueByCurrency.get("FRW") ?? 0,
       revenueUSD: revenueByCurrency.get("USD") ?? 0,
+      ...allocationTotals,
       premiumMembers
     },
     pendingApprovals: [
-      { label: "Courses", value: pendingCourses, href: "/admin/courses", kind: "course" },
-      { label: "Freelancer profiles", value: pendingFreelancers, href: "/admin/freelancers", kind: "freelancer" },
-      { label: "Products", value: pendingProducts, href: "/admin/marketplace/products", kind: "product" },
-      { label: "Businesses", value: pendingBusinesses, href: "/admin/shops", kind: "business" },
+      {
+        label: "Courses",
+        value: pendingCourses,
+        href: "/admin/courses",
+        kind: "course"
+      },
+      {
+        label: "Freelancer profiles",
+        value: pendingFreelancers,
+        href: "/admin/freelancers",
+        kind: "freelancer"
+      },
+      {
+        label: "Products",
+        value: pendingProducts,
+        href: "/admin/marketplace/products",
+        kind: "product"
+      },
+      {
+        label: "Businesses",
+        value: pendingBusinesses,
+        href: "/admin/shops",
+        kind: "business"
+      },
       { label: "Jobs", value: pendingJobs, href: "/admin/jobs", kind: "job" }
     ],
-    revenueTrend: months.map((month) => ({ label: month.label, value: revenueMap.get(month.key) ?? 0 })),
-    userGrowth: months.map((month) => ({ label: month.label, value: growthMap.get(month.key) ?? 0 })),
+    revenueTrend: months.map((month) => ({
+      label: month.label,
+      value: revenueMap.get(month.key) ?? 0
+    })),
+    userGrowth: months.map((month) => ({
+      label: month.label,
+      value: growthMap.get(month.key) ?? 0
+    })),
     recentActivity,
     topCourses: topCourses.map((course) => ({
       id: String(course._id),
@@ -203,9 +317,15 @@ async function getAdminDashboardData(): Promise<AdminDashboardData> {
     system: {
       activeUsers,
       totalUsers,
-      catalogRecords: totalCourses + totalProducts + totalFreelancers + totalBusinesses,
+      catalogRecords:
+        totalCourses + totalProducts + totalFreelancers + totalBusinesses,
       openSupport,
-      pendingApprovals: pendingCourses + pendingFreelancers + pendingProducts + pendingBusinesses + pendingJobs
+      pendingApprovals:
+        pendingCourses +
+        pendingFreelancers +
+        pendingProducts +
+        pendingBusinesses +
+        pendingJobs
     }
   };
 }

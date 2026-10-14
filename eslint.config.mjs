@@ -5,7 +5,22 @@ const eslintConfig = [
   ...coreWebVitals,
   ...nextTypescript,
   {
-    ignores: [".next/**", "node_modules/**", "coverage/**", "public/**"]
+    ignores: [
+      ".next/**",
+      "node_modules/**",
+      "coverage/**",
+      "public/**",
+      "dist/**",
+      "artifacts/**",
+      "mobile/**",
+      "tmp/**"
+    ]
+  },
+  {
+    files: ["**/*.d.ts"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "off"
+    }
   }
 ];
 

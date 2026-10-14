@@ -1,5 +1,5 @@
 import "server-only";
-import mongoose from "mongoose";
+import { isValidObjectId } from "@/lib/sql-model";
 import { auth } from "@/auth";
 import connectMongoDB, { hasMongoConfig, isMongoConnectionError } from "@/lib/mongodb";
 import AIConversation from "@/models/AIConversation";
@@ -46,7 +46,7 @@ async function getConversation({
   userContent,
   toolId
 }: AIMemoryInput & { userId?: string }) {
-  if (conversationId && mongoose.Types.ObjectId.isValid(conversationId)) {
+  if (conversationId && isValidObjectId(conversationId)) {
     const existing = await AIConversation.findById(conversationId);
     if (existing) return existing;
   }

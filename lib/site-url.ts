@@ -18,7 +18,7 @@ function normalizeUrl(value?: string | null) {
 function isLocalUrl(value: string) {
   try {
     const url = new URL(value);
-    return ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
+    return ["localhost", "127.0.0.1", "0.0.0.0", "::", "::1", "[::]", "[::1]"].includes(url.hostname);
   } catch {
     return false;
   }

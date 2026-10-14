@@ -14,13 +14,13 @@ export function PageShell({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="app-frame py-6">
+    <div className="app-frame py-3 sm:py-6">
       <div className="max-w-3xl">
         {eyebrow ? <p className="text-xs font-black uppercase tracking-[0.16em] text-[hsl(var(--primary))]">{eyebrow}</p> : null}
         <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-3xl">{title}</h1>
-        {description ? <p className="mt-3 text-sm leading-6 text-[hsl(var(--muted-foreground))]">{description}</p> : null}
+        {description ? <p className="mt-3 hidden text-sm leading-6 text-[hsl(var(--muted-foreground))] sm:block">{description}</p> : null}
       </div>
-      <div className="mt-5">{children}</div>
+      <div className="mt-3 sm:mt-5">{children}</div>
     </div>
   );
 }

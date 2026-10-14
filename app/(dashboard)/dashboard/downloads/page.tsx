@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import connectMongoDB, { hasMongoConfig } from "@/lib/mongodb";
 import { getCertificateCredentials } from "@/lib/platform-ledger";
+import { certificatePdfPath } from "@/lib/certificate-url";
 import Course from "@/models/Course";
 import Enrollment from "@/models/Enrollment";
 import Order from "@/models/Order";
@@ -46,21 +47,8 @@ type PurchasedOrderItem = {
   slug: string;
 };
 
-function certificateUrl(certificate: CertificateDownload, learnerName: string, download = false) {
-  const params = new URLSearchParams({
-    student: learnerName,
-    course: certificate.courseTitle,
-    code: certificate.verificationCode,
-    issuedAt: certificate.issuedAt,
-    instructor: "MR Creativist Instructor",
-    template: certificate.template,
-    hours: "Self-paced",
-    score: "96%"
-  });
-
-  if (download) params.set("download", "1");
-
-  return `/api/certificates/pdf?${params.toString()}`;
+function certificateUrl(certificate: CertificateDownload, download = false) {
+  return certificatePdfPath(certificate.verificationCode, download);
 }
 
 async function getDownloadData(user?: { id?: string; email?: string | null; name?: string | null }) {
@@ -132,7 +120,6 @@ async function getDownloadData(user?: { id?: string; email?: string | null; name
 export default async function DownloadsPage() {
   const session = await auth();
   const data = await getDownloadData(session?.user);
-  const learnerName = session?.user?.name ?? "MR Creativist Learner";
 
   return (
     <div className="content-frame space-y-6">
@@ -149,7 +136,7 @@ export default async function DownloadsPage() {
         </Button>
       </div>
 
-      <section className="grid gap-4 md:grid-cols-3">
+      <section className="mobile-metric-strip grid gap-4 md:grid-cols-3">
         {[
           { label: "Certificates", value: data.certificates.length, icon: Award },
           { label: "Course files", value: data.resources.length, icon: Download },
@@ -185,13 +172,13 @@ export default async function DownloadsPage() {
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <Button asChild size="sm" variant="outline">
-                        <Link href={certificateUrl(certificate, learnerName)} target="_blank">
+                        <Link href={certificateUrl(certificate)} target="_blank">
                           <ShieldCheck className="size-4" />
                           Open
                         </Link>
                       </Button>
                       <Button asChild size="sm">
-                        <Link href={certificateUrl(certificate, learnerName, true)}>
+                        <Link href={certificateUrl(certificate, true)}>
                           <FileDown className="size-4" />
                           Download
                         </Link>

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { auth } from "@/auth";
-import { ProductEditor } from "@/components/platform/product-editor";
+import { ProductBuilder } from "@/components/platform/creator-workbenches";
 import { mongoIdOrSlug } from "@/lib/mongo-api";
 import connectMongoDB from "@/lib/mongodb";
 import Product from "@/models/Product";
@@ -36,8 +36,9 @@ export default async function EditProductPage({
   if (!isAdmin && !ownsById && !ownsLegacy) notFound();
 
   return (
-    <ProductEditor
-      product={clean({
+    <ProductBuilder
+      sellerName={session?.user?.name ?? "MR Creativist Seller"}
+      initialProduct={clean({
         id: String(product._id),
         name: product.name ?? "",
         slug: product.slug ?? productId,

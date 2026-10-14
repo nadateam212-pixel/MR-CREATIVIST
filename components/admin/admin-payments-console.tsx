@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { AdminActionMenu } from "@/components/admin/admin-action-menu";
 import { Label } from "@/components/ui/label";
 
 type AdminPaymentTransaction = {
@@ -100,7 +101,16 @@ type ProxyAttemptDiagnostic = {
 };
 
 const statusOptions = ["all", "pending", "completed", "failed", "cancelled"];
-const typeOptions = ["all", "deposit", "withdrawal", "transfer_in", "transfer_out", "admin_payout", "purchase", "refund"];
+const typeOptions = [
+  "all",
+  "deposit",
+  "withdrawal",
+  "transfer_in",
+  "transfer_out",
+  "admin_payout",
+  "purchase",
+  "refund"
+];
 const maxMomoAmountFrw = 5_000_000;
 
 function money(value: number) {
@@ -115,7 +125,11 @@ function parseMoneyInput(value: string) {
 function isValidMtnPhone(value: string) {
   const digits = String(value ?? "").replace(/\D/g, "");
 
-  return /^2507[89]\d{7}$/.test(digits) || /^07[89]\d{7}$/.test(digits) || /^7[89]\d{7}$/.test(digits);
+  return (
+    /^2507[89]\d{7}$/.test(digits) ||
+    /^07[89]\d{7}$/.test(digits) ||
+    /^7[89]\d{7}$/.test(digits)
+  );
 }
 
 function label(value: string) {
@@ -142,7 +156,10 @@ function proxyDiagnostics(payload: unknown): ProxyAttemptDiagnostic[] {
     .filter((attempt) => attempt.url || attempt.message || attempt.code);
 }
 
-export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance = null }: AdminPaymentsConsoleProps) {
+export function AdminPaymentsConsole({
+  initialSnapshot,
+  initialProviderBalance = null
+}: AdminPaymentsConsoleProps) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [status, setStatus] = useState(initialSnapshot.filters.status ?? "all");
   const [type, setType] = useState(initialSnapshot.filters.type ?? "all");
@@ -150,15 +167,18 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
   const [recipientEmail, setRecipientEmail] = useState("");
   const [mobilePhone, setMobilePhone] = useState("");
   const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("MR Creativist payout");
+  const [reason, setReason] = useState("");
   const [providerBalance, setProviderBalance] = useState<number | null>(
-    typeof initialProviderBalance === "number" && Number.isFinite(initialProviderBalance)
+    typeof initialProviderBalance === "number" &&
+      Number.isFinite(initialProviderBalance)
       ? initialProviderBalance
       : null
   );
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
-  const [providerDiagnostics, setProviderDiagnostics] = useState<ProxyAttemptDiagnostic[]>([]);
+  const [providerDiagnostics, setProviderDiagnostics] = useState<
+    ProxyAttemptDiagnostic[]
+  >([]);
   const [detail, setDetail] = useState<PaymentDetail | null>(null);
   const payoutAmount = parseMoneyInput(amount);
   const payoutExceedsProviderBalance =
@@ -169,15 +189,39 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
 
   const stats = useMemo(
     () => [
-      { label: "Received", value: money(snapshot.summary.receivedFrw), helper: "Completed FRW credits", icon: ArrowDownToLine },
-      { label: "Sent", value: money(snapshot.summary.sentFrw), helper: "Completed FRW debits", icon: ArrowUpFromLine },
-      { label: "Pending", value: money(snapshot.summary.pendingFrw), helper: "Waiting for provider/user", icon: RefreshCw },
-      { label: "Records", value: snapshot.summary.count.toLocaleString(), helper: `${snapshot.summary.failed} failed`, icon: Wallet }
+      {
+        label: "Received",
+        value: money(snapshot.summary.receivedFrw),
+        helper: "Completed FRW credits",
+        icon: ArrowDownToLine
+      },
+      {
+        label: "Sent",
+        value: money(snapshot.summary.sentFrw),
+        helper: "Completed FRW debits",
+        icon: ArrowUpFromLine
+      },
+      {
+        label: "Pending",
+        value: money(snapshot.summary.pendingFrw),
+        helper: "Waiting for provider/user",
+        icon: RefreshCw
+      },
+      {
+        label: "Records",
+        value: snapshot.summary.count.toLocaleString(),
+        helper: `${snapshot.summary.failed} failed`,
+        icon: Wallet
+      }
     ],
     [snapshot.summary]
   );
 
-  async function loadPayments(nextStatus = status, nextType = type, nextSearch = search) {
+  async function loadPayments(
+    nextStatus = status,
+    nextType = type,
+    nextSearch = search
+  ) {
     setBusy("load");
     setMessage("Refreshing payments...");
 
@@ -187,7 +231,9 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
         type: nextType,
         search: nextSearch
       });
-      const response = await fetch(`/api/admin/payments?${params}`, { cache: "no-store" });
+      const response = await fetch(`/api/admin/payments?${params}`, {
+        cache: "no-store"
+      });
       const payload = await response.json();
 
       if (!response.ok) {
@@ -211,12 +257,16 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
     }
 
     if (payoutAmount > maxMomoAmountFrw) {
-      setMessage(`Amount is too high. Enter the FRW amount, not the MTN phone number. Maximum is ${money(maxMomoAmountFrw)}.`);
+      setMessage(
+        `Amount is too high. Enter the FRW amount, not the MTN phone number. Maximum is ${money(maxMomoAmountFrw)}.`
+      );
       return;
     }
 
     if (!isValidMtnPhone(mobilePhone)) {
-      setMessage("Enter a valid MTN Rwanda number, for example 078xxxxxxx or 079xxxxxxx.");
+      setMessage(
+        "Enter a valid MTN Rwanda number, for example 078xxxxxxx or 079xxxxxxx."
+      );
       return;
     }
 
@@ -265,7 +315,9 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
     if (showStatus) setMessage("Checking Intouch balance...");
 
     try {
-      const response = await fetch("/api/admin/payments/balance", { cache: "no-store" });
+      const response = await fetch("/api/admin/payments/balance", {
+        cache: "no-store"
+      });
       const payload = await response.json();
       const diagnostics = proxyDiagnostics(payload);
       setProviderDiagnostics(diagnostics);
@@ -276,7 +328,8 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
       }
 
       if (payload.ok === false) {
-        if (showStatus) setMessage(payload.message ?? "Intouch balance is unavailable.");
+        if (showStatus)
+          setMessage(payload.message ?? "Intouch balance is unavailable.");
         return;
       }
 
@@ -325,7 +378,9 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
     setMessage("Loading payment details...");
 
     try {
-      const response = await fetch(`/api/admin/payments/${transactionId}`, { cache: "no-store" });
+      const response = await fetch(`/api/admin/payments/${transactionId}`, {
+        cache: "no-store"
+      });
       const payload = await response.json();
 
       if (!response.ok) {
@@ -343,11 +398,17 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
   }
 
   function downloadBill(transactionId: string) {
-    window.open(`/api/admin/payments/${transactionId}/bill`, "_blank", "noopener,noreferrer");
+    window.open(
+      `/api/admin/payments/${transactionId}/bill`,
+      "_blank",
+      "noopener,noreferrer"
+    );
   }
 
   function exportSnapshot() {
-    const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
+      type: "application/json"
+    });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -361,10 +422,15 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
     <div className="content-frame space-y-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <Badge className="border-[hsl(var(--primary))]/35 text-[hsl(var(--primary))]">Finance</Badge>
-          <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Payments</h1>
+          <Badge className="border-[hsl(var(--primary))]/35 text-[hsl(var(--primary))]">
+            Finance
+          </Badge>
+          <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
+            Payments
+          </h1>
           <p className="mt-2 max-w-3xl text-sm text-[hsl(var(--muted-foreground))]">
-            Received wallet deposits, sent payouts, transfer records, and IntouchPay Mobile Money operations.
+            Received wallet deposits, sent payouts, transfer records, and
+            IntouchPay Mobile Money operations.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -382,12 +448,23 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
               <ShieldCheck className="size-6" />
             </span>
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]">Intouch balance</p>
-              <p className="mt-1 text-4xl font-black tracking-tight">{providerBalance === null ? "FRW --" : money(providerBalance)}</p>
+              <p className="text-xs font-black uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]">
+                Intouch balance
+              </p>
+              <p className="mt-1 text-4xl font-black tracking-tight">
+                {providerBalance === null ? "FRW --" : money(providerBalance)}
+              </p>
             </div>
           </div>
-          <Button type="button" variant="outline" onClick={() => void checkProviderBalance()} disabled={busy === "balance"}>
-            <RefreshCw className={`size-4 ${busy === "balance" ? "animate-spin" : ""}`} />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void checkProviderBalance()}
+            disabled={busy === "balance"}
+          >
+            <RefreshCw
+              className={`size-4 ${busy === "balance" ? "animate-spin" : ""}`}
+            />
             Sync
           </Button>
         </CardContent>
@@ -398,9 +475,13 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
           <Card key={metric.label}>
             <CardContent className="p-4">
               <metric.icon className="mb-3 size-5 text-[hsl(var(--primary))]" />
-              <p className="text-xs font-black uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]">{metric.label}</p>
+              <p className="text-xs font-black uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]">
+                {metric.label}
+              </p>
               <p className="mt-2 text-2xl font-black">{metric.value}</p>
-              <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{metric.helper}</p>
+              <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+                {metric.helper}
+              </p>
             </CardContent>
           </Card>
         ))}
@@ -414,20 +495,42 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
           <CardContent className="space-y-3">
             <div className="space-y-1.5">
               <Label htmlFor="admin-payment-email">Recipient email</Label>
-              <Input id="admin-payment-email" value={recipientEmail} onChange={(event) => setRecipientEmail(event.target.value)} placeholder="recipient@email.com" inputMode="email" />
+              <Input
+                id="admin-payment-email"
+                value={recipientEmail}
+                onChange={(event) => setRecipientEmail(event.target.value)}
+                placeholder="recipient@email.com"
+                inputMode="email"
+              />
             </div>
             <div className="relative">
-              <Label htmlFor="admin-payment-phone" className="mb-1.5 block">MTN number</Label>
+              <Label htmlFor="admin-payment-phone" className="mb-1.5 block">
+                MTN number
+              </Label>
               <Smartphone className="pointer-events-none absolute left-3 top-[calc(50%+0.75rem)] size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
-              <Input id="admin-payment-phone" className="pl-9" value={mobilePhone} onChange={(event) => setMobilePhone(event.target.value)} inputMode="tel" placeholder="078xxxxxxx" />
+              <Input
+                id="admin-payment-phone"
+                className="pl-9"
+                value={mobilePhone}
+                onChange={(event) => setMobilePhone(event.target.value)}
+                inputMode="tel"
+                placeholder="078xxxxxxx"
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="admin-payment-amount">Amount in FRW</Label>
-              <Input id="admin-payment-amount" value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="1000" />
+              <Input
+                id="admin-payment-amount"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                inputMode="decimal"
+                placeholder="1000"
+              />
             </div>
             {payoutExceedsProviderBalance ? (
               <p className="text-xs font-semibold text-[hsl(var(--destructive))]">
-                Intouch balance is only {money(providerBalance ?? 0)}. Top up before sending this payout.
+                Intouch balance is only {money(providerBalance ?? 0)}. Top up
+                before sending this payout.
               </p>
             ) : providerBalance !== null ? (
               <p className="text-xs text-[hsl(var(--muted-foreground))]">
@@ -436,9 +539,19 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
             ) : null}
             <div className="space-y-1.5">
               <Label htmlFor="admin-payment-reason">Reason</Label>
-              <Input id="admin-payment-reason" value={reason} onChange={(event) => setReason(event.target.value)} />
+              <Input
+                id="admin-payment-reason"
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder="Payment reason"
+              />
             </div>
-            <Button type="button" className="w-full" disabled={busy === "send" || payoutExceedsProviderBalance} onClick={() => void sendPayment()}>
+            <Button
+              type="button"
+              className="w-full"
+              disabled={busy === "send" || payoutExceedsProviderBalance}
+              onClick={() => void sendPayment()}
+            >
               <Send className="size-4" />
               Send via MTN
             </Button>
@@ -453,7 +566,12 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
             <div className="grid gap-3 md:grid-cols-[1fr_0.55fr_0.55fr_auto]">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[hsl(var(--muted-foreground))]" />
-                <Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Email, phone, reference" />
+                <Input
+                  className="pl-9"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Email, phone, reference"
+                />
               </div>
               <select
                 className="h-10 rounded-md border border-[hsl(var(--input))] bg-transparent px-3 text-sm"
@@ -477,24 +595,44 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
                   </option>
                 ))}
               </select>
-              <Button type="button" variant="outline" disabled={busy === "load"} onClick={() => void loadPayments()}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy === "load"}
+                onClick={() => void loadPayments()}
+              >
                 <RefreshCw className="size-4" />
                 Apply
               </Button>
             </div>
-            {message ? <p className="text-xs font-medium text-[hsl(var(--muted-foreground))]">{message}</p> : null}
+            {message ? (
+              <p className="text-xs font-medium text-[hsl(var(--muted-foreground))]">
+                {message}
+              </p>
+            ) : null}
             {providerDiagnostics.length ? (
               <div className="rounded-md border border-[hsl(var(--border))] bg-[hsl(var(--muted))]/30 p-3 text-xs">
-                <p className="font-black uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]">Proxy diagnostics</p>
+                <p className="font-black uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]">
+                  Proxy diagnostics
+                </p>
                 <div className="mt-2 space-y-2">
                   {providerDiagnostics.map((attempt, index) => (
-                    <div key={`${attempt.url ?? "proxy"}-${index}`} className="break-words">
+                    <div
+                      key={`${attempt.url ?? "proxy"}-${index}`}
+                      className="break-words"
+                    >
                       <p className="font-semibold text-[hsl(var(--foreground))]">
                         {attempt.url ?? "Proxy endpoint"}
                         {attempt.host ? ` · Host ${attempt.host}` : ""}
                       </p>
                       <p className="mt-1 text-[hsl(var(--muted-foreground))]">
-                        {[attempt.status ? `HTTP ${attempt.status}` : attempt.code, attempt.elapsedMs ? `${attempt.elapsedMs} ms` : "", attempt.message]
+                        {[
+                          attempt.status
+                            ? `HTTP ${attempt.status}`
+                            : attempt.code,
+                          attempt.elapsedMs ? `${attempt.elapsedMs} ms` : "",
+                          attempt.message
+                        ]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
@@ -528,43 +666,76 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
               {snapshot.transactions.length ? (
                 snapshot.transactions.map((transaction) => (
                   <tr key={transaction.id}>
-                    <td className="p-4 whitespace-nowrap text-[hsl(var(--muted-foreground))]">{dateLabel(transaction.createdAt)}</td>
-                    <td className="p-4">
-                      <p className="font-black capitalize">{label(transaction.type)}</p>
-                      <p className="mt-1 max-w-72 truncate text-xs text-[hsl(var(--muted-foreground))]">{transaction.description}</p>
+                    <td className="p-4 whitespace-nowrap text-[hsl(var(--muted-foreground))]">
+                      {dateLabel(transaction.createdAt)}
                     </td>
                     <td className="p-4">
-                      <p className="max-w-52 truncate">{transaction.counterpartyEmail || transaction.userEmail || "-"}</p>
-                      <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{transaction.mobilePhone ?? transaction.referenceType ?? "-"}</p>
+                      <p className="font-black capitalize">
+                        {label(transaction.type)}
+                      </p>
+                      <p className="mt-1 max-w-72 truncate text-xs text-[hsl(var(--muted-foreground))]">
+                        {transaction.description}
+                      </p>
+                    </td>
+                    <td className="p-4">
+                      <p className="max-w-52 truncate">
+                        {transaction.counterpartyEmail ||
+                          transaction.userEmail ||
+                          "-"}
+                      </p>
+                      <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+                        {transaction.mobilePhone ??
+                          transaction.referenceType ??
+                          "-"}
+                      </p>
                     </td>
                     <td className="p-4 text-xs text-[hsl(var(--muted-foreground))]">
-                      {transaction.providerReference ?? transaction.requestTransactionId ?? transaction.referenceId ?? "-"}
+                      {transaction.providerReference ??
+                        transaction.requestTransactionId ??
+                        transaction.referenceId ??
+                        "-"}
                     </td>
                     <td className="p-4">
-                      <Badge className={transaction.status === "failed" ? "border-[hsl(var(--destructive))] text-[hsl(var(--destructive))]" : ""}>
+                      <Badge
+                        className={
+                          transaction.status === "failed"
+                            ? "border-[hsl(var(--destructive))] text-[hsl(var(--destructive))]"
+                            : ""
+                        }
+                      >
                         {transaction.status}
                       </Badge>
                     </td>
-                    <td className={`p-4 text-right font-black ${transaction.direction === "credit" ? "text-[hsl(var(--primary))]" : ""}`}>
-                      {transaction.currency === "FRW" ? money(transaction.rawAmount) : `$${Number(transaction.rawAmount ?? 0).toFixed(2)}`}
+                    <td
+                      className={`p-4 text-right font-black ${transaction.direction === "credit" ? "text-[hsl(var(--primary))]" : ""}`}
+                    >
+                      {transaction.currency === "FRW"
+                        ? money(transaction.rawAmount)
+                        : `$${Number(transaction.rawAmount ?? 0).toFixed(2)}`}
                     </td>
                     <td className="p-4 text-right">
-                      <Button
+                      <AdminActionMenu label={`Actions for ${transaction.description}`}>
+                        <Button
                         type="button"
                         size="sm"
-                        variant="outline"
+                        variant="ghost"
+                        className="w-full justify-start"
                         disabled={busy === `view-${transaction.id}`}
                         onClick={() => void viewPayment(transaction.id)}
                       >
                         <Eye className="size-4" />
                         View
-                      </Button>
+                        </Button>
+                      </AdminActionMenu>
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-[hsl(var(--muted-foreground))]">
+                  <td
+                    colSpan={8}
+                    className="p-8 text-center text-[hsl(var(--muted-foreground))]"
+                  >
                     No payment records match these filters.
                   </td>
                 </tr>
@@ -580,10 +751,20 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
             <div className="flex items-start justify-between gap-4 border-b border-[hsl(var(--border))] p-5">
               <div>
                 <Badge>{detail.bill.status}</Badge>
-                <h2 className="mt-3 text-2xl font-black">{detail.bill.title}</h2>
-                <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">{detail.bill.billNo}</p>
+                <h2 className="mt-3 text-2xl font-black">
+                  {detail.bill.title}
+                </h2>
+                <p className="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
+                  {detail.bill.billNo}
+                </p>
               </div>
-              <Button type="button" size="icon" variant="outline" onClick={() => setDetail(null)} aria-label="Close payment details">
+              <Button
+                type="button"
+                size="icon"
+                variant="outline"
+                onClick={() => setDetail(null)}
+                aria-label="Close payment details"
+              >
                 <X className="size-4" />
               </Button>
             </div>
@@ -592,15 +773,28 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
               {[
                 ["Name", detail.bill.buyerName],
                 ["Email", detail.bill.buyerEmail],
-                ["Amount", detail.bill.currency === "FRW" ? money(detail.bill.amount) : `$${Number(detail.bill.amount ?? 0).toFixed(2)}`],
+                [
+                  "Amount",
+                  detail.bill.currency === "FRW"
+                    ? money(detail.bill.amount)
+                    : `$${Number(detail.bill.amount ?? 0).toFixed(2)}`
+                ],
                 ["Method", detail.bill.paymentMethod],
                 ["Status", detail.bill.status],
                 ["Reference", detail.bill.reference],
                 ["Mobile", detail.transaction.mobilePhone ?? "-"],
-                ["Provider transaction", detail.transaction.providerTransactionId ?? "-"]
+                [
+                  "Provider transaction",
+                  detail.transaction.providerTransactionId ?? "-"
+                ]
               ].map(([key, value]) => (
-                <div key={key} className="rounded-md border border-[hsl(var(--border))] p-3">
-                  <p className="text-xs font-black uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]">{key}</p>
+                <div
+                  key={key}
+                  className="rounded-md border border-[hsl(var(--border))] p-3"
+                >
+                  <p className="text-xs font-black uppercase tracking-[0.14em] text-[hsl(var(--muted-foreground))]">
+                    {key}
+                  </p>
                   <p className="mt-2 break-words font-semibold">{value}</p>
                 </div>
               ))}
@@ -614,20 +808,36 @@ export function AdminPaymentsConsole({ initialSnapshot, initialProviderBalance =
                   <span className="text-right">Amount</span>
                 </div>
                 {detail.bill.items.map((item) => (
-                  <div key={`${item.name}-${item.quantity}`} className="grid grid-cols-[1fr_4rem_7rem] p-3 text-sm">
+                  <div
+                    key={`${item.name}-${item.quantity}`}
+                    className="grid grid-cols-[1fr_4rem_7rem] p-3 text-sm"
+                  >
                     <span>{item.name}</span>
                     <span>{item.quantity}</span>
-                    <span className="text-right">{detail.bill.currency === "FRW" ? money(item.amount) : `$${Number(item.amount ?? 0).toFixed(2)}`}</span>
+                    <span className="text-right">
+                      {detail.bill.currency === "FRW"
+                        ? money(item.amount)
+                        : `$${Number(item.amount ?? 0).toFixed(2)}`}
+                    </span>
                   </div>
                 ))}
               </div>
 
               <div className="mt-5 flex flex-wrap justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => void refreshStatus(detail.transaction.requestTransactionId)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    void refreshStatus(detail.transaction.requestTransactionId)
+                  }
+                >
                   <RefreshCw className="size-4" />
                   Refresh status
                 </Button>
-                <Button type="button" onClick={() => downloadBill(detail.transaction.id)}>
+                <Button
+                  type="button"
+                  onClick={() => downloadBill(detail.transaction.id)}
+                >
                   <FileText className="size-4" />
                   Download bill
                 </Button>

@@ -1,18 +1,8 @@
 import crypto from "node:crypto";
-import { env, envBoolean, envNumber } from "@/lib/env";
+import { env, envNumber } from "@/lib/env";
 import { absoluteUrl } from "@/lib/site-url";
 
 type IntouchPayload = Record<string, unknown>;
-
-type ProxyAttempt = {
-  url: string;
-  host?: string;
-  status?: number;
-  ok: boolean;
-  code: string;
-  message: string;
-  elapsedMs: number;
-};
 
 export type IntouchResponse = {
   ok: boolean;
@@ -106,9 +96,7 @@ const responseCodeDescriptions: Record<string, string> = {
 };
 
 const htmlResponseMessage =
-  "IntouchPay returned an HTML page instead of JSON. Check the IntouchPay proxy URL, hosting bot protection, credentials, or server IP allowlist.";
-const proxyBotVerificationMessage =
-  "The IntouchPay proxy URL is blocked by the hosting bot verification page before PHP runs. Disable bot protection for intouch-proxy.php or move the proxy to a clean JSON endpoint.";
+  "IntouchPay returned an HTML page instead of JSON. Check the IntouchPay URL, credentials, or DirectAdmin server IP allowlist.";
 const defaultMaxIntouchAmountFrw = 5_000_000;
 
 function looksLikeHtmlResponse(value: string) {
@@ -117,77 +105,8 @@ function looksLikeHtmlResponse(value: string) {
   );
 }
 
-function looksLikeBotVerification(value: string) {
-  return /bot verification|lsrecaptcha|recaptcha|captcha|imunify|verify you are human/i.test(
-    value
-  );
-}
-
 function stripSlashes(value: string) {
   return value.replace(/\/+$/, "");
-}
-
-function splitEnvList(value: string) {
-  return value
-    .split(/[\n,]+/)
-    .map((item) => stripSlashes(item.trim()))
-    .filter(Boolean);
-}
-
-function addUniqueProxyUrl(urls: string[], value: string) {
-  const cleaned = stripSlashes(value);
-  if (cleaned && !urls.includes(cleaned)) urls.push(cleaned);
-}
-
-function intouchProxyUrlAlternates(value: string) {
-  const alternates: string[] = [];
-
-  try {
-    const parsed = new URL(value);
-    const pathname = parsed.pathname.replace(/\/+$/, "");
-
-    if (/\/intouch-pay\/index\.php$/i.test(pathname)) {
-      parsed.pathname = pathname.replace(
-        /\/intouch-pay\/index\.php$/i,
-        "/intouch-proxy.php"
-      );
-      addUniqueProxyUrl(alternates, parsed.toString());
-    } else if (/\/intouch-proxy\.php$/i.test(pathname)) {
-      parsed.pathname = pathname.replace(
-        /\/intouch-proxy\.php$/i,
-        "/intouch-pay/index.php"
-      );
-      addUniqueProxyUrl(alternates, parsed.toString());
-    }
-  } catch {
-    return alternates;
-  }
-
-  return alternates;
-}
-
-function intouchProxyUrls() {
-  const primaryUrl = stripSlashes(env("INTOUCH_PROXY_URL"));
-  const configured = [
-    ...splitEnvList(env("INTOUCH_PROXY_URLS")),
-    ...(primaryUrl ? [primaryUrl] : [])
-  ];
-  const urls: string[] = [];
-
-  for (const url of configured) {
-    addUniqueProxyUrl(urls, url);
-    for (const alternate of intouchProxyUrlAlternates(url)) {
-      addUniqueProxyUrl(urls, alternate);
-    }
-  }
-
-  return urls;
-}
-
-function cleanProxySecret(value: string) {
-  return value
-    .replace(/^(?:INTOUCH_PROXY_SECRET|PROXY_SECRET)\s*=\s*/i, "")
-    .trim();
 }
 
 function intouchBaseUrl() {
@@ -204,18 +123,6 @@ function intouchConfig() {
   };
 }
 
-function intouchProxyConfig() {
-  const rawSecret = env("INTOUCH_PROXY_SECRET");
-
-  return {
-    enabled: envBoolean("INTOUCH_USE_PROXY", false),
-    urls: intouchProxyUrls(),
-    host: env("INTOUCH_PROXY_HOST"),
-    secret: cleanProxySecret(rawSecret),
-    rawSecret
-  };
-}
-
 function assertConfig() {
   const config = intouchConfig();
   const missing = [
@@ -229,22 +136,6 @@ function assertConfig() {
       `IntouchPay is not configured. Missing ${missing.map(([name]) => name).join(", ")}.`
     );
   }
-
-  return config;
-}
-
-function assertProxyConfig() {
-  const config = intouchProxyConfig();
-
-  if (!config.enabled) return null;
-  if (!config.urls.length)
-    throw new Error(
-      "INTOUCH_PROXY_URL or INTOUCH_PROXY_URLS is required when INTOUCH_USE_PROXY=true."
-    );
-  if (!config.secret)
-    throw new Error(
-      "INTOUCH_PROXY_SECRET is required when INTOUCH_USE_PROXY=true."
-    );
 
   return config;
 }
@@ -301,46 +192,23 @@ function safeProviderDetail(value: unknown) {
 }
 
 function transportFailure(
-  transport: "direct" | "proxy",
+  transport: "direct",
   error: unknown,
   timeoutMs: number
 ): IntouchResponse {
   const timedOut = error instanceof Error && error.name === "AbortError";
-  const detail = error instanceof Error ? error.message : "Network request failed.";
+  const detail =
+    error instanceof Error ? error.message : "Network request failed.";
 
   return {
     ok: false,
     code: timedOut ? `${transport}-timeout` : `${transport}-network`,
     message: timedOut
-      ? `IntouchPay ${transport === "proxy" ? "proxy" : "request"} timed out after ${timeoutMs} ms.`
-      : `IntouchPay ${transport === "proxy" ? "proxy" : "request"} could not be reached. ${detail}`,
+      ? `IntouchPay request timed out after ${timeoutMs} ms.`
+      : `IntouchPay could not be reached. ${detail}`,
     data: { transport },
     raw: ""
   };
-}
-
-function isRetryableProxyFailure(response: IntouchResponse) {
-  if (response.ok) return false;
-  if (/unauthorized proxy request/i.test(response.message)) return false;
-
-  const code = response.code.toLowerCase();
-  const transport = asString(field(response.data, "transport")).toLowerCase();
-
-  return (
-    transport === "proxy" ||
-    code.startsWith("proxy-") ||
-    code === "html" ||
-    /proxy URL|bot verification|html page instead of json/i.test(
-      response.message
-    )
-  );
-}
-
-function shouldTryDirectAfterProxyFailure(response: IntouchResponse) {
-  return (
-    envBoolean("INTOUCH_ALLOW_DIRECT_FALLBACK", false) &&
-    isRetryableProxyFailure(response)
-  );
 }
 
 function truthy(value: unknown) {
@@ -403,9 +271,8 @@ function normalizeResponse(
     ok:
       truthy(field(data, "success")) ||
       Boolean(code && successfulResponseCodes.has(code)) ||
-      (Number(field(data, "proxy_http_status")) === 200 &&
-        field(data, "balance", "availablebalance", "availableBalance") !==
-          undefined),
+      field(data, "balance", "availablebalance", "availableBalance") !==
+        undefined,
     code,
     message,
     data,
@@ -456,14 +323,13 @@ async function readIntouchResponse(
 }
 
 function explainIntouchFailure(message: string, code?: string) {
-  const fallback = (code && responseCodeDescriptions[code]) || message;
+  // IntouchPay reuses some numeric codes across endpoints. Keep the
+  // endpoint-specific provider message when one is present and use the
+  // static table only as a fallback.
+  const fallback = message || (code && responseCodeDescriptions[code]);
   const ipMatch = message.match(
     /IP\s+([0-9a-f:.]+)\s+is\s+Not\s+Allowed\s+to\s+Perform\s+this\s+Operation/i
   );
-
-  if (looksLikeBotVerification(message)) {
-    return proxyBotVerificationMessage;
-  }
 
   if (ipMatch) {
     return `IntouchPay rejected server IP ${ipMatch[1]}. Ask IntouchPay to whitelist this IP for the MR Creativist account, or deploy from an already-approved server.`;
@@ -526,217 +392,6 @@ async function postJson(path: string, fields: Record<string, string>) {
   }
 }
 
-function mergeProxyFailure(
-  previous: IntouchResponse | null,
-  current: IntouchResponse
-) {
-  if (!previous) return current;
-  if (previous.ok) return previous;
-  if (current.ok) return current;
-  if (/unauthorized proxy request/i.test(current.message)) return current;
-
-  return previous;
-}
-
-function shouldAttachProxyHost(url: string, host: string) {
-  if (!host) return false;
-
-  try {
-    const parsed = new URL(url);
-    const hostname = parsed.hostname.toLowerCase();
-    const proxyHost = host.toLowerCase().replace(/:\d+$/, "");
-
-    if (/\/~[^/]+\//.test(parsed.pathname)) return false;
-    if (hostname === proxyHost) return false;
-
-    return (
-      /^[\d.]+$/.test(hostname) ||
-      hostname.includes(":") ||
-      hostname.endsWith("zubahost.com")
-    );
-  } catch {
-    return false;
-  }
-}
-
-function proxyUrlLabel(url: string) {
-  try {
-    const parsed = new URL(url);
-    return `${parsed.protocol}//${parsed.host}${parsed.pathname}`;
-  } catch {
-    return url;
-  }
-}
-
-function summarizeProxyAttempts(attempts: ProxyAttempt[]) {
-  if (!attempts.length) return "";
-
-  return attempts
-    .map((attempt) => {
-      const status = attempt.status ? `HTTP ${attempt.status}` : attempt.code;
-      return `${attempt.url}: ${status} ${attempt.message}`;
-    })
-    .join(" | ")
-    .slice(0, 900);
-}
-
-function withProxyAttempts(
-  response: IntouchResponse,
-  attempts: ProxyAttempt[]
-): IntouchResponse {
-  if (!attempts.length) return response;
-
-  const data: IntouchPayload = {
-    ...response.data,
-    proxy_attempts: attempts
-  };
-
-  if (response.ok || !isRetryableProxyFailure(response)) {
-    return { ...response, data };
-  }
-
-  const summary = summarizeProxyAttempts(attempts);
-
-  return {
-    ...response,
-    data,
-    message: summary
-      ? `IntouchPay proxy endpoints failed. ${summary}`
-      : response.message
-  };
-}
-
-function withDirectFallbackDiagnostics(
-  response: IntouchResponse,
-  proxyResponse: IntouchResponse | null
-): IntouchResponse {
-  const attempts = proxyResponse?.data?.proxy_attempts;
-  if (!Array.isArray(attempts) || !attempts.length) return response;
-
-  const proxySummary = summarizeProxyAttempts(attempts as ProxyAttempt[]);
-  const data: IntouchPayload = {
-    ...response.data,
-    proxy_attempts: attempts,
-    proxy_fallback_code: proxyResponse?.code ?? "",
-    proxy_fallback_message: proxyResponse?.message ?? ""
-  };
-
-  if (response.ok) return { ...response, data };
-
-  return {
-    ...response,
-    data,
-    message: proxySummary
-      ? `${response.message} Proxy attempts before direct fallback: ${proxySummary}`
-      : response.message
-  };
-}
-
-async function postProxy(action: string, fields: Record<string, string>) {
-  const config = assertProxyConfig();
-  if (!config) return null;
-  const timeoutMs = Math.max(
-    100_000,
-    envNumber(
-      "INTOUCH_PROXY_TIMEOUT_MS",
-      envNumber("INTOUCH_TIMEOUT_MS", 100_000)
-    )
-  );
-  const attempts: ProxyAttempt[] = [];
-
-  try {
-    const secrets = Array.from(
-      new Set([config.secret, config.rawSecret].filter(Boolean))
-    );
-    let lastFailure: IntouchResponse | null = null;
-
-    for (const url of config.urls) {
-      for (const secret of secrets) {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), timeoutMs);
-        const startedAt = Date.now();
-        const host = shouldAttachProxyHost(url, config.host)
-          ? config.host
-          : "";
-
-        try {
-          const headers: Record<string, string> = {
-            Accept: "application/json, text/plain;q=0.9, */*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.9",
-            "Cache-Control": "no-cache",
-            "Content-Type": "application/json",
-            "User-Agent":
-              env("INTOUCH_PROXY_USER_AGENT") ||
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-            "X-Requested-With": "XMLHttpRequest",
-            "x-intouch-proxy-secret": secret
-          };
-
-          if (host) {
-            headers.Host = host;
-          }
-
-          const response = await fetch(url, {
-            method: "POST",
-            headers,
-            body: JSON.stringify({
-              action,
-              proxySecret: secret,
-              ...fields
-            }),
-            signal: controller.signal
-          });
-          const parsed = await readIntouchResponse(response);
-          attempts.push({
-            url: proxyUrlLabel(url),
-            host: host || undefined,
-            status: response.status,
-            ok: parsed.ok,
-            code: parsed.code || String(response.status),
-            message: parsed.message,
-            elapsedMs: Date.now() - startedAt
-          });
-
-          if (
-            response.status !== 401 &&
-            !/unauthorized proxy request/i.test(parsed.message)
-          ) {
-            if (parsed.ok || !isRetryableProxyFailure(parsed)) {
-              return withProxyAttempts(parsed, attempts);
-            }
-
-            lastFailure = mergeProxyFailure(lastFailure, parsed);
-            break;
-          }
-
-          lastFailure = parsed;
-        } catch (error) {
-          const failure = transportFailure("proxy", error, timeoutMs);
-          attempts.push({
-            url: proxyUrlLabel(url),
-            host: host || undefined,
-            ok: false,
-            code: failure.code,
-            message: failure.message,
-            elapsedMs: Date.now() - startedAt
-          });
-          lastFailure = mergeProxyFailure(
-            lastFailure,
-            failure
-          );
-          break;
-        } finally {
-          clearTimeout(timeout);
-        }
-      }
-    }
-
-    return lastFailure ? withProxyAttempts(lastFailure, attempts) : null;
-  } catch (error) {
-    return withProxyAttempts(transportFailure("proxy", error, timeoutMs), attempts);
-  }
-}
-
 export function getIntouchCallbackUrl() {
   return (
     env("INTOUCH_CALLBACK_URL") ||
@@ -765,7 +420,10 @@ function intouchMaxAmountFrw() {
   const raw = env("INTOUCH_MAX_AMOUNT_FRW");
   const parsed = raw ? Number(raw) : defaultMaxIntouchAmountFrw;
 
-  return Math.max(1, Math.round(Number.isFinite(parsed) ? parsed : defaultMaxIntouchAmountFrw));
+  return Math.max(
+    1,
+    Math.round(Number.isFinite(parsed) ? parsed : defaultMaxIntouchAmountFrw)
+  );
 }
 
 function formatIntouchAmount(value: number) {
@@ -791,6 +449,10 @@ export function isPaymentRequestAccepted(response: IntouchResponse) {
 
 export function isPaymentCompleted(response: IntouchResponse) {
   return completedPaymentCodes.has(response.code);
+}
+
+export function isPaymentPending(response: IntouchResponse) {
+  return response.code === "1000";
 }
 
 export function isDepositCompleted(response: IntouchResponse) {
@@ -873,10 +535,7 @@ async function retryWithBackoff<T>(
       const result = await fn();
 
       // Check if response indicates temporary failure
-      if (
-        isIntouchResponse(result) &&
-        isTemporaryServiceFailure(result)
-      ) {
+      if (isIntouchResponse(result) && isTemporaryServiceFailure(result)) {
         if (attempt < maxAttempts - 1) {
           const delayMs = baseDelayMs * Math.pow(2, attempt);
           await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -900,65 +559,71 @@ async function retryWithBackoff<T>(
 export async function requestIntouchPayment(input: IntouchPaymentInput) {
   const mobilePhone = formatRwandaMobilePhone(input.mobilePhone);
   if (!mobilePhone)
-    throw new Error("Enter a valid MTN Rwanda Mobile Money number, for example 078xxxxxxx or 079xxxxxxx.");
+    throw new Error(
+      "Enter a valid MTN Rwanda Mobile Money number, for example 078xxxxxxx or 079xxxxxxx."
+    );
 
   const requestTransactionId =
     input.requestTransactionId || createIntouchRequestId("MRC-RCV");
-  const proxyFields = {
+  const requestFields = {
     amount: formatIntouchAmount(input.amount),
-    mobilephoneno: mobilePhone,
+    // The parameter table in the PDF says mobilephoneno, but both working
+    // provider examples and the live gateway require mobilephone.
+    mobilephone: mobilePhone,
     requesttransactionid: requestTransactionId,
     callbackurl: input.callbackUrl || getIntouchCallbackUrl()
   };
 
-  return retryWithBackoff(async () => {
-    const proxyResponse = await postProxy("requestpayment", proxyFields);
-    if (proxyResponse && !shouldTryDirectAfterProxyFailure(proxyResponse))
-      return { ...proxyResponse, requestTransactionId, mobilePhone };
-
-    const response = await postForm("/api/requestpayment/", {
-      ...signedFields(),
-      ...proxyFields
-    });
-    return {
-      ...withDirectFallbackDiagnostics(response, proxyResponse),
-      requestTransactionId,
-      mobilePhone
-    };
-  }, 3, 1500);
+  return retryWithBackoff(
+    async () => {
+      const response = await postForm("/api/requestpayment/", {
+        ...signedFields(),
+        ...requestFields
+      });
+      return {
+        ...response,
+        requestTransactionId,
+        mobilePhone
+      };
+    },
+    3,
+    1500
+  );
 }
 
 export async function requestIntouchDeposit(input: IntouchDepositInput) {
   const mobilePhone = formatRwandaMobilePhone(input.mobilePhone);
   if (!mobilePhone)
-    throw new Error("Enter a valid MTN Rwanda Mobile Money number, for example 078xxxxxxx or 079xxxxxxx.");
+    throw new Error(
+      "Enter a valid MTN Rwanda Mobile Money number, for example 078xxxxxxx or 079xxxxxxx."
+    );
 
   const requestTransactionId =
     input.requestTransactionId || createIntouchRequestId("MRC-SND");
-  const proxyFields = {
+  const requestFields = {
     amount: formatIntouchAmount(input.amount),
     withdrawcharge: "1",
     reason: input.reason || "MR Creativist payout",
     sid: "1",
-    mobilephoneno: mobilePhone,
+    mobilephone: mobilePhone,
     requesttransactionid: requestTransactionId
   };
 
-  return retryWithBackoff(async () => {
-    const proxyResponse = await postProxy("requestdeposit", proxyFields);
-    if (proxyResponse && !shouldTryDirectAfterProxyFailure(proxyResponse))
-      return { ...proxyResponse, requestTransactionId, mobilePhone };
-
-    const response = await postForm("/api/requestdeposit/", {
-      ...signedFields(),
-      ...proxyFields
-    });
-    return {
-      ...withDirectFallbackDiagnostics(response, proxyResponse),
-      requestTransactionId,
-      mobilePhone
-    };
-  }, 3, 1500);
+  return retryWithBackoff(
+    async () => {
+      const response = await postForm("/api/requestdeposit/", {
+        ...signedFields(),
+        ...requestFields
+      });
+      return {
+        ...response,
+        requestTransactionId,
+        mobilePhone
+      };
+    },
+    3,
+    1500
+  );
 }
 
 export async function getIntouchTransactionStatus(input: IntouchStatusInput) {
@@ -968,32 +633,30 @@ export async function getIntouchTransactionStatus(input: IntouchStatusInput) {
     );
   }
 
-  const proxyFields = {
+  const requestFields = {
     requesttransactionid: input.requestTransactionId,
     transactionid: input.transactionId
   };
 
-  return retryWithBackoff(async () => {
-    const proxyResponse = await postProxy("gettransactionstatus", proxyFields);
-    if (proxyResponse && !shouldTryDirectAfterProxyFailure(proxyResponse))
-      return proxyResponse;
-
-    const response = await postJson("/api/gettransactionstatus/", {
-      ...signedFields(),
-      ...proxyFields
-    });
-
-    return withDirectFallbackDiagnostics(response, proxyResponse);
-  }, 3, 1500);
+  return retryWithBackoff(
+    () =>
+      postJson("/api/gettransactionstatus/", {
+        ...signedFields(),
+        ...requestFields
+      }),
+    3,
+    1500
+  );
 }
 
 export async function getIntouchBalance() {
-  return retryWithBackoff(async () => {
-    const proxyResponse = await postProxy("getbalance", {});
-    if (proxyResponse && !shouldTryDirectAfterProxyFailure(proxyResponse)) {
+  return retryWithBackoff(
+    async () => {
+      const fields = signedFields();
+      const response = await postForm("/api/getbalance/", fields);
       const balance = Number(
         field(
-          proxyResponse.data,
+          response.data,
           "balance",
           "availablebalance",
           "availableBalance"
@@ -1001,23 +664,11 @@ export async function getIntouchBalance() {
       );
 
       return {
-        ...proxyResponse,
+        ...response,
         balance: Number.isFinite(balance) ? balance : 0
       };
-    }
-
-    const fields = signedFields();
-    const response = withDirectFallbackDiagnostics(
-      await postForm("/api/getbalance/", fields),
-      proxyResponse
-    );
-    const balance = Number(
-      field(response.data, "balance", "availablebalance", "availableBalance") ?? 0
-    );
-
-    return {
-      ...response,
-      balance: Number.isFinite(balance) ? balance : 0
-    };
-  }, 3, 1500);
+    },
+    3,
+    1500
+  );
 }

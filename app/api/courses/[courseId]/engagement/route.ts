@@ -2,13 +2,24 @@ import { auth } from "@/auth";
 import Course from "@/models/Course";
 import CourseCommunityMessage from "@/models/CourseCommunityMessage";
 import CourseLike from "@/models/CourseLike";
-import mongoose from "mongoose";
-import { jsonError, jsonOk, mongoIdOrSlug, readJson, requireMongo } from "@/lib/mongo-api";
+import CourseRating from "@/models/CourseRating";
+import {
+  normalizeCourseRating,
+  summarizeCourseRatings
+} from "@/lib/course-ratings";
+import { isValidObjectId, newObjectId } from "@/lib/sql-model";
+import {
+  jsonError,
+  jsonOk,
+  mongoIdOrSlug,
+  readJson,
+  requireMongo
+} from "@/lib/mongo-api";
 import { revalidatePublicContent } from "@/lib/public-revalidation";
 
 function userObjectId(value?: unknown) {
   const id = String(value ?? "");
-  return mongoose.Types.ObjectId.isValid(id) ? new mongoose.Types.ObjectId(id) : null;
+  return isValidObjectId(id) ? newObjectId(id) : null;
 }
 
 function activeCommentFilter(courseId: unknown) {
@@ -25,36 +36,60 @@ type EngagementCourse = {
   shareCount?: number;
   commentCount?: number;
   replyCount?: number;
+  rating?: number;
+  ratingCount?: number;
 };
 
 async function engagementPayload(course: EngagementCourse, userId?: string) {
   await ensureLegacyCourseLikes(course);
   const userIdObject = userObjectId(userId);
-  const [likes, likedRecord, comments, replies] = await Promise.all([
-    CourseLike.countDocuments({ courseId: course._id }),
-    userIdObject ? CourseLike.exists({ courseId: course._id, userId: userIdObject }) : null,
-    CourseCommunityMessage.countDocuments({
-      ...activeCommentFilter(course._id),
-      $or: [
-        { deletedAt: { $exists: false }, parentId: { $exists: false } },
-        { deletedAt: null, parentId: null }
-      ]
-    }),
-    CourseCommunityMessage.countDocuments({
-      ...activeCommentFilter(course._id),
-      parentId: { $exists: true, $ne: null }
-    })
-  ]);
+  const [likes, likedRecord, comments, replies, ratingRecords] =
+    await Promise.all([
+      CourseLike.countDocuments({ courseId: course._id }),
+      userIdObject
+        ? CourseLike.exists({ courseId: course._id, userId: userIdObject })
+        : null,
+      CourseCommunityMessage.countDocuments({
+        ...activeCommentFilter(course._id),
+        $or: [
+          { deletedAt: { $exists: false }, parentId: { $exists: false } },
+          { deletedAt: null, parentId: null }
+        ]
+      }),
+      CourseCommunityMessage.countDocuments({
+        ...activeCommentFilter(course._id),
+        parentId: { $exists: true, $ne: null }
+      }),
+      CourseRating.find({ courseId: course._id }).select("userId rating").lean()
+    ]);
   const commentCount = comments + replies;
+  const { rating, ratingCount } = summarizeCourseRatings(
+    ratingRecords.map((record) => record.rating)
+  );
+  const userRating = userIdObject
+    ? (normalizeCourseRating(
+        ratingRecords.find(
+          (record) => String(record.userId) === String(userIdObject)
+        )?.rating
+      ) ?? 0)
+    : 0;
 
-  if (Number(course.commentCount ?? -1) !== commentCount || Number(course.replyCount ?? -1) !== replies || Number(course.likes ?? -1) !== likes) {
+  if (
+    Number(course.commentCount ?? -1) !== commentCount ||
+    Number(course.replyCount ?? -1) !== replies ||
+    Number(course.likes ?? -1) !== likes ||
+    Number(course.rating ?? -1) !== rating ||
+    Number(course.ratingCount ?? -1) !== ratingCount
+  ) {
     await Course.updateOne(
       { _id: course._id },
       {
         $set: {
           commentCount,
           replyCount: replies,
-          likes
+          likes,
+          rating,
+          ratingCount
         }
       }
     );
@@ -66,7 +101,10 @@ async function engagementPayload(course: EngagementCourse, userId?: string) {
     shareCount: Number(course.shareCount ?? 0),
     comments,
     replies,
-    commentCount
+    commentCount,
+    rating,
+    ratingCount,
+    userRating
   };
 }
 
@@ -91,34 +129,51 @@ async function ensureLegacyCourseLikes(course: EngagementCourse) {
     }));
 
   if (operations.length) {
-    await CourseLike.bulkWrite(operations, { ordered: false }).catch(() => undefined);
+    await CourseLike.bulkWrite(operations, { ordered: false }).catch(
+      () => undefined
+    );
   }
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ courseId: string }> }) {
+export async function GET(
+  _request: Request,
+  { params }: { params: Promise<{ courseId: string }> }
+) {
   try {
     await requireMongo();
     const session = await auth();
     const { courseId } = await params;
     const course = await Course.findOne(mongoIdOrSlug(courseId))
-      .select("_id likes likedBy shareCount commentCount replyCount")
+      .select(
+        "_id likes likedBy shareCount commentCount replyCount rating ratingCount"
+      )
       .lean();
 
     if (!course) return jsonOk({ error: "Course not found." }, 404);
 
-    return jsonOk(await engagementPayload(course, session?.user?.id ? String(session.user.id) : undefined));
+    return jsonOk(
+      await engagementPayload(
+        course,
+        session?.user?.id ? String(session.user.id) : undefined
+      )
+    );
   } catch (error) {
     return jsonError(error);
   }
 }
 
-export async function POST(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ courseId: string }> }
+) {
   try {
     await requireMongo();
     const { courseId } = await params;
     const body = await readJson(request);
     const action = String(body?.action ?? "");
-    const course = await Course.findOne(mongoIdOrSlug(courseId)).select("slug likes likedBy shareCount commentCount replyCount");
+    const course = await Course.findOne(mongoIdOrSlug(courseId)).select(
+      "slug likes likedBy shareCount commentCount replyCount rating ratingCount"
+    );
 
     if (!course) return jsonOk({ error: "Course not found." }, 404);
 
@@ -129,15 +184,43 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       return jsonOk(await engagementPayload(course.toObject()));
     }
 
-    if (action !== "toggle_like") return jsonOk({ error: "Unsupported engagement action." }, 422);
-
     const session = await auth();
-    if (!session?.user) return jsonOk({ error: "Authentication required." }, 401);
+    if (!session?.user)
+      return jsonOk({ error: "Authentication required." }, 401);
 
     const userId = userObjectId(session.user.id);
     if (!userId) return jsonOk({ error: "Authentication required." }, 401);
+
+    if (action === "rate") {
+      const rating = normalizeCourseRating(body?.rating);
+      if (!rating)
+        return jsonOk({ error: "Choose a rating from 1 to 5 stars." }, 422);
+
+      await CourseRating.findOneAndUpdate(
+        { courseId: course._id, userId },
+        {
+          $set: {
+            courseId: course._id,
+            courseSlug: course.slug,
+            userId,
+            userEmail: String(session.user.email ?? "").toLowerCase(),
+            rating
+          }
+        },
+        { upsert: true }
+      );
+      revalidatePublicContent("course", course.slug);
+
+      return jsonOk(await engagementPayload(course.toObject(), String(userId)));
+    }
+
+    if (action !== "toggle_like")
+      return jsonOk({ error: "Unsupported engagement action." }, 422);
+
     await ensureLegacyCourseLikes(course.toObject());
-    const existing = await CourseLike.findOne({ courseId: course._id, userId }).select("_id").lean();
+    const existing = await CourseLike.findOne({ courseId: course._id, userId })
+      .select("_id")
+      .lean();
 
     if (existing) {
       await CourseLike.deleteOne({ _id: existing._id });

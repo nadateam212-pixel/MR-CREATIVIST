@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AdminActionMenu } from "@/components/admin/admin-action-menu";
 
 export type AdminPersonRow = {
   id: string;
@@ -189,22 +190,22 @@ export function AdminPeopleManager({
                     </div>
                   </td>
                   <td className="p-4 text-[hsl(var(--muted-foreground))]">{row.metric ?? "Ready"}</td>
-                  <td className="p-4">
-                    <div className="flex flex-wrap justify-end gap-2">
+                  <td className="p-4 text-right">
+                    <AdminActionMenu label={`Actions for ${row.name}`}>
                       {row.href ? (
-                        <Button asChild size="sm" variant="outline">
+                        <Button asChild size="sm" variant="ghost" className="w-full justify-start">
                           <Link href={row.href}>
                             <ExternalLink className="size-4" />
                             Edit
                           </Link>
                         </Button>
                       ) : null}
-                      <Button size="sm" variant="outline" onClick={() => setSelectedRow(row)}>
+                      <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => setSelectedRow(row)}>
                         <Eye className="size-4" />
                         View
                       </Button>
                       {row.userId ? (
-                        <Button asChild size="sm" variant="outline">
+                        <Button asChild size="sm" variant="ghost" className="w-full justify-start">
                           <Link href={`/messages/${row.userId}`}>
                             <MessageSquare className="size-4" />
                             Message
@@ -213,11 +214,11 @@ export function AdminPeopleManager({
                       ) : null}
                       {row.updatePath ? (
                         <>
-                          <Button size="sm" variant="outline" onClick={() => void updateProfile(row, { status: "published" }, "Publish")} disabled={busy === `${row.id}:Publish` || row.status === "published"}>
+                          <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => void updateProfile(row, { status: "published" }, "Publish")} disabled={busy === `${row.id}:Publish` || row.status === "published"}>
                             <CheckCircle2 className="size-4" />
                             Publish
                           </Button>
-                          <Button size="sm" variant="outline" onClick={() => void updateProfile(row, { isVerified: true }, "Verify")} disabled={busy === `${row.id}:Verify` || row.isVerified}>
+                          <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => void updateProfile(row, { isVerified: true }, "Verify")} disabled={busy === `${row.id}:Verify` || row.isVerified}>
                             <BadgeCheck className="size-4" />
                             Verify
                           </Button>
@@ -225,25 +226,26 @@ export function AdminPeopleManager({
                       ) : null}
                       {row.userId ? (
                         row.status === "suspended" ? (
-                          <Button size="sm" variant="outline" onClick={() => void setAccountStatus(row, "active")} disabled={busy === `${row.id}:active`}>
+                          <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => void setAccountStatus(row, "active")} disabled={busy === `${row.id}:active`}>
                             <CheckCircle2 className="size-4" />
                             Activate
                           </Button>
                         ) : (
-                          <Button size="sm" variant="outline" onClick={() => void setAccountStatus(row, "suspended")} disabled={busy === `${row.id}:suspended`}>
+                          <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => void setAccountStatus(row, "suspended")} disabled={busy === `${row.id}:suspended`}>
                             <ShieldOff className="size-4" />
                             Block
                           </Button>
                         )
                       ) : null}
-                      <Button size="sm" variant="outline" onClick={() => sharePerson(row)}>
+                      <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => sharePerson(row)}>
                         <Share2 className="size-4" />
                         Share
                       </Button>
                       {row.archivePath ? (
                         <Button
                           size="sm"
-                          variant="outline"
+                          variant="ghost"
+                          className="w-full justify-start"
                           onClick={() =>
                             row.status === "archived"
                               ? void updateProfile(row, { status: "published" }, "Unarchive")
@@ -256,12 +258,12 @@ export function AdminPeopleManager({
                         </Button>
                       ) : null}
                       {row.archivePath ? (
-                        <Button size="sm" variant="outline" onClick={() => void deleteProfile(row)} disabled={busy === `${row.id}:delete`}>
+                        <Button size="sm" variant="ghost" className="w-full justify-start text-[hsl(var(--destructive))]" onClick={() => void deleteProfile(row)} disabled={busy === `${row.id}:delete`}>
                           <Trash2 className="size-4" />
                           Delete
                         </Button>
                       ) : null}
-                    </div>
+                    </AdminActionMenu>
                   </td>
                 </tr>
               ))

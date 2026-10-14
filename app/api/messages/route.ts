@@ -1,6 +1,6 @@
-import mongoose from "mongoose";
+import { isValidObjectId } from "@/lib/sql-model";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { requireAuthenticated } from "@/lib/mongo-api";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import connectMongoDB from "@/lib/mongodb";
 import { notifyUser } from "@/lib/notifications";
@@ -11,7 +11,7 @@ import Product from "@/models/Product";
 import ShopProfile from "@/models/ShopProfile";
 import User from "@/models/User";
 
-const objectIdSchema = z.string().refine((value) => mongoose.Types.ObjectId.isValid(value), "Invalid user id.");
+const objectIdSchema = z.string().refine((value) => isValidObjectId(value), "Invalid user id.");
 
 const messageSchema = z.object({
   receiverId: objectIdSchema,
@@ -60,7 +60,7 @@ function otherParticipant(message: Record<string, unknown>, currentUserId: strin
 
 function uniquePush(list: string[], value?: unknown) {
   const id = String(value ?? "");
-  if (id && mongoose.Types.ObjectId.isValid(id) && !list.includes(id)) list.push(id);
+  if (id && isValidObjectId(id) && !list.includes(id)) list.push(id);
 }
 
 function similarRoles(role?: string, validatedRoles: string[] = []) {
@@ -103,8 +103,7 @@ async function searchableOwnerIds(q: string) {
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) throw new ApiError("Unauthorized.", 401);
+    const session = await requireAuthenticated(request);
 
     await connectMongoDB();
     const { searchParams } = new URL(request.url);
@@ -118,7 +117,7 @@ export async function GET(request: Request) {
       return apiOk({ unreadCount });
     }
 
-    if (threadUserId && !mongoose.Types.ObjectId.isValid(threadUserId)) {
+    if (threadUserId && !isValidObjectId(threadUserId)) {
       throw new ApiError("Invalid user id.", 422);
     }
 
@@ -246,8 +245,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    if (!session?.user) throw new ApiError("Unauthorized.", 401);
+    const session = await requireAuthenticated(request);
 
     const body = messageSchema.parse(await request.json());
 

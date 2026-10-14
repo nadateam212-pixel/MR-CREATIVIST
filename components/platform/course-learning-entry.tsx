@@ -7,10 +7,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { normalizeCourseImage, titleFromCourseSlug } from "@/lib/course-media";
 import { videoSourceForUrl } from "@/lib/video-sources";
-import { type CourseAssetDraft, type CourseLessonDraft, type CourseQuizDraft, usePlatformStore } from "@/hooks/use-platform-store";
+import {
+  type CourseAssetDraft,
+  type CourseLessonDraft,
+  type CourseQuizDraft,
+  usePlatformStore
+} from "@/hooks/use-platform-store";
 
 type SnapshotCourse = Parameters<typeof CourseLearningWorkspace>[0]["course"];
-type SnapshotProgress = Parameters<typeof CourseLearningWorkspace>[0]["initialProgress"];
+type SnapshotProgress = Parameters<
+  typeof CourseLearningWorkspace
+>[0]["initialProgress"];
 
 function playableVideoUrl(...urls: Array<string | undefined>) {
   const playable = urls.find((url) => {
@@ -25,8 +32,17 @@ function assetUrl(asset?: CourseAssetDraft) {
   return asset?.embedUrl || asset?.playbackUrl || asset?.url || "";
 }
 
-function assetToLesson(asset: CourseAssetDraft, chapterId: string, index: number): CourseLessonDraft {
-  const type = asset.type === "video" ? "video" : asset.type === "image" ? "image" : "download";
+function assetToLesson(
+  asset: CourseAssetDraft,
+  chapterId: string,
+  index: number
+): CourseLessonDraft {
+  const type =
+    asset.type === "video"
+      ? "video"
+      : asset.type === "image"
+        ? "image"
+        : "download";
 
   return {
     id: `asset-lesson-${asset.id}`,
@@ -39,9 +55,15 @@ function assetToLesson(asset: CourseAssetDraft, chapterId: string, index: number
           ? `View: ${asset.title}`
           : `Download: ${asset.title}`,
     type,
-    durationMinutes: type === "video" ? Math.max(5, Math.round((asset.durationSeconds ?? 1200) / 60)) : 10,
+    durationMinutes:
+      type === "video"
+        ? Math.max(5, Math.round((asset.durationSeconds ?? 1200) / 60))
+        : 10,
     summary: `${asset.title} was uploaded by the instructor for this course.`,
-    content: type === "video" ? "Watch this instructor video in the course player." : "Use this instructor-provided resource to complete the lesson.",
+    content:
+      type === "video"
+        ? "Watch this instructor video in the course player."
+        : "Use this instructor-provided resource to complete the lesson.",
     videoUrl: type === "video" ? assetUrl(asset) : "",
     imageUrl: type === "image" ? asset.url : "",
     assetIds: [asset.id],
@@ -53,7 +75,11 @@ function assetToLesson(asset: CourseAssetDraft, chapterId: string, index: number
   };
 }
 
-function quizToLesson(quiz: CourseQuizDraft, chapterId: string, index: number): CourseLessonDraft {
+function quizToLesson(
+  quiz: CourseQuizDraft,
+  chapterId: string,
+  index: number
+): CourseLessonDraft {
   return {
     id: `quiz-lesson-${quiz.id}`,
     courseSlug: quiz.courseSlug,
@@ -81,7 +107,9 @@ function localCourseStructure(courseId: string): SnapshotCourse | null {
   if (!course) return null;
 
   const chapters = state.courseChapters[course.slug]?.length
-    ? state.courseChapters[course.slug].slice().sort((left, right) => left.order - right.order)
+    ? state.courseChapters[course.slug]
+        .slice()
+        .sort((left, right) => left.order - right.order)
     : course.chapters.map((chapter, index) => ({
         id: `${course.slug}-${index + 1}`,
         title: chapter,
@@ -89,15 +117,33 @@ function localCourseStructure(courseId: string): SnapshotCourse | null {
         order: index + 1,
         estimatedMinutes: 35 + index * 10
       }));
-  const assets = state.courseAssets.filter((asset) => asset.courseSlug === course.slug);
+  const assets = state.courseAssets.filter(
+    (asset) => asset.courseSlug === course.slug
+  );
   const storedLessons = state.courseLessons[course.slug] ?? [];
-  const quizzes = state.courseQuizzes.filter((quiz) => quiz.courseSlug === course.slug);
+  const quizzes = state.courseQuizzes.filter(
+    (quiz) => quiz.courseSlug === course.slug
+  );
   const firstVideo = assets.find((asset) => asset.type === "video");
-  const firstVideoUrl = playableVideoUrl(course.trailerUrl, assetUrl(firstVideo));
-  const lessonAssetIds = new Set(storedLessons.flatMap((lesson) => lesson.assetIds));
+  const firstVideoUrl = playableVideoUrl(
+    course.trailerUrl,
+    assetUrl(firstVideo)
+  );
+  const lessonAssetIds = new Set(
+    storedLessons.flatMap((lesson) => lesson.assetIds)
+  );
   const generatedAssetLessons = assets
     .filter((asset) => !lessonAssetIds.has(asset.id))
-    .map((asset, index) => assetToLesson(asset, asset.chapterId || chapters[index % Math.max(1, chapters.length)]?.id || chapters[0]?.id || `${course.slug}-assets`, index));
+    .map((asset, index) =>
+      assetToLesson(
+        asset,
+        asset.chapterId ||
+          chapters[index % Math.max(1, chapters.length)]?.id ||
+          chapters[0]?.id ||
+          `${course.slug}-assets`,
+        index
+      )
+    );
   const explicitLessons = [...storedLessons, ...generatedAssetLessons];
 
   const modules = chapters.map((chapter, moduleIndex) => {
@@ -107,10 +153,20 @@ function localCourseStructure(courseId: string): SnapshotCourse | null {
       .slice()
       .sort((left, right) => left.order - right.order);
     const chapterQuizLessons = quizzes
-      .filter((quiz) => (quiz.chapterId ? quiz.chapterId === chapter.id : moduleIndex === 0))
-      .filter((quiz) => !chapterLessons.some((lesson) => lesson.id === `quiz-lesson-${quiz.id}`))
+      .filter((quiz) =>
+        quiz.chapterId ? quiz.chapterId === chapter.id : moduleIndex === 0
+      )
+      .filter(
+        (quiz) =>
+          !chapterLessons.some(
+            (lesson) => lesson.id === `quiz-lesson-${quiz.id}`
+          )
+      )
       .map((quiz, quizIndex) => quizToLesson(quiz, chapter.id, quizIndex));
-    const chapterLearningItems = [...chapterLessons, ...chapterQuizLessons].sort((left, right) => left.order - right.order);
+    const chapterLearningItems = [
+      ...chapterLessons,
+      ...chapterQuizLessons
+    ].sort((left, right) => left.order - right.order);
 
     return {
       key: `m${moduleIndex + 1}`,
@@ -119,9 +175,13 @@ function localCourseStructure(courseId: string): SnapshotCourse | null {
       lessons: chapterLearningItems.map((explicitLesson, lessonIndex) => {
         const type = explicitLesson?.type ?? "article";
         const quiz = explicitLesson?.id.startsWith("quiz-lesson-")
-          ? quizzes.find((item) => `quiz-lesson-${item.id}` === explicitLesson.id)
+          ? quizzes.find(
+              (item) => `quiz-lesson-${item.id}` === explicitLesson.id
+            )
           : quizzes.find((item) => item.chapterId === chapter.id);
-        const lessonAssets = assets.filter((asset) => explicitLesson?.assetIds.includes(asset.id));
+        const lessonAssets = assets.filter((asset) =>
+          explicitLesson?.assetIds.includes(asset.id)
+        );
         const videoAsset = lessonAssets.find((asset) => asset.type === "video");
         const imageAsset = lessonAssets.find((asset) => asset.type === "image");
         const resources = [
@@ -129,7 +189,10 @@ function localCourseStructure(courseId: string): SnapshotCourse | null {
           ...lessonAssets
             .filter((asset) => asset.type !== "video")
             .map((asset) => ({ label: asset.title, url: asset.url }))
-        ].filter((resource, index, list) => list.findIndex((item) => item.url === resource.url) === index);
+        ].filter(
+          (resource, index, list) =>
+            list.findIndex((item) => item.url === resource.url) === index
+        );
 
         return {
           key: explicitLesson?.id ?? `m${moduleIndex + 1}-l${lessonIndex + 1}`,
@@ -147,12 +210,25 @@ function localCourseStructure(courseId: string): SnapshotCourse | null {
                       ? `Practice lab: ${title}`
                       : `Checkpoint quiz: ${title}`),
           type,
-          durationMinutes: explicitLesson?.durationMinutes ?? (type === "quiz" ? 15 : 20),
+          durationMinutes:
+            explicitLesson?.durationMinutes ?? (type === "quiz" ? 15 : 20),
           videoUrl:
             type === "video"
-              ? playableVideoUrl(explicitLesson?.videoUrl, assetUrl(videoAsset), moduleIndex === 0 && lessonIndex === 0 ? firstVideoUrl : undefined)
+              ? playableVideoUrl(
+                  explicitLesson?.videoUrl,
+                  assetUrl(videoAsset),
+                  moduleIndex === 0 && lessonIndex === 0
+                    ? firstVideoUrl
+                    : undefined
+                )
               : "",
-          imageUrl: type === "image" ? explicitLesson?.imageUrl || imageAsset?.url || resources[0]?.url || "" : "",
+          imageUrl:
+            type === "image"
+              ? explicitLesson?.imageUrl ||
+                imageAsset?.url ||
+                resources[0]?.url ||
+                ""
+              : "",
           resources,
           quizQuestions: quiz?.questions.map((question) => ({
             id: question.id,
@@ -160,8 +236,13 @@ function localCourseStructure(courseId: string): SnapshotCourse | null {
             options: question.options,
             correctIndex: question.correctIndex
           })),
-          isPreview: explicitLesson?.isPreview ?? (moduleIndex === 0 && lessonIndex === 0),
-          summary: explicitLesson?.content || explicitLesson?.summary || `Complete this ${type} lesson to advance through ${course.title}.`
+          isPreview:
+            explicitLesson?.isPreview ??
+            (moduleIndex === 0 && lessonIndex === 0),
+          summary:
+            explicitLesson?.content ||
+            explicitLesson?.summary ||
+            `Complete this ${type} lesson to advance through ${course.title}.`
         };
       })
     };
@@ -192,7 +273,10 @@ function localCourseStructure(courseId: string): SnapshotCourse | null {
     modules,
     flatLessons,
     totalLessons: flatLessons.length,
-    totalMinutes: flatLessons.reduce((total, lesson) => total + lesson.durationMinutes, 0)
+    totalMinutes: flatLessons.reduce(
+      (total, lesson) => total + lesson.durationMinutes,
+      0
+    )
   };
 }
 
@@ -217,10 +301,19 @@ export function CourseLearningEntry({
   databaseMessage?: string | null;
 }) {
   const createdCourses = usePlatformStore((state) => state.createdCourses);
-  const course = createdCourses.some((item) => item.slug === courseId) ? localCourseStructure(courseId) : null;
+  const course = createdCourses.some((item) => item.slug === courseId)
+    ? localCourseStructure(courseId)
+    : null;
 
   if (course) {
-    return <CourseLearningWorkspace course={course} initialProgress={emptyProgress(course)} learnerName={learnerName} />;
+    return (
+      <CourseLearningWorkspace
+        course={course}
+        initialProgress={emptyProgress(course)}
+        learnerName={learnerName}
+        learnerKey={`local:${learnerName}`}
+      />
+    );
   }
 
   return (
@@ -230,11 +323,14 @@ export function CourseLearningEntry({
           <div className="mb-3 flex size-12 items-center justify-center rounded-md bg-[hsl(var(--destructive)/0.12)] text-[hsl(var(--destructive))]">
             <AlertTriangle className="size-6" aria-hidden="true" />
           </div>
-          <CardTitle>{titleFromCourseSlug(courseId)} is not ready yet</CardTitle>
+          <CardTitle>
+            {titleFromCourseSlug(courseId)} is not ready yet
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
           <p className="text-sm leading-6 text-[hsl(var(--muted-foreground))]">
-            {databaseMessage ?? "Publish this course in the instructor studio or restore the database connection to open the learner workspace."}
+            {databaseMessage ??
+              "Publish this course in the instructor studio or restore the database connection to open the learner workspace."}
           </p>
           <div className="flex flex-wrap gap-3">
             <Button asChild>
