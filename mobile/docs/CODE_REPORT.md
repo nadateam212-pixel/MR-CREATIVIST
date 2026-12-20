@@ -279,3 +279,5 @@ This report tracks the edited source and backend files for MR Creativist. The fu
 - Final fee review removed the former hard-coded PWA withdrawal cap and referral minimum. A requested withdrawal is checked against principal plus the progressive fee, and amounts above the supplied ten-million-FRW pricing range wait for provider pricing confirmation.
 - Final native release rebuilt successfully with persistent saved products and server-backed course likes. The signed bundle was verified with all four architectures.
 - Source changes and redacted Play Store materials pushed to the authorized nadateam GitHub main branch.
+
+Final DirectAdmin parity release: `/home/mrcreati/domains/mrcreativist.ca/releases/mrcreativist-mobile-1.0.4-20261220T184708Z`. Production build and upload completed. The running service did not reload; previous live release restored. A targeted service reload and activation of the staged release are pending.
