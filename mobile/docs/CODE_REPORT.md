@@ -248,3 +248,11 @@ This report tracks the edited source and backend files for MR Creativist. The fu
 - Seven WebP images are bundled in mobile and copied to the website assets. The new admin offers route is also mapped in native navigation.
 - Android release version 1.0.3, version code 4. No automated tests were run for this batch by request.
 - [Exact source diff](CODE_DIFF_BATCH_6.patch).
+
+### Release result
+
+- Android Gradle bundleRelease and assembleRelease completed successfully.
+- Signed AAB and APK version 1.0.3 (version code 4, ca.mrcreativist.app) were written to output. Both signatures were verified.
+- DirectAdmin production package build completed and the new release was uploaded to /home/mrcreati/domains/mrcreativist.ca/releases/mrcreativist-mobile-1.0.3-20261220T151728Z. The service continued serving the old release, so the active path was restored pending a targeted service reload.
+- Both configured GitHub remotes returned Repository not found when pushed.
+- No automated app tests were run by request.
