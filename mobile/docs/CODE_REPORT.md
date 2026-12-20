@@ -275,3 +275,7 @@ This report tracks the edited source and backend files for MR Creativist. The fu
 - Play reviewer credentials and the full Play Console submission document are local private artifacts. Digital in-app purchases still require a policy-compliant billing implementation before production Play submission.
 
 - Final parity pass: PWA horizontal home categories, smaller home headings, left-image job cards, icon-only course and product interactions, working course ratings and preview link; native persisted product likes and server-backed course likes.
+
+- Final fee review removed the former hard-coded PWA withdrawal cap and referral minimum. A requested withdrawal is checked against principal plus the progressive fee, and amounts above the supplied ten-million-FRW pricing range wait for provider pricing confirmation.
+- Final native release rebuilt successfully with persistent saved products and server-backed course likes. The signed bundle was verified with all four architectures.
+- Source changes and redacted Play Store materials pushed to the authorized nadateam GitHub main branch.

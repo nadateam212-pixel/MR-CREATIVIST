@@ -128,6 +128,6 @@ All eight phone previews are 1215 ? 2160 PNG files generated from the React Nati
 
 - [MR Creativist 1.0.4 signed AAB](../../output/MR-Creativist-1.0.4-signed.aab)
 - Version code 5; target SDK 36; existing MR Creativist signing key.
-- SHA-256: F85445C4F71BFAB2CE2C1D74837430123FC3E7B60908992BADD2970E74367FF4
+- SHA-256: 0875BB461BE664C10E3BC0FA011DEA9D6B4BDA1035A55BAC05D51C2C948D0F6F
 - Signature verified; four native architecture libraries included.
 - Source diff: ../mobile/docs/CODE_DIFF_BATCH_7.patch
