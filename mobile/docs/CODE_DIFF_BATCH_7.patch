@@ -2438,3 +2438,162 @@ index 91eb07a..514b9be 100644
            {rows(publicLinks)}
            <p className="mb-1 mt-6 text-xs font-bold uppercase tracking-widest text-[hsl(var(--muted-foreground))]">Account</p>
            {rows([{ href: "/marketplace/cart", label: "Cart", icon: ShoppingCart }, ...(user ? accountLinks : [{ href: "/login", label: "Sign in", icon: UserRound }, { href: "/register", label: "Register", icon: Users }])])}
+
+diff --git a/components/platform/course-detail-experience.tsx b/components/platform/course-detail-experience.tsx
+index 5ce47ea..fe54400 100644
+--- a/components/platform/course-detail-experience.tsx
++++ b/components/platform/course-detail-experience.tsx
+@@ -527,14 +527,8 @@ export function CourseDetailExperience({
+   });
+   const learningHref = enrolled
+     ? `/courses/${course.slug}`
+-    : freeCourse
+-      ? `/courses/${course.slug}/enroll`
+-      : `/courses/${course.slug}/preview`;
+-  const learningLabel = enrolled
+-    ? "Continue learning"
+-    : freeCourse
+-      ? "Start free course"
+-      : "Course tracking";
++    : `/courses/${course.slug}/enroll`;
++  const learningLabel = enrolled ? "Continue learning" : "Start learning";
+   const commentHref = enrolled
+     ? `/courses/${course.slug}#comments`
+     : `/courses/${course.slug}/preview#comments`;
+diff --git a/components/platform/earnings-referrals-dashboard.tsx b/components/platform/earnings-referrals-dashboard.tsx
+index 9d3ea7c..4bb0d3b 100644
+--- a/components/platform/earnings-referrals-dashboard.tsx
++++ b/components/platform/earnings-referrals-dashboard.tsx
+@@ -25,7 +25,6 @@ import {
+   withdrawalFeeFrw,
+   withdrawalNetFrw
+ } from "@/lib/wallet-fees";
+-import { REFERRAL_MINIMUM_WITHDRAWAL_FRW } from "@/lib/commerce-allocation";
+ 
+ type WalletTransaction = {
+   id: string;
+@@ -175,14 +174,12 @@ export function EarningsReferralsDashboard({
+       toast.error(nextStatus);
+       return;
+     }
+-    if (
+-      action === "withdraw" &&
+-      referralOnly &&
+-      amount < REFERRAL_MINIMUM_WITHDRAWAL_FRW
+-    ) {
+-      const nextStatus = `Minimum referral withdrawal is FRW ${REFERRAL_MINIMUM_WITHDRAWAL_FRW.toLocaleString("en")}.`;
+-      setStatus(nextStatus);
+-      toast.error(nextStatus);
++    if (!Number.isSafeInteger(amount)) {
++      toast.error("Enter a whole FRW amount.");
++      return;
++    }
++    if (action === "withdraw" && amount > 10_000_000) {
++      toast.error("Withdrawal pricing above FRW 10,000,000 is awaiting provider confirmation.");
+       return;
+     }
+ 
+@@ -397,12 +394,7 @@ export function EarningsReferralsDashboard({
+                       wallet.currency
+                     )}
+                   </p>
+-                  {referralOnly ? (
+-                    <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
+-                      Minimum referral withdrawal:{" "}
+-                      {money(REFERRAL_MINIMUM_WITHDRAWAL_FRW, "FRW")}
+-                    </p>
+-                  ) : null}
++                  
+                 </div>
+                 <Button
+                   className="w-full"
+diff --git a/components/platform/wallet-workbench.tsx b/components/platform/wallet-workbench.tsx
+index ca2695a..7a8fc7b 100644
+--- a/components/platform/wallet-workbench.tsx
++++ b/components/platform/wallet-workbench.tsx
+@@ -78,7 +78,6 @@ const fallbackSnapshot: WalletSnapshot = {
+   currency: "FRW",
+   transactions: []
+ };
+-const maxMomoAmountFrw = 5_000_000;
+ 
+ function parseMoney(value: string) {
+   const parsed = Number(String(value).replace(/[,\s]/g, ""));
+@@ -134,7 +133,7 @@ export function WalletWorkbench({
+     formatConvertedAmount(
+       value,
+       supportedCurrency(currency),
+-      "FRW",
++      preferences.currency,
+       preferences.usdToFrw
+     );
+   const withdrawalAmountNumber = parseMoney(withdrawAmount);
+@@ -208,10 +207,12 @@ export function WalletWorkbench({
+       return;
+     }
+ 
+-    if (amount > maxMomoAmountFrw) {
+-      setStatus(
+-        `Amount is too high. Enter the FRW amount, not the MTN phone number. Maximum is ${displayMoney(maxMomoAmountFrw, "FRW")}.`
+-      );
++    if (!Number.isSafeInteger(amount)) {
++      setStatus("Enter a whole FRW amount.");
++      return;
++    }
++    if (action === "withdraw" && amount > 10_000_000) {
++      setStatus("Withdrawal pricing above FRW 10,000,000 is awaiting provider confirmation.");
+       return;
+     }
+ 
+@@ -389,7 +390,7 @@ export function WalletWorkbench({
+                 aria-label="MTN Mobile Money deposit phone"
+               />
+             </div>
+-            <div className="rounded-xl border p-3 text-sm">Fee: {displayMoney(depositFeeFrw(depositPrincipal), "FRW")} ? Total: {displayMoney(depositPrincipal + depositFeeFrw(depositPrincipal), "FRW")}</div>
++            <div className="rounded-xl border p-3 text-sm">Fee: {displayMoney(depositFeeFrw(depositPrincipal), "FRW")} | Total: {displayMoney(depositPrincipal + depositFeeFrw(depositPrincipal), "FRW")}</div>
+             <Button
+               className="w-full"
+               disabled={busy === "deposit"}
+@@ -468,7 +469,7 @@ export function WalletWorkbench({
+             <Button
+               className="w-full"
+               variant="outline"
+-              disabled={busy === "withdraw"}
++              disabled={busy === "withdraw" || withdrawalAmountNumber > 10_000_000 || (withdrawalAmountNumber > 0 && withdrawalTotalDebitFrw(withdrawalAmountNumber) > wallet.balance)}
+               onClick={() =>
+                 void runWalletAction("withdraw", parseMoney(withdrawAmount), {
+                   currency: "FRW",
+diff --git a/lib/platform-ledger.js b/lib/platform-ledger.js
+index 0cc764a..0762e74 100644
+--- a/lib/platform-ledger.js
++++ b/lib/platform-ledger.js
+@@ -48,7 +48,6 @@ import {
+   withdrawalFeeFrw,
+   withdrawalNetFrw
+ } from "@/lib/wallet-fees";
+-import { REFERRAL_MINIMUM_WITHDRAWAL_FRW } from "@/lib/commerce-allocation";
+ import WorkspaceRecord from "@/models/WorkspaceRecord";
+ 
+ const CREDIT_TYPES = new Set([
+@@ -268,7 +267,8 @@ function assertMomoAmount(amount, label = "amount") {
+     );
+   }
+ 
+-  return Math.round(amount);
++  if (!Number.isSafeInteger(amount)) throw new Error("Enter a whole FRW amount.");
++  return amount;
+ }
+ 
+ function requireMtnMobilePhone(value, label = "MTN Mobile Money phone number") {
+@@ -1059,11 +1059,6 @@ async function handleLockedWalletAction(user, body) {
+     const withdrawalSource = String(body?.source ?? "wallet").toLowerCase();
+     let referralProfile = null;
+     if (withdrawalSource === "referral") {
+-      if (amount < REFERRAL_MINIMUM_WITHDRAWAL_FRW) {
+-        throw new Error(
+-          `Minimum referral withdrawal is FRW ${REFERRAL_MINIMUM_WITHDRAWAL_FRW.toLocaleString("en")}.`
+-        );
+-      }
+       referralProfile = await ReferralProfile.findOne({
+         userEmail: identity.email
+       })

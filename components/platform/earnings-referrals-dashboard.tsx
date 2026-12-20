@@ -25,7 +25,6 @@ import {
   withdrawalFeeFrw,
   withdrawalNetFrw
 } from "@/lib/wallet-fees";
-import { REFERRAL_MINIMUM_WITHDRAWAL_FRW } from "@/lib/commerce-allocation";
 
 type WalletTransaction = {
   id: string;
@@ -175,14 +174,12 @@ export function EarningsReferralsDashboard({
       toast.error(nextStatus);
       return;
     }
-    if (
-      action === "withdraw" &&
-      referralOnly &&
-      amount < REFERRAL_MINIMUM_WITHDRAWAL_FRW
-    ) {
-      const nextStatus = `Minimum referral withdrawal is FRW ${REFERRAL_MINIMUM_WITHDRAWAL_FRW.toLocaleString("en")}.`;
-      setStatus(nextStatus);
-      toast.error(nextStatus);
+    if (!Number.isSafeInteger(amount)) {
+      toast.error("Enter a whole FRW amount.");
+      return;
+    }
+    if (action === "withdraw" && amount > 10_000_000) {
+      toast.error("Withdrawal pricing above FRW 10,000,000 is awaiting provider confirmation.");
       return;
     }
 
@@ -397,12 +394,7 @@ export function EarningsReferralsDashboard({
                       wallet.currency
                     )}
                   </p>
-                  {referralOnly ? (
-                    <p className="mt-1 text-xs text-[hsl(var(--muted-foreground))]">
-                      Minimum referral withdrawal:{" "}
-                      {money(REFERRAL_MINIMUM_WITHDRAWAL_FRW, "FRW")}
-                    </p>
-                  ) : null}
+                  
                 </div>
                 <Button
                   className="w-full"

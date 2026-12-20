@@ -527,14 +527,8 @@ export function CourseDetailExperience({
   });
   const learningHref = enrolled
     ? `/courses/${course.slug}`
-    : freeCourse
-      ? `/courses/${course.slug}/enroll`
-      : `/courses/${course.slug}/preview`;
-  const learningLabel = enrolled
-    ? "Continue learning"
-    : freeCourse
-      ? "Start free course"
-      : "Course tracking";
+    : `/courses/${course.slug}/enroll`;
+  const learningLabel = enrolled ? "Continue learning" : "Start learning";
   const commentHref = enrolled
     ? `/courses/${course.slug}#comments`
     : `/courses/${course.slug}/preview#comments`;

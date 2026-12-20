@@ -78,7 +78,6 @@ const fallbackSnapshot: WalletSnapshot = {
   currency: "FRW",
   transactions: []
 };
-const maxMomoAmountFrw = 5_000_000;
 
 function parseMoney(value: string) {
   const parsed = Number(String(value).replace(/[,\s]/g, ""));
@@ -134,7 +133,7 @@ export function WalletWorkbench({
     formatConvertedAmount(
       value,
       supportedCurrency(currency),
-      "FRW",
+      preferences.currency,
       preferences.usdToFrw
     );
   const withdrawalAmountNumber = parseMoney(withdrawAmount);
@@ -208,10 +207,12 @@ export function WalletWorkbench({
       return;
     }
 
-    if (amount > maxMomoAmountFrw) {
-      setStatus(
-        `Amount is too high. Enter the FRW amount, not the MTN phone number. Maximum is ${displayMoney(maxMomoAmountFrw, "FRW")}.`
-      );
+    if (!Number.isSafeInteger(amount)) {
+      setStatus("Enter a whole FRW amount.");
+      return;
+    }
+    if (action === "withdraw" && amount > 10_000_000) {
+      setStatus("Withdrawal pricing above FRW 10,000,000 is awaiting provider confirmation.");
       return;
     }
 
@@ -389,7 +390,7 @@ export function WalletWorkbench({
                 aria-label="MTN Mobile Money deposit phone"
               />
             </div>
-            <div className="rounded-xl border p-3 text-sm">Fee: {displayMoney(depositFeeFrw(depositPrincipal), "FRW")} ? Total: {displayMoney(depositPrincipal + depositFeeFrw(depositPrincipal), "FRW")}</div>
+            <div className="rounded-xl border p-3 text-sm">Fee: {displayMoney(depositFeeFrw(depositPrincipal), "FRW")} | Total: {displayMoney(depositPrincipal + depositFeeFrw(depositPrincipal), "FRW")}</div>
             <Button
               className="w-full"
               disabled={busy === "deposit"}
@@ -468,7 +469,7 @@ export function WalletWorkbench({
             <Button
               className="w-full"
               variant="outline"
-              disabled={busy === "withdraw"}
+              disabled={busy === "withdraw" || withdrawalAmountNumber > 10_000_000 || (withdrawalAmountNumber > 0 && withdrawalTotalDebitFrw(withdrawalAmountNumber) > wallet.balance)}
               onClick={() =>
                 void runWalletAction("withdraw", parseMoney(withdrawAmount), {
                   currency: "FRW",
