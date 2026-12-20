@@ -1813,3 +1813,46 @@ index 0000000..cd003e6
 @@ -0,0 +1,2 @@
 +import { createSqlModel } from "@/lib/sql-model";
 +export default createSqlModel("ProductRating", "productratings");
+
+diff --git a/mobile/src/components/ui.tsx b/mobile/src/components/ui.tsx
+index 39ec240..b6a4cb4 100644
+--- a/mobile/src/components/ui.tsx
++++ b/mobile/src/components/ui.tsx
+@@ -270,9 +270,10 @@ export function StateView({ loading, error, empty, onRetry }: { loading?: boolea
+   );
+ }
+ 
+-export function RemoteImage({ uri, style, accessibilityLabel }: { uri?: string; style?: StyleProp<ImageStyle>; accessibilityLabel: string }) {
++export function RemoteImage({ uri, style, accessibilityLabel, fallback }: { uri?: string; style?: StyleProp<ImageStyle>; accessibilityLabel: string; fallback?: number }) {
+   const palette = usePalette();
+   const [failedUri, setFailedUri] = useState<string | undefined>();
++  if ((!uri || uri === failedUri) && fallback) return <Image source={fallback} style={style} contentFit="cover" accessibilityLabel={accessibilityLabel}/>;
+   if (!uri || uri === failedUri) return (
+     <View className="items-center justify-center bg-mr-surfaceSoft" style={style}>
+       <MaterialCommunityIcons name="image-outline" size={28} color={palette.muted} />
+diff --git a/mobile/src/screens/catalog.tsx b/mobile/src/screens/catalog.tsx
+index ad2ae8f..855bb45 100644
+--- a/mobile/src/screens/catalog.tsx
++++ b/mobile/src/screens/catalog.tsx
+@@ -82,7 +82,7 @@ function JobCatalogCard({ item, onPress }: { item: CatalogItem; onPress: () => v
+   const closed = String(item.status).toLowerCase() === "closed";
+   return (
+     <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="min-h-[122px] flex-row items-start p-[13px] gap-[11px]">
+-      <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={{ width: 76, height: 84, borderRadius: 12 }}/>
++      <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} fallback={require("../../assets/offers/mrc-offer-05.webp")} style={{ width: 76, height: 84, borderRadius: 12 }}/>
+       <View className="flex-1 gap-[4px]">
+         <Text numberOfLines={1} className="text-mr-ink text-[16px] leading-[21px] font-black">{itemTitle(item)}</Text>
+         <Text numberOfLines={1} className="text-mr-muted text-xs leading-4 font-semibold">{String(item.companyName ?? item.company ?? "Hiring company")}</Text>
+diff --git a/mobile/src/screens/main.tsx b/mobile/src/screens/main.tsx
+index b267b8c..f158802 100644
+--- a/mobile/src/screens/main.tsx
++++ b/mobile/src/screens/main.tsx
+@@ -159,7 +159,7 @@ export function HomeScreen() {
+       {(results[2].data ?? []).slice(0, 3).map((item) => (
+         <Card key={idFor(item)} onPress={() => nav.navigate("JobDetail", { id: idFor(item) })}>
+           <View className="flex-row items-center gap-[11px]">
+-            <RemoteImage uri={String(item.companyLogo ?? item.image ?? "")} accessibilityLabel={titleFor(item)} style={{ width: 76, height: 72, borderRadius: 12 }}/>
++            <RemoteImage uri={String(item.companyLogo ?? item.image ?? "")} accessibilityLabel={titleFor(item)} fallback={require("../../assets/offers/mrc-offer-05.webp")} style={{ width: 76, height: 72, borderRadius: 12 }}/>
+             <View className="flex-1 gap-[3px]"><Text numberOfLines={1} className="text-mr-ink font-black text-[14px]">{titleFor(item)}</Text><Text numberOfLines={1} className="text-mr-muted text-[11px] leading-[16px] font-semibold">{String(item.company ?? item.location ?? "Open role")}</Text></View>
+             <MaterialCommunityIcons name="chevron-right" size={21} color={colors.muted} />
+           </View>

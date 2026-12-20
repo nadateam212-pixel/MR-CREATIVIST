@@ -270,9 +270,10 @@ export function StateView({ loading, error, empty, onRetry }: { loading?: boolea
   );
 }
 
-export function RemoteImage({ uri, style, accessibilityLabel }: { uri?: string; style?: StyleProp<ImageStyle>; accessibilityLabel: string }) {
+export function RemoteImage({ uri, style, accessibilityLabel, fallback }: { uri?: string; style?: StyleProp<ImageStyle>; accessibilityLabel: string; fallback?: number }) {
   const palette = usePalette();
   const [failedUri, setFailedUri] = useState<string | undefined>();
+  if ((!uri || uri === failedUri) && fallback) return <Image source={fallback} style={style} contentFit="cover" accessibilityLabel={accessibilityLabel}/>;
   if (!uri || uri === failedUri) return (
     <View className="items-center justify-center bg-mr-surfaceSoft" style={style}>
       <MaterialCommunityIcons name="image-outline" size={28} color={palette.muted} />

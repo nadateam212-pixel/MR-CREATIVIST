@@ -159,7 +159,7 @@ export function HomeScreen() {
       {(results[2].data ?? []).slice(0, 3).map((item) => (
         <Card key={idFor(item)} onPress={() => nav.navigate("JobDetail", { id: idFor(item) })}>
           <View className="flex-row items-center gap-[11px]">
-            <RemoteImage uri={String(item.companyLogo ?? item.image ?? "")} accessibilityLabel={titleFor(item)} style={{ width: 76, height: 72, borderRadius: 12 }}/>
+            <RemoteImage uri={String(item.companyLogo ?? item.image ?? "")} accessibilityLabel={titleFor(item)} fallback={require("../../assets/offers/mrc-offer-05.webp")} style={{ width: 76, height: 72, borderRadius: 12 }}/>
             <View className="flex-1 gap-[3px]"><Text numberOfLines={1} className="text-mr-ink font-black text-[14px]">{titleFor(item)}</Text><Text numberOfLines={1} className="text-mr-muted text-[11px] leading-[16px] font-semibold">{String(item.company ?? item.location ?? "Open role")}</Text></View>
             <MaterialCommunityIcons name="chevron-right" size={21} color={colors.muted} />
           </View>

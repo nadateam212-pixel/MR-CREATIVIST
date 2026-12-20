@@ -82,7 +82,7 @@ function JobCatalogCard({ item, onPress }: { item: CatalogItem; onPress: () => v
   const closed = String(item.status).toLowerCase() === "closed";
   return (
     <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="min-h-[122px] flex-row items-start p-[13px] gap-[11px]">
-      <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={{ width: 76, height: 84, borderRadius: 12 }}/>
+      <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} fallback={require("../../assets/offers/mrc-offer-05.webp")} style={{ width: 76, height: 84, borderRadius: 12 }}/>
       <View className="flex-1 gap-[4px]">
         <Text numberOfLines={1} className="text-mr-ink text-[16px] leading-[21px] font-black">{itemTitle(item)}</Text>
         <Text numberOfLines={1} className="text-mr-muted text-xs leading-4 font-semibold">{String(item.companyName ?? item.company ?? "Hiring company")}</Text>
