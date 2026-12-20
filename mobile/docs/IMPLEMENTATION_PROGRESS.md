@@ -10,3 +10,5 @@
 - Remaining: the inventory entries marked Partial, comprehensive role-specific workflow parity, security/recovery/localization/offline/push, visual and real-device testing and store release.
 
 Status: implementation in progress. No screen is designated production ready until its integration and device testing have been completed.
+
+- Batch 6 added the new admin offers page to React Native and PWA. Current inventory covers 173 website routes including 164 implemented native source workflows and 9 partial workflows. Seven new generated campaign banners replace the previous home hero.

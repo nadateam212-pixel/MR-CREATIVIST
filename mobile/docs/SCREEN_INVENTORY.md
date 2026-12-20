@@ -177,6 +177,8 @@ Statuses reflect source inspection and implemented route candidates. Native pari
 | Support | `/support` | Public | SupportAgent / Contact | /api/ai-tools/text, /api/contact | Implemented (source; verification pending) |
 | Terms | `/terms` | Public | Information | Existing static content | Implemented (source; verification pending) |
 
+| Admin / Home offers | `/admin/offers` | Admin | AdminOffers | /api/home-offers | Implemented (source; verification pending) |
+
 ## Mobile-only screens
 
 | Screen | Mobile route | Status |
