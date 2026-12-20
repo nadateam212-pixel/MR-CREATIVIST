@@ -2597,3 +2597,26 @@ index 0cc764a..0762e74 100644
        referralProfile = await ReferralProfile.findOne({
          userEmail: identity.email
        })
+
+diff --git a/lib/platform-ledger.js b/lib/platform-ledger.js
+index 0762e74..0bbee16 100644
+--- a/lib/platform-ledger.js
++++ b/lib/platform-ledger.js
+@@ -853,7 +853,7 @@ async function handleLockedWalletAction(user, body) {
+     body?.recipientEmail ?? body?.recipient
+   );
+   const identity = userIdentity(user);
+-  const availableBalance = await latestBalance(identity.email);
++  const availableBalance = await latestBalance(identity.email, action === "transfer" ? currency : "FRW");
+ 
+   if (!Number.isFinite(amount) || amount <= 0)
+     throw new Error("Enter an amount greater than zero.");
+@@ -868,7 +868,7 @@ async function handleLockedWalletAction(user, body) {
+     const totalDebit = walletTransferTotalDebitFrw(amount);
+     if (availableBalance < totalDebit) {
+       throw new Error(
+-        `Insufficient wallet balance. Available to transfer: FRW ${Math.round(availableBalance).toLocaleString("en")}; required including transfer fees: FRW ${totalDebit.toLocaleString("en")}.`
++        `Insufficient wallet balance. Available to transfer: ${currency} ${availableBalance.toLocaleString("en")}; required: ${currency} ${totalDebit.toLocaleString("en")}.`
+       );
+     }
+ 
