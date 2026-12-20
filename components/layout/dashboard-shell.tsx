@@ -147,7 +147,7 @@ function MobileBottomNav({ items }: { items: NavItem[] }) {
 
   return (
     <nav
-      className="fixed bottom-0 left-0 right-0 z-40 grid border-t border-[hsl(var(--border))] bg-[hsl(var(--card))]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl shadow-black/10 backdrop-blur-xl lg:hidden"
+      className="fixed bottom-0 left-0 right-0 z-40 grid rounded-t-[22px] border-t border-[hsl(var(--border))] bg-[hsl(var(--card))]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl shadow-black/10 backdrop-blur-xl lg:hidden"
       style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))", width: "100vw" }}
     >
       {items.slice(0, 5).map((item) => {

@@ -2411,3 +2411,30 @@ index 31db68a..31397ae 100644
            <Label htmlFor="referral">Referral code</Label>
            <Input id="referral" type="text" autoComplete="off" placeholder="MRC-CREATOR" {...register("referral")} />
            {errors.referral ? <p className="text-sm text-[hsl(var(--destructive))]">{errors.referral.message}</p> : null}
+
+diff --git a/components/layout/dashboard-shell.tsx b/components/layout/dashboard-shell.tsx
+index 6631618..6954f3e 100644
+--- a/components/layout/dashboard-shell.tsx
++++ b/components/layout/dashboard-shell.tsx
+@@ -147,7 +147,7 @@ function MobileBottomNav({ items }: { items: NavItem[] }) {
+ 
+   return (
+     <nav
+-      className="fixed bottom-0 left-0 right-0 z-40 grid border-t border-[hsl(var(--border))] bg-[hsl(var(--card))]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl shadow-black/10 backdrop-blur-xl lg:hidden"
++      className="fixed bottom-0 left-0 right-0 z-40 grid rounded-t-[22px] border-t border-[hsl(var(--border))] bg-[hsl(var(--card))]/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl shadow-black/10 backdrop-blur-xl lg:hidden"
+       style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))", width: "100vw" }}
+     >
+       {items.slice(0, 5).map((item) => {
+diff --git a/components/layout/mobile-page-menu.tsx b/components/layout/mobile-page-menu.tsx
+index 91eb07a..514b9be 100644
+--- a/components/layout/mobile-page-menu.tsx
++++ b/components/layout/mobile-page-menu.tsx
+@@ -54,7 +54,7 @@ export function MobilePageMenu({ workspaceItems = [] }: { workspaceItems?: Entry
+       <section role="dialog" aria-modal="true" aria-label="Navigation menu" onClick={(event) => event.stopPropagation()} className="relative flex h-[100dvh] w-full max-w-lg flex-col overflow-hidden bg-[hsl(var(--background))] text-[hsl(var(--foreground))] shadow-2xl">
+         <header className="relative flex h-16 shrink-0 items-center border-b border-[hsl(var(--border))] px-5"><button autoFocus type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="grid size-10 place-items-center"><X size={25}/></button><h2 className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-lg font-extrabold">Menu</h2></header>
+         <div className="flex-1 overflow-auto px-5 pb-8">
+-          <Link href={user ? "/profile" : "/login"} onClick={() => setOpen(false)} className="my-5 flex items-center gap-4 rounded-2xl bg-[hsl(var(--primary))] p-5 text-[hsl(var(--primary-foreground))]"><span className="grid size-12 shrink-0 place-items-center rounded-full bg-white/20"><UserRound size={29}/></span><span className="min-w-0 flex-1"><span className="block truncate text-base font-bold">{user?.name ?? "MR Creativist"}</span><span className="block truncate text-xs">{user?.email ?? "Sign in or create an account"}</span></span><ChevronRight/></Link>
++          <Link href={user ? "/profile" : "/login"} onClick={() => setOpen(false)} className="my-5 flex items-center gap-4 rounded-2xl bg-[hsl(var(--primary))] p-5 text-[hsl(var(--primary-foreground))]"><span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-full bg-white/20">{user?.image ? <img src={user.image} alt="" className="size-full object-cover"/> : <UserRound size={29}/>}</span><span className="min-w-0 flex-1"><span className="block truncate text-base font-bold">{user?.name ?? "MR Creativist"}</span><span className="block truncate text-xs">{user?.email ?? "Sign in or create an account"}</span></span><ChevronRight/></Link>
+           {rows(publicLinks)}
+           <p className="mb-1 mt-6 text-xs font-bold uppercase tracking-widest text-[hsl(var(--muted-foreground))]">Account</p>
+           {rows([{ href: "/marketplace/cart", label: "Cart", icon: ShoppingCart }, ...(user ? accountLinks : [{ href: "/login", label: "Sign in", icon: UserRound }, { href: "/register", label: "Register", icon: Users }])])}
