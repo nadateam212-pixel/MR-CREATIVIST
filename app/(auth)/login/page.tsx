@@ -24,8 +24,8 @@ export default async function LoginPage({
   const callbackUrl = cleanCallback(params.callbackUrl);
 
   return (
-    <main className="min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
-      <div className="app-frame grid min-h-screen py-4 sm:py-8 lg:grid-cols-[0.92fr_1.08fr] lg:items-center lg:gap-10">
+    <main className="min-h-[100dvh] bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
+      <div className="app-frame grid min-h-[100dvh] items-center py-2 sm:py-8 lg:grid-cols-[0.92fr_1.08fr] lg:items-center lg:gap-10">
         <section className="hidden flex-col items-center justify-center text-center lg:flex lg:min-h-[calc(100vh-4rem)]">
           <Link href="/" className="mb-8 inline-flex items-center gap-2 text-sm font-bold text-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))]">
             <ArrowLeft className="size-4" />
@@ -58,15 +58,15 @@ export default async function LoginPage({
           </div>
         </section>
 
-        <section className="mx-auto flex min-h-screen w-full max-w-xl items-center lg:mt-0 lg:min-h-0">
-          <div className="w-full rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 shadow-2xl shadow-black/10 backdrop-blur sm:p-8">
-            <div className="mb-6 hidden text-center sm:block">
+        <section className="mx-auto flex w-full max-w-xl items-center">
+          <div className="w-full rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 shadow-sm sm:p-8">
+            <div className="mb-3 text-center sm:mb-6">
               <LockKeyhole className="mx-auto mb-3 size-8 text-[hsl(var(--primary))]" />
               <h2 className="text-2xl font-black tracking-tight">Sign in</h2>
-              <p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">Access dashboard, messages, certificates, jobs, businesses and seller tools.</p>
+              <p className="mt-2 hidden text-sm text-[hsl(var(--muted-foreground))] sm:block">Access dashboard, messages, certificates, jobs, businesses and seller tools.</p>
             </div>
             <LoginForm callbackUrl={callbackUrl} />
-            <p className="mt-6 text-center text-sm text-[hsl(var(--muted-foreground))]">
+            <p className="mt-3 sm:mt-6 text-center text-sm text-[hsl(var(--muted-foreground))]">
               New here?{" "}
               <Link href={callbackUrl ? `/register?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/register"} className="font-bold text-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))]">
                 Create your account

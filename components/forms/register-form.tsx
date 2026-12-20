@@ -70,31 +70,31 @@ export function RegisterForm({ callbackUrl = "", referral = "" }: { callbackUrl?
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       <GoogleAuthButton label="Register with Google" callbackUrl={callbackUrl} />
       <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]">
         <span className="h-px flex-1 bg-[hsl(var(--border))]" />
         Email and password
         <span className="h-px flex-1 bg-[hsl(var(--border))]" />
       </div>
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-2 sm:space-y-4">
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
-        <div className="space-y-2">
+        <div className="space-y-1 sm:space-y-2">
           <Label htmlFor="name">Name</Label>
           <Input id="name" type="text" autoComplete="name" {...register("name")} />
           {errors.name ? <p className="text-sm text-[hsl(var(--destructive))]">{errors.name.message}</p> : null}
         </div>
-        <div className="space-y-2">
+        <div className="space-y-1 sm:space-y-2">
           <Label htmlFor="email">Email</Label>
           <Input id="email" type="email" autoComplete="email" {...register("email")} />
           {errors.email ? <p className="text-sm text-[hsl(var(--destructive))]">{errors.email.message}</p> : null}
         </div>
-        <div className="space-y-2">
+        <div className="space-y-1 sm:space-y-2">
           <Label htmlFor="password">Password</Label>
           <PasswordInput id="password" autoComplete="new-password" {...register("password")} />
           {errors.password ? <p className="text-sm text-[hsl(var(--destructive))]">{errors.password.message}</p> : null}
         </div>
-        <div className="space-y-2">
+        <div className="space-y-1 sm:space-y-2">
           <Label htmlFor="referral">Referral code</Label>
           <Input id="referral" type="text" autoComplete="off" placeholder="MRC-CREATOR" {...register("referral")} />
           {errors.referral ? <p className="text-sm text-[hsl(var(--destructive))]">{errors.referral.message}</p> : null}

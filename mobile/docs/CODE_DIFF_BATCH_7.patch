@@ -2266,3 +2266,148 @@ index 855bb45..3156fe5 100644
          </View>
        </View>}
        {ratingError && <Text className="text-xs text-mr-danger">{ratingError}</Text>}
+
+diff --git a/app/(auth)/login/page.tsx b/app/(auth)/login/page.tsx
+index d89a60d..b52b737 100644
+--- a/app/(auth)/login/page.tsx
++++ b/app/(auth)/login/page.tsx
+@@ -24,8 +24,8 @@ export default async function LoginPage({
+   const callbackUrl = cleanCallback(params.callbackUrl);
+ 
+   return (
+-    <main className="min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
+-      <div className="app-frame grid min-h-screen py-4 sm:py-8 lg:grid-cols-[0.92fr_1.08fr] lg:items-center lg:gap-10">
++    <main className="min-h-[100dvh] bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
++      <div className="app-frame grid min-h-[100dvh] items-center py-2 sm:py-8 lg:grid-cols-[0.92fr_1.08fr] lg:items-center lg:gap-10">
+         <section className="hidden flex-col items-center justify-center text-center lg:flex lg:min-h-[calc(100vh-4rem)]">
+           <Link href="/" className="mb-8 inline-flex items-center gap-2 text-sm font-bold text-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))]">
+             <ArrowLeft className="size-4" />
+@@ -58,15 +58,15 @@ export default async function LoginPage({
+           </div>
+         </section>
+ 
+-        <section className="mx-auto flex min-h-screen w-full max-w-xl items-center lg:mt-0 lg:min-h-0">
+-          <div className="w-full rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 shadow-2xl shadow-black/10 backdrop-blur sm:p-8">
+-            <div className="mb-6 hidden text-center sm:block">
++        <section className="mx-auto flex w-full max-w-xl items-center">
++          <div className="w-full rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 shadow-sm sm:p-8">
++            <div className="mb-3 text-center sm:mb-6">
+               <LockKeyhole className="mx-auto mb-3 size-8 text-[hsl(var(--primary))]" />
+               <h2 className="text-2xl font-black tracking-tight">Sign in</h2>
+-              <p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">Access dashboard, messages, certificates, jobs, businesses and seller tools.</p>
++              <p className="mt-2 hidden text-sm text-[hsl(var(--muted-foreground))] sm:block">Access dashboard, messages, certificates, jobs, businesses and seller tools.</p>
+             </div>
+             <LoginForm callbackUrl={callbackUrl} />
+-            <p className="mt-6 text-center text-sm text-[hsl(var(--muted-foreground))]">
++            <p className="mt-3 sm:mt-6 text-center text-sm text-[hsl(var(--muted-foreground))]">
+               New here?{" "}
+               <Link href={callbackUrl ? `/register?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/register"} className="font-bold text-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))]">
+                 Create your account
+diff --git a/app/(auth)/register/page.tsx b/app/(auth)/register/page.tsx
+index 2528851..abb8843 100644
+--- a/app/(auth)/register/page.tsx
++++ b/app/(auth)/register/page.tsx
+@@ -29,8 +29,8 @@ export default async function RegisterPage({
+     "";
+ 
+   return (
+-    <main className="min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
+-      <div className="app-frame grid min-h-screen py-4 sm:py-8 lg:grid-cols-[0.92fr_1.08fr] lg:items-center lg:gap-10">
++    <main className="min-h-[100dvh] bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
++      <div className="app-frame grid min-h-[100dvh] items-center py-2 sm:py-8 lg:grid-cols-[0.92fr_1.08fr] lg:items-center lg:gap-10">
+         <section className="hidden flex-col items-center justify-center text-center lg:flex lg:min-h-[calc(100vh-4rem)]">
+           <Link href="/" className="mb-8 inline-flex items-center gap-2 text-sm font-bold text-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))]">
+             <ArrowLeft className="size-4" />
+@@ -63,15 +63,15 @@ export default async function RegisterPage({
+           </div>
+         </section>
+ 
+-        <section className="mx-auto flex min-h-screen w-full max-w-xl items-center lg:mt-0 lg:min-h-0">
+-          <div className="w-full rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-5 shadow-2xl shadow-black/10 backdrop-blur sm:p-8">
+-            <div className="mb-6 hidden text-center sm:block">
++        <section className="mx-auto flex w-full max-w-xl items-center">
++          <div className="w-full rounded-2xl border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 shadow-sm sm:p-8">
++            <div className="mb-3 text-center sm:mb-6">
+               <Rocket className="mx-auto mb-3 size-8 text-[hsl(var(--primary))]" />
+               <h2 className="text-2xl font-black tracking-tight">Create account</h2>
+-              <p className="mt-2 text-sm text-[hsl(var(--muted-foreground))]">Start as a learner, client, seller, freelancer, consultant or instructor.</p>
++              <p className="mt-2 hidden text-sm text-[hsl(var(--muted-foreground))] sm:block">Start as a learner, client, seller, freelancer, consultant or instructor.</p>
+             </div>
+             <RegisterForm callbackUrl={callbackUrl} referral={referral} />
+-            <p className="mt-6 text-center text-sm text-[hsl(var(--muted-foreground))]">
++            <p className="mt-3 sm:mt-6 text-center text-sm text-[hsl(var(--muted-foreground))]">
+               Already have an account?{" "}
+               <Link href={callbackUrl ? `/login?callbackUrl=${encodeURIComponent(callbackUrl)}` : "/login"} className="font-bold text-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))]">
+                 Sign in
+diff --git a/components/forms/login-form.tsx b/components/forms/login-form.tsx
+index 29da266..8a52ba9 100644
+--- a/components/forms/login-form.tsx
++++ b/components/forms/login-form.tsx
+@@ -101,21 +101,21 @@ export function LoginForm({ callbackUrl = "" }: { callbackUrl?: string }) {
+   }
+ 
+   return (
+-    <div className="space-y-5">
++    <div className="space-y-3 sm:space-y-5">
+       <GoogleAuthButton callbackUrl={callbackUrl} />
+       <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]">
+         <span className="h-px flex-1 bg-[hsl(var(--border))]" />
+         Email and password
+         <span className="h-px flex-1 bg-[hsl(var(--border))]" />
+       </div>
+-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
++      <form onSubmit={handleSubmit(onSubmit)} className="space-y-2 sm:space-y-4">
+         <input type="hidden" name="callbackUrl" value={callbackUrl} />
+-        <div className="space-y-2">
++        <div className="space-y-1 sm:space-y-2">
+           <Label htmlFor="email">Email</Label>
+           <Input id="email" type="email" autoComplete="email" {...register("email")} />
+           {errors.email ? <p className="text-sm text-[hsl(var(--destructive))]">{errors.email.message}</p> : null}
+         </div>
+-        <div className="space-y-2">
++        <div className="space-y-1 sm:space-y-2">
+           <div className="flex items-center justify-between gap-3">
+             <Label htmlFor="password">Password</Label>
+             <Link href="/forgot-password" className="text-xs font-bold text-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))]">
+diff --git a/components/forms/register-form.tsx b/components/forms/register-form.tsx
+index 31db68a..31397ae 100644
+--- a/components/forms/register-form.tsx
++++ b/components/forms/register-form.tsx
+@@ -70,31 +70,31 @@ export function RegisterForm({ callbackUrl = "", referral = "" }: { callbackUrl?
+   }
+ 
+   return (
+-    <div className="space-y-5">
++    <div className="space-y-3 sm:space-y-5">
+       <GoogleAuthButton label="Register with Google" callbackUrl={callbackUrl} />
+       <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]">
+         <span className="h-px flex-1 bg-[hsl(var(--border))]" />
+         Email and password
+         <span className="h-px flex-1 bg-[hsl(var(--border))]" />
+       </div>
+-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
++      <form onSubmit={handleSubmit(onSubmit)} className="space-y-2 sm:space-y-4">
+         <input type="hidden" name="callbackUrl" value={callbackUrl} />
+-        <div className="space-y-2">
++        <div className="space-y-1 sm:space-y-2">
+           <Label htmlFor="name">Name</Label>
+           <Input id="name" type="text" autoComplete="name" {...register("name")} />
+           {errors.name ? <p className="text-sm text-[hsl(var(--destructive))]">{errors.name.message}</p> : null}
+         </div>
+-        <div className="space-y-2">
++        <div className="space-y-1 sm:space-y-2">
+           <Label htmlFor="email">Email</Label>
+           <Input id="email" type="email" autoComplete="email" {...register("email")} />
+           {errors.email ? <p className="text-sm text-[hsl(var(--destructive))]">{errors.email.message}</p> : null}
+         </div>
+-        <div className="space-y-2">
++        <div className="space-y-1 sm:space-y-2">
+           <Label htmlFor="password">Password</Label>
+           <PasswordInput id="password" autoComplete="new-password" {...register("password")} />
+           {errors.password ? <p className="text-sm text-[hsl(var(--destructive))]">{errors.password.message}</p> : null}
+         </div>
+-        <div className="space-y-2">
++        <div className="space-y-1 sm:space-y-2">
+           <Label htmlFor="referral">Referral code</Label>
+           <Input id="referral" type="text" autoComplete="off" placeholder="MRC-CREATOR" {...register("referral")} />
+           {errors.referral ? <p className="text-sm text-[hsl(var(--destructive))]">{errors.referral.message}</p> : null}

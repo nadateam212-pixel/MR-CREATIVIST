@@ -101,21 +101,21 @@ export function LoginForm({ callbackUrl = "" }: { callbackUrl?: string }) {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3 sm:space-y-5">
       <GoogleAuthButton callbackUrl={callbackUrl} />
       <div className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.16em] text-[hsl(var(--muted-foreground))]">
         <span className="h-px flex-1 bg-[hsl(var(--border))]" />
         Email and password
         <span className="h-px flex-1 bg-[hsl(var(--border))]" />
       </div>
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-2 sm:space-y-4">
         <input type="hidden" name="callbackUrl" value={callbackUrl} />
-        <div className="space-y-2">
+        <div className="space-y-1 sm:space-y-2">
           <Label htmlFor="email">Email</Label>
           <Input id="email" type="email" autoComplete="email" {...register("email")} />
           {errors.email ? <p className="text-sm text-[hsl(var(--destructive))]">{errors.email.message}</p> : null}
         </div>
-        <div className="space-y-2">
+        <div className="space-y-1 sm:space-y-2">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="password">Password</Label>
             <Link href="/forgot-password" className="text-xs font-bold text-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))]">
