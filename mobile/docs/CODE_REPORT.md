@@ -273,3 +273,5 @@ This report tracks the edited source and backend files for MR Creativist. The fu
 - Updated Play Store icon, feature graphic and eight phone-sized React Native Web preview captures saved separately in the Play Console asset archive. Physical Android-device screenshots remain to be confirmed.
 - DirectAdmin production build succeeded and uploaded to /home/mrcreati/domains/mrcreativist.ca/releases/mrcreativist-mobile-1.0.4-20261220T183140Z. The production service did not reload under the available SSH permissions; the original active release was restored.
 - Play reviewer credentials and the full Play Console submission document are local private artifacts. Digital in-app purchases still require a policy-compliant billing implementation before production Play submission.
+
+- Final parity pass: PWA horizontal home categories, smaller home headings, left-image job cards, icon-only course and product interactions, working course ratings and preview link; native persisted product likes and server-backed course likes.

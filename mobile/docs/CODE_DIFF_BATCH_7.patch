@@ -1856,3 +1856,413 @@ index b267b8c..f158802 100644
              <View className="flex-1 gap-[3px]"><Text numberOfLines={1} className="text-mr-ink font-black text-[14px]">{titleFor(item)}</Text><Text numberOfLines={1} className="text-mr-muted text-[11px] leading-[16px] font-semibold">{String(item.company ?? item.location ?? "Open role")}</Text></View>
              <MaterialCommunityIcons name="chevron-right" size={21} color={colors.muted} />
            </View>
+
+diff --git a/app/(marketing)/page.tsx b/app/(marketing)/page.tsx
+index f7c4b61..89db7ad 100644
+--- a/app/(marketing)/page.tsx
++++ b/app/(marketing)/page.tsx
+@@ -67,7 +67,9 @@ const mobileHomeActions = [
+     icon: Building2,
+     tone: "green"
+   },
+-  { href: "/ai-tools", label: "AI Studio", icon: Sparkles, tone: "indigo" }
++  { href: "/ai-tools", label: "AI Studio", icon: Sparkles, tone: "indigo" },
++  { href: "/consulting", label: "Consulting", icon: Users, tone: "cyan" },
++  { href: "/blog", label: "Articles", icon: PlayCircle, tone: "green" }
+ ];
+ 
+ type RankedItem = {
+@@ -749,7 +751,7 @@ export default async function HomePage() {
+   return (
+     <div className="app-frame home-page-shell space-y-6 py-3 sm:py-5">
+       <HomeOfferCarousel />
+-      <div className="home-quick-actions">
++      <div className="space-y-3"><div className="flex items-center justify-between"><h2 className="text-base font-black">Categories</h2><Link href="/search" className="text-xs font-bold text-[hsl(var(--primary))]">View all</Link></div><div className="home-quick-actions">
+         {mobileHomeActions.map((item) => {
+           const Icon = item.icon;
+           return (
+@@ -762,15 +764,16 @@ export default async function HomePage() {
+           );
+         })}
+       </div>
++      <div className="grid grid-cols-2 gap-3"><Link href="/instructors" className="rounded-xl border bg-[hsl(var(--muted))] p-3 text-center text-sm font-bold text-[hsl(var(--primary))]">Instructors</Link><Link href="/sellers" className="rounded-xl border bg-[hsl(var(--muted))] p-3 text-center text-sm font-bold text-[hsl(var(--primary))]">Sellers</Link></div></div>
+       <SectionGrid
+-        title="Featured Courses"
++        title="Featured learning"
+         href="/courses"
+         records={courseRecords}
+         variant="courses"
+         priority
+       />
+       <SectionGrid
+-        title="Popular Products"
++        title="Creative resources"
+         href="/marketplace"
+         records={productRecords}
+         variant="products"
+@@ -788,7 +791,7 @@ export default async function HomePage() {
+         variant="businesses"
+       />
+       <SectionGrid
+-        title="Latest Job Opportunities"
++        title="Open opportunities"
+         href="/jobs"
+         records={jobRecords}
+         variant="jobs"
+diff --git a/app/globals.css b/app/globals.css
+index 283b0ae..91c5cca 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -1730,3 +1730,17 @@ label {
+   .category-icon-card strong { display:block; width:76px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.64rem; }
+   .category-icon-card-active > span { background:hsl(var(--primary)); color:white; }
+ }
++
++@media (max-width: 767px) {
++  .home-quick-actions { display:flex; overflow-x:auto; gap:.7rem; padding:.75rem; border:1px solid hsl(var(--border)); border-radius:1.25rem; background:hsl(var(--card)); scrollbar-width:none; }
++  .home-quick-actions > a { flex:0 0 76px; flex-direction:column; justify-content:center; gap:.5rem; min-height:76px; border:0; padding:0; background:transparent; }
++  .home-quick-actions span { height:52px; width:52px; border-radius:50%; }
++  .home-quick-actions span svg { width:23px; height:23px; }
++  .home-quick-actions strong { width:76px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:center; font-size:.65rem; }
++  [data-job-card] { flex-direction:row; align-items:stretch; min-height:110px; border-radius:16px; }
++  [data-job-card] .reference-card-media { width:92px; flex:0 0 92px; aspect-ratio:auto; }
++  [data-job-card] > div { min-width:0; padding:10px; gap:5px; }
++  [data-job-card] h3 { min-height:0; font-size:.88rem; }
++  [data-job-card] .reference-card-meta { font-size:.65rem; }
++  .home-page-shell h2 { font-size:1.05rem; line-height:1.3; }
++}
+diff --git a/components/layout/public-app-shell.tsx b/components/layout/public-app-shell.tsx
+index 3537c86..d81e897 100644
+--- a/components/layout/public-app-shell.tsx
++++ b/components/layout/public-app-shell.tsx
+@@ -234,7 +234,7 @@ function MobileBottomNav() {
+ 
+   return (
+     <nav
+-      className="fixed inset-x-0 bottom-0 z-40 grid border-t border-[hsl(var(--border))] bg-[hsl(var(--card))]/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl shadow-black/10 backdrop-blur-xl lg:hidden"
++      className="fixed inset-x-0 bottom-0 z-40 grid rounded-t-[22px] border-t border-[hsl(var(--border))] bg-[hsl(var(--card))]/95 px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 shadow-2xl shadow-black/10 backdrop-blur-xl lg:hidden"
+       style={{ gridTemplateColumns: "repeat(5, minmax(0, 1fr))" }}
+     >
+       {mobileNavItems.map((item) => {
+diff --git a/components/layout/pwa-welcome.tsx b/components/layout/pwa-welcome.tsx
+index cd96135..cad9458 100644
+--- a/components/layout/pwa-welcome.tsx
++++ b/components/layout/pwa-welcome.tsx
+@@ -30,16 +30,16 @@ export function PwaWelcome() {
+     return () => { window.removeEventListener("beforeinstallprompt", capture); window.removeEventListener("appinstalled", installed); };
+   }, []);
+   useEffect(() => {
+-    if (initialized.current || status === "loading" || pathname !== "/" || !window.matchMedia("(max-width: 900px)").matches) return;
++    if (initialized.current || status === "loading" || pathname !== "/" ) return;
+     initialized.current = true;
+     setApple(/iPad|iPhone|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+     const seen = localStorage.getItem("mrc.onboarding.v2");
+-    if (!seen && status !== "authenticated") setPhase("intro");
++    if (!seen && status !== "authenticated" && window.matchMedia("(max-width: 900px)").matches) setPhase("intro");
+     else { localStorage.setItem("mrc.onboarding.v2", "yes"); setPhase("loading"); }
+   }, [pathname, status]);
+   useEffect(() => {
+     if (phase !== "loading") return;
+-    const timer = setTimeout(() => setPhase(!standalone() && !localStorage.getItem("mrc.install.seen") ? "install" : "none"), 650);
++    const timer = setTimeout(() => setPhase(!standalone() && !localStorage.getItem("mrc.install.seen") && (prompt.current || window.matchMedia("(max-width: 900px)").matches) ? "install" : "none"), 650);
+     return () => clearTimeout(timer);
+   }, [phase]);
+   function finish() { localStorage.setItem("mrc.onboarding.v2", "yes"); setPhase("loading"); }
+diff --git a/components/platform/course-detail-experience.tsx b/components/platform/course-detail-experience.tsx
+index 0aa289d..5ce47ea 100644
+--- a/components/platform/course-detail-experience.tsx
++++ b/components/platform/course-detail-experience.tsx
+@@ -12,7 +12,9 @@ import {
+   Pause,
+   Play,
+   PlayCircle,
+-  Share2
++  Share2,
++  Star,
++  StarHalf
+ } from "lucide-react";
+ import { toast } from "sonner";
+ import { Badge } from "@/components/ui/badge";
+@@ -128,6 +130,7 @@ type CourseEngagement = {
+   comments: number;
+   replies: number;
+   commentCount: number;
++  rating?: number;
+ };
+ 
+ function fallbackCourseToPreview(slug: string): CoursePreview {
+@@ -605,6 +608,15 @@ export function CourseDetailExperience({
+     }
+   }
+ 
++  async function rateCourse(value: number) {
++    try {
++      const response = await fetch(`/api/courses/${encodeURIComponent(course.slug)}/engagement`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rate", rating: value }) });
++      const data = await response.json();
++      if (!response.ok) { toast.error(data.error || "Sign in to rate this course."); return; }
++      setEngagement(data); toast.success("Rating saved.");
++    } catch { toast.error("Rating could not be saved."); }
++  }
++
+   async function shareCourse() {
+     const href =
+       typeof window === "undefined"
+@@ -647,7 +659,7 @@ export function CourseDetailExperience({
+       <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+         <div className="space-y-5">
+           <Card className="course-detail-primary-card overflow-hidden">
+-            <div className="course-detail-preview-player bg-black">
++            <div id="course-preview" className="course-detail-preview-player scroll-mt-24 bg-black">
+               <CoursePreviewPlayer
+                 title={course.title}
+                 url={previewVideoUrl}
+@@ -657,44 +669,17 @@ export function CourseDetailExperience({
+                 previewSecondsLimit={previewSecondsLimit}
+               />
+             </div>
+-            <div className="course-detail-preview-actions flex flex-wrap items-center gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3 sm:justify-end">
+-              <Button
+-                type="button"
+-                size="sm"
+-                variant={engagement.liked ? "default" : "outline"}
+-                onClick={() => void toggleCourseLike()}
+-                disabled={engagementLoading}
+-              >
+-                <Heart
+-                  className={`size-4 ${engagement.liked ? "fill-current" : ""}`}
+-                />
+-
+-              </Button>
+-              <Button asChild size="sm" variant="outline">
+-                <Link href={commentHref}>
+-                  <MessageCircle className="size-4" />
+-                  <span>
+-                    {compactCount(
+-                      engagement.commentCount ||
+-                        engagement.comments + engagement.replies
+-                    )}
+-                  </span>
+-                  <span className="hidden sm:inline">comments</span>
+-                </Link>
+-              </Button>
+-              <Button
+-                type="button"
+-                size="icon"
+-                aria-label="Share course"
+-                variant="outline"
+-                onClick={() => void shareCourse()}
+-              >
+-                <Share2 className="size-4" />
+-                
+-                {engagement.shareCount ? (
+-                  <span>{compactCount(engagement.shareCount)}</span>
+-                ) : null}
+-              </Button>
++            <div className="course-detail-preview-actions flex items-center justify-between gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3">
++              <div className="flex items-center gap-1">{[1,2,3,4,5].map((value) => {
++                const score = Number(engagement.rating ?? course.rating ?? 0);
++                const Icon = score < value && score >= value - .5 ? StarHalf : Star;
++                return <button key={value} type="button" aria-label={`Rate ${value} stars`} onClick={() => void rateCourse(value)} className="p-0.5"><Icon className={score >= value - .5 ? "size-5 fill-amber-400 text-amber-400" : "size-5 text-amber-400"}/></button>;
++              })}</div>
++              <div className="flex gap-2">
++                <Button type="button" size="icon" variant="outline" aria-label="Like course" aria-pressed={engagement.liked} onClick={() => void toggleCourseLike()} disabled={engagementLoading}><Heart className={engagement.liked ? "size-4 fill-current text-red-500" : "size-4"}/></Button>
++                <Button asChild size="icon" variant="outline" aria-label="Comments"><Link href={commentHref}><MessageCircle className="size-4"/></Link></Button>
++                <Button type="button" size="icon" variant="outline" aria-label="Share course" onClick={() => void shareCourse()}><Share2 className="size-4"/></Button>
++              </div>
+             </div>
+             <CardContent className="space-y-3 p-3 sm:p-4">
+               <div className="flex flex-wrap gap-2">
+@@ -712,13 +697,9 @@ export function CourseDetailExperience({
+                     {course.title}
+                   </h1>
+                 </div>
+-                <div className="flex flex-wrap gap-2">
+-                  <Button asChild>
+-                    <Link href={learningHref}>
+-                      <PlayCircle className="size-4" />
+-                      {learningLabel}
+-                    </Link>
+-                  </Button>
++                <div className="grid grid-cols-2 gap-2">
++                  <Button asChild><Link href={learningHref}>{learningLabel}</Link></Button>
++                  <Button variant="outline" asChild><a href="#course-preview">Preview course</a></Button>
+                 </div>
+               </div>
+ 
+@@ -857,12 +838,7 @@ export function CourseDetailExperience({
+                   Lessons will appear after the course is synced to MongoDB.
+                 </p>
+               )}
+-              <Button asChild className="w-full">
+-                <Link href={learningHref}>
+-                  <PlayCircle className="size-4" />
+-                  {learningLabel}
+-                </Link>
+-              </Button>
++
+             </CardContent>
+           </Card>
+ 
+diff --git a/components/platform/product-detail-experience.tsx b/components/platform/product-detail-experience.tsx
+index c5efcc2..2879c23 100644
+--- a/components/platform/product-detail-experience.tsx
++++ b/components/platform/product-detail-experience.tsx
+@@ -1,6 +1,6 @@
+ "use client";
+ 
+-import { useMemo, useState } from "react";
++import { useEffect, useMemo, useState } from "react";
+ import Link from "next/link";
+ import { useRouter } from "next/navigation";
+ import { ChevronLeft, Heart, MapPin, MessageSquare, Minus, PackageCheck, Phone, Plus, Share2, ShoppingCart, Star, Truck, UserRound } from "lucide-react";
+@@ -25,6 +25,9 @@ export function ProductDetailExperience({ initialProduct, recommendations = [] }
+   const [quantity, setQuantity] = useState(1);
+   const [saved, setSaved] = useState(false);
+   const [rating, setRating] = useState(Number(product?.rating ?? 0));
++  useEffect(() => {
++    if (product?.slug) setSaved(window.localStorage.getItem("saved-product:" + product.slug) === "1");
++  }, [product?.slug]);
+ 
+   if (!product) {
+     return <div className="app-frame py-12 text-center"><PackageCheck className="mx-auto size-10 text-[hsl(var(--primary))]" /><h1 className="mt-3 text-2xl font-black">Product not found</h1><Button asChild className="mt-5"><Link href="/marketplace">Back to marketplace</Link></Button></div>;
+@@ -45,6 +48,11 @@ export function ProductDetailExperience({ initialProduct, recommendations = [] }
+     if (openCheckout) router.push(`${`/marketplace/product/${activeProduct.slug}`}/buy`);
+   }
+ 
++  function toggleSaved() {
++    const next = !saved;
++    setSaved(next);
++    window.localStorage.setItem("saved-product:" + activeProduct.slug, next ? "1" : "0");
++  }
+   async function rate(value: number) {
+     try {
+       const response = await fetch("/api/products/" + activeProduct.slug + "/rating", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating: Math.max(2.5, value) }) });
+@@ -70,14 +78,24 @@ export function ProductDetailExperience({ initialProduct, recommendations = [] }
+           </div>
+           <div className="relative order-1 aspect-square overflow-hidden rounded-xl bg-[hsl(var(--muted))] sm:order-2">
+             <SafeImage src={selectedImage || product.image} alt={product.name} fill sizes="(min-width: 1024px) 46vw, 92vw" priority className="object-cover" />
+-            <button type="button" onClick={() => setSaved((value) => !value)} className="absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-white/90 text-slate-900 shadow-lg" aria-label="Save product"><Heart className={`size-5 ${saved ? "fill-rose-500 text-rose-500" : ""}`} /></button>
+-            <span className="absolute bottom-3 right-3 rounded-md bg-black/70 px-2.5 py-1 text-xs font-black text-white">{images.indexOf(selectedImage) + 1}/{images.length}</span>
++            <button type="button" onClick={toggleSaved} className="absolute right-3 top-3 hidden size-10 place-items-center rounded-full bg-white/90 text-slate-900 shadow-lg lg:grid" aria-label="Save product"><Heart className={`size-5 ${saved ? "fill-rose-500 text-rose-500" : ""}`} /></button>
++            <span className="absolute bottom-3 right-3 rounded-md bg-black/70 px-2.5 py-1 text-xs font-black text-white">{Math.max(1, images.indexOf(selectedImage) + 1)}/{Math.max(1, images.length)}</span>
++          </div>
++          <div className="order-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[hsl(var(--background))] p-2 lg:hidden">
++            <span className="flex gap-0.5">{[1,2,3,4,5].map(value => <button key={value} aria-label={"Rate " + value + " stars"} onClick={() => void rate(value)}><Star className={rating >= value ? "size-5 fill-amber-400 text-amber-400" : "size-5 text-amber-400"}/></button>)}</span>
++            <div className="flex items-center gap-3">
++              <a aria-label="WhatsApp seller" href={phone ? `https://wa.me/${phone}` : undefined} className={phone ? "text-emerald-600" : "opacity-40"}><WhatsAppIcon className="size-5"/></a>
++              <Link aria-label="Message seller" href={messageHref}><MessageSquare className="size-5"/></Link>
++              <a aria-label="Call seller" href={phone ? `tel:+${phone}` : undefined} className={phone ? "" : "opacity-40"}><Phone className="size-5"/></a>
++              <button aria-label="Share product" onClick={() => void share()}><Share2 className="size-5"/></button>
++              <button aria-label="Like product" aria-pressed={saved} onClick={toggleSaved}><Heart className={saved ? "size-5 fill-red-500 text-red-500" : "size-5"}/></button>
++            </div>
+           </div>
+         </div>
+ 
+         <div className="flex min-w-0 flex-col">
+-          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-black uppercase tracking-wider text-[hsl(var(--primary))]">{product.category}</p><h1 className="mt-1 text-2xl font-black leading-tight sm:text-3xl">{product.name}</h1><p className="mt-1 flex items-center gap-1 text-sm font-bold text-[hsl(var(--muted-foreground))]"><UserRound className="size-4"/> {product.seller}{verifiedCheckout ? <VerifiedMark label="Verified seller" className="size-4" /> : null}</p></div><Button size="icon" variant="outline" onClick={() => void share()} aria-label="Share product"><Share2 className="size-4" /></Button></div>
+-          <div className="mt-3 flex flex-wrap items-center gap-3"><span className="flex items-center gap-1">{[1,2,3,4,5].map((value) => <button key={value} type="button" aria-label={"Rate " + value + " stars"} onClick={() => void rate(value)}><Star className={rating >= value ? "size-5 fill-amber-400 text-amber-400" : "size-5 text-amber-400"}/></button>)}</span><span className={available ? "rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-black text-emerald-600" : "rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-black text-red-500"}>{available ? "In stock" : "Sold out"}</span></div>
++          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-black uppercase tracking-wider text-[hsl(var(--primary))]">{product.category}</p><h1 className="mt-1 text-2xl font-black leading-tight sm:text-3xl">{product.name}</h1><p className="mt-1 flex items-center gap-1 text-sm font-bold text-[hsl(var(--muted-foreground))]"><UserRound className="size-4"/> {product.seller}{verifiedCheckout ? <VerifiedMark label="Verified seller" className="size-4" /> : null}</p></div><Button className="hidden lg:inline-flex" size="icon" variant="outline" onClick={() => void share()} aria-label="Share product"><Share2 className="size-4" /></Button></div>
++          <div className="mt-3 flex flex-wrap items-center gap-3"><span className="hidden items-center gap-1 lg:flex">{[1,2,3,4,5].map((value) => <button key={value} type="button" aria-label={"Rate " + value + " stars"} onClick={() => void rate(value)}><Star className={rating >= value ? "size-5 fill-amber-400 text-amber-400" : "size-5 text-amber-400"}/></button>)}</span><span className={available ? "rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-black text-emerald-600" : "rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-black text-red-500"}>{available ? "In stock" : "Sold out"}</span></div>
+           <PriceDisplay price={product.price} compareAt={product.compareAt} className="mt-3 text-2xl font-black text-[hsl(var(--primary))]" />
+           {product.description ? <p className="mt-3 line-clamp-3 text-sm font-medium leading-6 text-[hsl(var(--muted-foreground))]">{product.description}</p> : null}
+           {tags.length ? <div className="mt-3 flex flex-wrap gap-1.5">{tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}</div> : null}
+@@ -87,7 +105,7 @@ export function ProductDetailExperience({ initialProduct, recommendations = [] }
+             <Button onClick={() => add(false)} disabled={!available}><ShoppingCart className="size-4" />Add to cart</Button>
+             <Button variant="outline" onClick={() => add(true)} disabled={!available}>Buy now</Button>
+           </div>
+-          <div className="mt-3 flex items-center justify-center gap-3">
++          <div className="mt-3 hidden items-center justify-center gap-3 lg:flex">
+             <Button asChild size="icon" aria-label="Message seller" variant="outline"><Link href={messageHref}><MessageSquare className="size-4" /></Link></Button>
+             <Button asChild={Boolean(phone)} size="icon" variant="outline" disabled={!phone}>{phone ? <a href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer"><WhatsAppIcon className="size-4" /></a> : <span><WhatsAppIcon className="size-4" /></span>}</Button>
+             <Button asChild={Boolean(phone)} size="icon" variant="outline" disabled={!phone}>{phone ? <a href={`tel:+${phone}`}><Phone className="size-4" /></a> : <span><Phone className="size-4" /></span>}</Button>
+diff --git a/components/ui/job-card.tsx b/components/ui/job-card.tsx
+index fa18348..2e3d4cd 100644
+--- a/components/ui/job-card.tsx
++++ b/components/ui/job-card.tsx
+@@ -53,21 +53,16 @@ export function JobCard({
+       className="reference-card flex h-full min-w-0 flex-col overflow-hidden"
+     >
+       <Link href={href} className="reference-card-media relative block aspect-square">
+-        {job.companyLogo ? (
+-          <SafeImage
+-            src={job.companyLogo}
+-            alt={`${job.companyName || "Company"} job image`}
+-            fill
+-            sizes="(min-width: 1200px) 25vw, (min-width: 640px) 45vw, 92vw"
+-            priority={priority}
+-            fetchPriority={priority ? "high" : undefined}
+-            className="object-cover"
+-          />
+-        ) : (
+-          <span className="absolute inset-0 grid place-items-center text-5xl font-black text-[hsl(var(--primary))]">
+-            {job.companyName?.[0] ?? "M"}
+-          </span>
+-        )}
++        <SafeImage
++          src={job.companyLogo || "/images/offers/mrc-offer-05.webp"}
++          fallbackSrc="/images/offers/mrc-offer-05.webp"
++          alt={job.companyLogo ? `${job.companyName || "Company"} job image` : "Career opportunity"}
++          fill
++          sizes="(min-width: 1200px) 25vw, (min-width: 640px) 45vw, 92px"
++          priority={priority}
++          fetchPriority={priority ? "high" : undefined}
++          className="object-cover"
++        />
+       </Link>
+       <div className="flex flex-1 flex-col gap-2.5 p-3">
+         <div className="min-w-0">
+diff --git a/mobile/src/screens/catalog.tsx b/mobile/src/screens/catalog.tsx
+index 855bb45..3156fe5 100644
+--- a/mobile/src/screens/catalog.tsx
++++ b/mobile/src/screens/catalog.tsx
+@@ -1,5 +1,6 @@
++import * as storage from "../storage";
+ import { useCurrency } from "../currency";
+-import { useMemo, useState } from "react";
++import { useEffect, useMemo, useState } from "react";
+ import { Pressable, Linking, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+ import { MaterialCommunityIcons } from "@expo/vector-icons";
+ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+@@ -199,6 +200,33 @@ function DetailLayout({ item, kind, onPrimary, secondary }: { item: CatalogItem;
+   const nav = useNavigation<Nav>();
+   const [rating, setRating] = useState(Number(item.rating ?? 0));
+   const [ratingError, setRatingError] = useState("");
++  const user = useAuthStore((state) => state.user);
++  const saveKey = "saved-product:" + itemId(item);
++  useEffect(() => {
++    let active = true;
++    if (kind === "course") {
++      void apiFetch<{ liked: boolean; rating: number }>("/api/courses/" + itemId(item) + "/engagement", {}, Boolean(user)).then((value) => {
++        if (active) { setLiked(Boolean(value.liked)); setRating(value.rating); }
++      }).catch(() => undefined);
++    } else if (kind === "product") {
++      void storage.getItemAsync(saveKey).then((value) => { if (active) setLiked(value === "1"); }).catch(() => undefined);
++    }
++    return () => { active = false; };
++  }, [kind, saveKey, user?.id]);
++  async function toggleLike() {
++    if (kind === "course") {
++      if (!user) { nav.navigate("Auth", { mode: "login" }); return; }
++      try {
++        const value = await apiFetch<{ liked: boolean }>("/api/courses/" + itemId(item) + "/engagement", { method: "POST", body: JSON.stringify({ action: "toggle_like" }) }, true);
++        setLiked(Boolean(value.liked));
++      } catch (error) { setRatingError(error instanceof Error ? error.message : "Like could not be saved."); }
++    } else {
++      const next = !liked;
++      setLiked(next);
++      await storage.setItemAsync(saveKey, next ? "1" : "0").catch(() => undefined);
++    }
++  }
++
+   async function rate(value: number) {
+     if (!useAuthStore.getState().user) { nav.navigate("Auth", { mode: "login" }); return; }
+     try {
+@@ -218,7 +246,7 @@ function DetailLayout({ item, kind, onPrimary, secondary }: { item: CatalogItem;
+         <View className="flex-row gap-1">{[1,2,3,4,5].map((star) => <Pressable key={star} accessibilityLabel={"Rate " + star + " stars"} onPress={() => void rate(star)}><MaterialCommunityIcons name={rating >= star ? "star" : rating >= star - 0.5 ? "star-half-full" : "star-outline"} color={colors.warning} size={19}/></Pressable>)}</View>
+         <View className="flex-row items-center gap-3">
+           {kind === "product" && <><Pressable accessibilityLabel="WhatsApp seller" onPress={() => { if (item.sellerPhone) void Linking.openURL("https://wa.me/" + String(item.sellerPhone).replace(/[^0-9]/g, "")); }}><MaterialCommunityIcons name="whatsapp" size={22} color={colors.success}/></Pressable><Pressable accessibilityLabel="Message seller" onPress={() => item.sellerId && nav.navigate("Conversation", { userId: String(item.sellerId), name: String(item.seller ?? "") })}><MaterialCommunityIcons name="message-outline" size={22} color={colors.primary}/></Pressable><Pressable accessibilityLabel="Call seller" onPress={() => { if (item.sellerPhone) void Linking.openURL("tel:" + item.sellerPhone); }}><MaterialCommunityIcons name="phone-outline" size={22} color={colors.primary}/></Pressable></>}
+-          <Pressable accessibilityLabel="Share" onPress={() => void Share.share({ message: shareUrl(kind, item) })}><MaterialCommunityIcons name="share-variant-outline" size={22} color={colors.primary}/></Pressable><Pressable accessibilityLabel="Like" accessibilityState={{ selected: liked }} onPress={() => setLiked(!liked)}><MaterialCommunityIcons name={liked ? "heart" : "heart-outline"} size={22} color={liked ? colors.danger : colors.primary}/></Pressable>
++          <Pressable accessibilityLabel="Share" onPress={() => void Share.share({ message: shareUrl(kind, item) })}><MaterialCommunityIcons name="share-variant-outline" size={22} color={colors.primary}/></Pressable><Pressable accessibilityLabel="Like" accessibilityState={{ selected: liked }} onPress={() => void toggleLike()}><MaterialCommunityIcons name={liked ? "heart" : "heart-outline"} size={22} color={liked ? colors.danger : colors.primary}/></Pressable>
+         </View>
+       </View>}
+       {ratingError && <Text className="text-xs text-mr-danger">{ratingError}</Text>}

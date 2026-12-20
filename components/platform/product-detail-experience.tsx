@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Heart, MapPin, MessageSquare, Minus, PackageCheck, Phone, Plus, Share2, ShoppingCart, Star, Truck, UserRound } from "lucide-react";
@@ -25,6 +25,9 @@ export function ProductDetailExperience({ initialProduct, recommendations = [] }
   const [quantity, setQuantity] = useState(1);
   const [saved, setSaved] = useState(false);
   const [rating, setRating] = useState(Number(product?.rating ?? 0));
+  useEffect(() => {
+    if (product?.slug) setSaved(window.localStorage.getItem("saved-product:" + product.slug) === "1");
+  }, [product?.slug]);
 
   if (!product) {
     return <div className="app-frame py-12 text-center"><PackageCheck className="mx-auto size-10 text-[hsl(var(--primary))]" /><h1 className="mt-3 text-2xl font-black">Product not found</h1><Button asChild className="mt-5"><Link href="/marketplace">Back to marketplace</Link></Button></div>;
@@ -45,6 +48,11 @@ export function ProductDetailExperience({ initialProduct, recommendations = [] }
     if (openCheckout) router.push(`${`/marketplace/product/${activeProduct.slug}`}/buy`);
   }
 
+  function toggleSaved() {
+    const next = !saved;
+    setSaved(next);
+    window.localStorage.setItem("saved-product:" + activeProduct.slug, next ? "1" : "0");
+  }
   async function rate(value: number) {
     try {
       const response = await fetch("/api/products/" + activeProduct.slug + "/rating", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating: Math.max(2.5, value) }) });
@@ -70,14 +78,24 @@ export function ProductDetailExperience({ initialProduct, recommendations = [] }
           </div>
           <div className="relative order-1 aspect-square overflow-hidden rounded-xl bg-[hsl(var(--muted))] sm:order-2">
             <SafeImage src={selectedImage || product.image} alt={product.name} fill sizes="(min-width: 1024px) 46vw, 92vw" priority className="object-cover" />
-            <button type="button" onClick={() => setSaved((value) => !value)} className="absolute right-3 top-3 grid size-10 place-items-center rounded-full bg-white/90 text-slate-900 shadow-lg" aria-label="Save product"><Heart className={`size-5 ${saved ? "fill-rose-500 text-rose-500" : ""}`} /></button>
-            <span className="absolute bottom-3 right-3 rounded-md bg-black/70 px-2.5 py-1 text-xs font-black text-white">{images.indexOf(selectedImage) + 1}/{images.length}</span>
+            <button type="button" onClick={toggleSaved} className="absolute right-3 top-3 hidden size-10 place-items-center rounded-full bg-white/90 text-slate-900 shadow-lg lg:grid" aria-label="Save product"><Heart className={`size-5 ${saved ? "fill-rose-500 text-rose-500" : ""}`} /></button>
+            <span className="absolute bottom-3 right-3 rounded-md bg-black/70 px-2.5 py-1 text-xs font-black text-white">{Math.max(1, images.indexOf(selectedImage) + 1)}/{Math.max(1, images.length)}</span>
+          </div>
+          <div className="order-3 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[hsl(var(--background))] p-2 lg:hidden">
+            <span className="flex gap-0.5">{[1,2,3,4,5].map(value => <button key={value} aria-label={"Rate " + value + " stars"} onClick={() => void rate(value)}><Star className={rating >= value ? "size-5 fill-amber-400 text-amber-400" : "size-5 text-amber-400"}/></button>)}</span>
+            <div className="flex items-center gap-3">
+              <a aria-label="WhatsApp seller" href={phone ? `https://wa.me/${phone}` : undefined} className={phone ? "text-emerald-600" : "opacity-40"}><WhatsAppIcon className="size-5"/></a>
+              <Link aria-label="Message seller" href={messageHref}><MessageSquare className="size-5"/></Link>
+              <a aria-label="Call seller" href={phone ? `tel:+${phone}` : undefined} className={phone ? "" : "opacity-40"}><Phone className="size-5"/></a>
+              <button aria-label="Share product" onClick={() => void share()}><Share2 className="size-5"/></button>
+              <button aria-label="Like product" aria-pressed={saved} onClick={toggleSaved}><Heart className={saved ? "size-5 fill-red-500 text-red-500" : "size-5"}/></button>
+            </div>
           </div>
         </div>
 
         <div className="flex min-w-0 flex-col">
-          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-black uppercase tracking-wider text-[hsl(var(--primary))]">{product.category}</p><h1 className="mt-1 text-2xl font-black leading-tight sm:text-3xl">{product.name}</h1><p className="mt-1 flex items-center gap-1 text-sm font-bold text-[hsl(var(--muted-foreground))]"><UserRound className="size-4"/> {product.seller}{verifiedCheckout ? <VerifiedMark label="Verified seller" className="size-4" /> : null}</p></div><Button size="icon" variant="outline" onClick={() => void share()} aria-label="Share product"><Share2 className="size-4" /></Button></div>
-          <div className="mt-3 flex flex-wrap items-center gap-3"><span className="flex items-center gap-1">{[1,2,3,4,5].map((value) => <button key={value} type="button" aria-label={"Rate " + value + " stars"} onClick={() => void rate(value)}><Star className={rating >= value ? "size-5 fill-amber-400 text-amber-400" : "size-5 text-amber-400"}/></button>)}</span><span className={available ? "rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-black text-emerald-600" : "rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-black text-red-500"}>{available ? "In stock" : "Sold out"}</span></div>
+          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-black uppercase tracking-wider text-[hsl(var(--primary))]">{product.category}</p><h1 className="mt-1 text-2xl font-black leading-tight sm:text-3xl">{product.name}</h1><p className="mt-1 flex items-center gap-1 text-sm font-bold text-[hsl(var(--muted-foreground))]"><UserRound className="size-4"/> {product.seller}{verifiedCheckout ? <VerifiedMark label="Verified seller" className="size-4" /> : null}</p></div><Button className="hidden lg:inline-flex" size="icon" variant="outline" onClick={() => void share()} aria-label="Share product"><Share2 className="size-4" /></Button></div>
+          <div className="mt-3 flex flex-wrap items-center gap-3"><span className="hidden items-center gap-1 lg:flex">{[1,2,3,4,5].map((value) => <button key={value} type="button" aria-label={"Rate " + value + " stars"} onClick={() => void rate(value)}><Star className={rating >= value ? "size-5 fill-amber-400 text-amber-400" : "size-5 text-amber-400"}/></button>)}</span><span className={available ? "rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-black text-emerald-600" : "rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-black text-red-500"}>{available ? "In stock" : "Sold out"}</span></div>
           <PriceDisplay price={product.price} compareAt={product.compareAt} className="mt-3 text-2xl font-black text-[hsl(var(--primary))]" />
           {product.description ? <p className="mt-3 line-clamp-3 text-sm font-medium leading-6 text-[hsl(var(--muted-foreground))]">{product.description}</p> : null}
           {tags.length ? <div className="mt-3 flex flex-wrap gap-1.5">{tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}</div> : null}
@@ -87,7 +105,7 @@ export function ProductDetailExperience({ initialProduct, recommendations = [] }
             <Button onClick={() => add(false)} disabled={!available}><ShoppingCart className="size-4" />Add to cart</Button>
             <Button variant="outline" onClick={() => add(true)} disabled={!available}>Buy now</Button>
           </div>
-          <div className="mt-3 flex items-center justify-center gap-3">
+          <div className="mt-3 hidden items-center justify-center gap-3 lg:flex">
             <Button asChild size="icon" aria-label="Message seller" variant="outline"><Link href={messageHref}><MessageSquare className="size-4" /></Link></Button>
             <Button asChild={Boolean(phone)} size="icon" variant="outline" disabled={!phone}>{phone ? <a href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer"><WhatsAppIcon className="size-4" /></a> : <span><WhatsAppIcon className="size-4" /></span>}</Button>
             <Button asChild={Boolean(phone)} size="icon" variant="outline" disabled={!phone}>{phone ? <a href={`tel:+${phone}`}><Phone className="size-4" /></a> : <span><Phone className="size-4" /></span>}</Button>

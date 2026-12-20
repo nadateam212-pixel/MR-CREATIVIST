@@ -12,7 +12,9 @@ import {
   Pause,
   Play,
   PlayCircle,
-  Share2
+  Share2,
+  Star,
+  StarHalf
 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -128,6 +130,7 @@ type CourseEngagement = {
   comments: number;
   replies: number;
   commentCount: number;
+  rating?: number;
 };
 
 function fallbackCourseToPreview(slug: string): CoursePreview {
@@ -605,6 +608,15 @@ export function CourseDetailExperience({
     }
   }
 
+  async function rateCourse(value: number) {
+    try {
+      const response = await fetch(`/api/courses/${encodeURIComponent(course.slug)}/engagement`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rate", rating: value }) });
+      const data = await response.json();
+      if (!response.ok) { toast.error(data.error || "Sign in to rate this course."); return; }
+      setEngagement(data); toast.success("Rating saved.");
+    } catch { toast.error("Rating could not be saved."); }
+  }
+
   async function shareCourse() {
     const href =
       typeof window === "undefined"
@@ -647,7 +659,7 @@ export function CourseDetailExperience({
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="space-y-5">
           <Card className="course-detail-primary-card overflow-hidden">
-            <div className="course-detail-preview-player bg-black">
+            <div id="course-preview" className="course-detail-preview-player scroll-mt-24 bg-black">
               <CoursePreviewPlayer
                 title={course.title}
                 url={previewVideoUrl}
@@ -657,44 +669,17 @@ export function CourseDetailExperience({
                 previewSecondsLimit={previewSecondsLimit}
               />
             </div>
-            <div className="course-detail-preview-actions flex flex-wrap items-center gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3 sm:justify-end">
-              <Button
-                type="button"
-                size="sm"
-                variant={engagement.liked ? "default" : "outline"}
-                onClick={() => void toggleCourseLike()}
-                disabled={engagementLoading}
-              >
-                <Heart
-                  className={`size-4 ${engagement.liked ? "fill-current" : ""}`}
-                />
-
-              </Button>
-              <Button asChild size="sm" variant="outline">
-                <Link href={commentHref}>
-                  <MessageCircle className="size-4" />
-                  <span>
-                    {compactCount(
-                      engagement.commentCount ||
-                        engagement.comments + engagement.replies
-                    )}
-                  </span>
-                  <span className="hidden sm:inline">comments</span>
-                </Link>
-              </Button>
-              <Button
-                type="button"
-                size="icon"
-                aria-label="Share course"
-                variant="outline"
-                onClick={() => void shareCourse()}
-              >
-                <Share2 className="size-4" />
-                
-                {engagement.shareCount ? (
-                  <span>{compactCount(engagement.shareCount)}</span>
-                ) : null}
-              </Button>
+            <div className="course-detail-preview-actions flex items-center justify-between gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--card))] p-3">
+              <div className="flex items-center gap-1">{[1,2,3,4,5].map((value) => {
+                const score = Number(engagement.rating ?? course.rating ?? 0);
+                const Icon = score < value && score >= value - .5 ? StarHalf : Star;
+                return <button key={value} type="button" aria-label={`Rate ${value} stars`} onClick={() => void rateCourse(value)} className="p-0.5"><Icon className={score >= value - .5 ? "size-5 fill-amber-400 text-amber-400" : "size-5 text-amber-400"}/></button>;
+              })}</div>
+              <div className="flex gap-2">
+                <Button type="button" size="icon" variant="outline" aria-label="Like course" aria-pressed={engagement.liked} onClick={() => void toggleCourseLike()} disabled={engagementLoading}><Heart className={engagement.liked ? "size-4 fill-current text-red-500" : "size-4"}/></Button>
+                <Button asChild size="icon" variant="outline" aria-label="Comments"><Link href={commentHref}><MessageCircle className="size-4"/></Link></Button>
+                <Button type="button" size="icon" variant="outline" aria-label="Share course" onClick={() => void shareCourse()}><Share2 className="size-4"/></Button>
+              </div>
             </div>
             <CardContent className="space-y-3 p-3 sm:p-4">
               <div className="flex flex-wrap gap-2">
@@ -712,13 +697,9 @@ export function CourseDetailExperience({
                     {course.title}
                   </h1>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button asChild>
-                    <Link href={learningHref}>
-                      <PlayCircle className="size-4" />
-                      {learningLabel}
-                    </Link>
-                  </Button>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button asChild><Link href={learningHref}>{learningLabel}</Link></Button>
+                  <Button variant="outline" asChild><a href="#course-preview">Preview course</a></Button>
                 </div>
               </div>
 
@@ -857,12 +838,7 @@ export function CourseDetailExperience({
                   Lessons will appear after the course is synced to MongoDB.
                 </p>
               )}
-              <Button asChild className="w-full">
-                <Link href={learningHref}>
-                  <PlayCircle className="size-4" />
-                  {learningLabel}
-                </Link>
-              </Button>
+
             </CardContent>
           </Card>
 

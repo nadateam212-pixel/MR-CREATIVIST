@@ -67,7 +67,9 @@ const mobileHomeActions = [
     icon: Building2,
     tone: "green"
   },
-  { href: "/ai-tools", label: "AI Studio", icon: Sparkles, tone: "indigo" }
+  { href: "/ai-tools", label: "AI Studio", icon: Sparkles, tone: "indigo" },
+  { href: "/consulting", label: "Consulting", icon: Users, tone: "cyan" },
+  { href: "/blog", label: "Articles", icon: PlayCircle, tone: "green" }
 ];
 
 type RankedItem = {
@@ -749,7 +751,7 @@ export default async function HomePage() {
   return (
     <div className="app-frame home-page-shell space-y-6 py-3 sm:py-5">
       <HomeOfferCarousel />
-      <div className="home-quick-actions">
+      <div className="space-y-3"><div className="flex items-center justify-between"><h2 className="text-base font-black">Categories</h2><Link href="/search" className="text-xs font-bold text-[hsl(var(--primary))]">View all</Link></div><div className="home-quick-actions">
         {mobileHomeActions.map((item) => {
           const Icon = item.icon;
           return (
@@ -762,15 +764,16 @@ export default async function HomePage() {
           );
         })}
       </div>
+      <div className="grid grid-cols-2 gap-3"><Link href="/instructors" className="rounded-xl border bg-[hsl(var(--muted))] p-3 text-center text-sm font-bold text-[hsl(var(--primary))]">Instructors</Link><Link href="/sellers" className="rounded-xl border bg-[hsl(var(--muted))] p-3 text-center text-sm font-bold text-[hsl(var(--primary))]">Sellers</Link></div></div>
       <SectionGrid
-        title="Featured Courses"
+        title="Featured learning"
         href="/courses"
         records={courseRecords}
         variant="courses"
         priority
       />
       <SectionGrid
-        title="Popular Products"
+        title="Creative resources"
         href="/marketplace"
         records={productRecords}
         variant="products"
@@ -788,7 +791,7 @@ export default async function HomePage() {
         variant="businesses"
       />
       <SectionGrid
-        title="Latest Job Opportunities"
+        title="Open opportunities"
         href="/jobs"
         records={jobRecords}
         variant="jobs"

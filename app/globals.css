@@ -1730,3 +1730,17 @@ label {
   .category-icon-card strong { display:block; width:76px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.64rem; }
   .category-icon-card-active > span { background:hsl(var(--primary)); color:white; }
 }
+
+@media (max-width: 767px) {
+  .home-quick-actions { display:flex; overflow-x:auto; gap:.7rem; padding:.75rem; border:1px solid hsl(var(--border)); border-radius:1.25rem; background:hsl(var(--card)); scrollbar-width:none; }
+  .home-quick-actions > a { flex:0 0 76px; flex-direction:column; justify-content:center; gap:.5rem; min-height:76px; border:0; padding:0; background:transparent; }
+  .home-quick-actions span { height:52px; width:52px; border-radius:50%; }
+  .home-quick-actions span svg { width:23px; height:23px; }
+  .home-quick-actions strong { width:76px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-align:center; font-size:.65rem; }
+  [data-job-card] { flex-direction:row; align-items:stretch; min-height:110px; border-radius:16px; }
+  [data-job-card] .reference-card-media { width:92px; flex:0 0 92px; aspect-ratio:auto; }
+  [data-job-card] > div { min-width:0; padding:10px; gap:5px; }
+  [data-job-card] h3 { min-height:0; font-size:.88rem; }
+  [data-job-card] .reference-card-meta { font-size:.65rem; }
+  .home-page-shell h2 { font-size:1.05rem; line-height:1.3; }
+}

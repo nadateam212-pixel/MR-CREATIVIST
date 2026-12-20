@@ -1,5 +1,6 @@
+import * as storage from "../storage";
 import { useCurrency } from "../currency";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, Linking, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
@@ -199,6 +200,33 @@ function DetailLayout({ item, kind, onPrimary, secondary }: { item: CatalogItem;
   const nav = useNavigation<Nav>();
   const [rating, setRating] = useState(Number(item.rating ?? 0));
   const [ratingError, setRatingError] = useState("");
+  const user = useAuthStore((state) => state.user);
+  const saveKey = "saved-product:" + itemId(item);
+  useEffect(() => {
+    let active = true;
+    if (kind === "course") {
+      void apiFetch<{ liked: boolean; rating: number }>("/api/courses/" + itemId(item) + "/engagement", {}, Boolean(user)).then((value) => {
+        if (active) { setLiked(Boolean(value.liked)); setRating(value.rating); }
+      }).catch(() => undefined);
+    } else if (kind === "product") {
+      void storage.getItemAsync(saveKey).then((value) => { if (active) setLiked(value === "1"); }).catch(() => undefined);
+    }
+    return () => { active = false; };
+  }, [kind, saveKey, user?.id]);
+  async function toggleLike() {
+    if (kind === "course") {
+      if (!user) { nav.navigate("Auth", { mode: "login" }); return; }
+      try {
+        const value = await apiFetch<{ liked: boolean }>("/api/courses/" + itemId(item) + "/engagement", { method: "POST", body: JSON.stringify({ action: "toggle_like" }) }, true);
+        setLiked(Boolean(value.liked));
+      } catch (error) { setRatingError(error instanceof Error ? error.message : "Like could not be saved."); }
+    } else {
+      const next = !liked;
+      setLiked(next);
+      await storage.setItemAsync(saveKey, next ? "1" : "0").catch(() => undefined);
+    }
+  }
+
   async function rate(value: number) {
     if (!useAuthStore.getState().user) { nav.navigate("Auth", { mode: "login" }); return; }
     try {
@@ -218,7 +246,7 @@ function DetailLayout({ item, kind, onPrimary, secondary }: { item: CatalogItem;
         <View className="flex-row gap-1">{[1,2,3,4,5].map((star) => <Pressable key={star} accessibilityLabel={"Rate " + star + " stars"} onPress={() => void rate(star)}><MaterialCommunityIcons name={rating >= star ? "star" : rating >= star - 0.5 ? "star-half-full" : "star-outline"} color={colors.warning} size={19}/></Pressable>)}</View>
         <View className="flex-row items-center gap-3">
           {kind === "product" && <><Pressable accessibilityLabel="WhatsApp seller" onPress={() => { if (item.sellerPhone) void Linking.openURL("https://wa.me/" + String(item.sellerPhone).replace(/[^0-9]/g, "")); }}><MaterialCommunityIcons name="whatsapp" size={22} color={colors.success}/></Pressable><Pressable accessibilityLabel="Message seller" onPress={() => item.sellerId && nav.navigate("Conversation", { userId: String(item.sellerId), name: String(item.seller ?? "") })}><MaterialCommunityIcons name="message-outline" size={22} color={colors.primary}/></Pressable><Pressable accessibilityLabel="Call seller" onPress={() => { if (item.sellerPhone) void Linking.openURL("tel:" + item.sellerPhone); }}><MaterialCommunityIcons name="phone-outline" size={22} color={colors.primary}/></Pressable></>}
-          <Pressable accessibilityLabel="Share" onPress={() => void Share.share({ message: shareUrl(kind, item) })}><MaterialCommunityIcons name="share-variant-outline" size={22} color={colors.primary}/></Pressable><Pressable accessibilityLabel="Like" accessibilityState={{ selected: liked }} onPress={() => setLiked(!liked)}><MaterialCommunityIcons name={liked ? "heart" : "heart-outline"} size={22} color={liked ? colors.danger : colors.primary}/></Pressable>
+          <Pressable accessibilityLabel="Share" onPress={() => void Share.share({ message: shareUrl(kind, item) })}><MaterialCommunityIcons name="share-variant-outline" size={22} color={colors.primary}/></Pressable><Pressable accessibilityLabel="Like" accessibilityState={{ selected: liked }} onPress={() => void toggleLike()}><MaterialCommunityIcons name={liked ? "heart" : "heart-outline"} size={22} color={liked ? colors.danger : colors.primary}/></Pressable>
         </View>
       </View>}
       {ratingError && <Text className="text-xs text-mr-danger">{ratingError}</Text>}

@@ -53,21 +53,16 @@ export function JobCard({
       className="reference-card flex h-full min-w-0 flex-col overflow-hidden"
     >
       <Link href={href} className="reference-card-media relative block aspect-square">
-        {job.companyLogo ? (
-          <SafeImage
-            src={job.companyLogo}
-            alt={`${job.companyName || "Company"} job image`}
-            fill
-            sizes="(min-width: 1200px) 25vw, (min-width: 640px) 45vw, 92vw"
-            priority={priority}
-            fetchPriority={priority ? "high" : undefined}
-            className="object-cover"
-          />
-        ) : (
-          <span className="absolute inset-0 grid place-items-center text-5xl font-black text-[hsl(var(--primary))]">
-            {job.companyName?.[0] ?? "M"}
-          </span>
-        )}
+        <SafeImage
+          src={job.companyLogo || "/images/offers/mrc-offer-05.webp"}
+          fallbackSrc="/images/offers/mrc-offer-05.webp"
+          alt={job.companyLogo ? `${job.companyName || "Company"} job image` : "Career opportunity"}
+          fill
+          sizes="(min-width: 1200px) 25vw, (min-width: 640px) 45vw, 92px"
+          priority={priority}
+          fetchPriority={priority ? "high" : undefined}
+          className="object-cover"
+        />
       </Link>
       <div className="flex flex-1 flex-col gap-2.5 p-3">
         <div className="min-w-0">

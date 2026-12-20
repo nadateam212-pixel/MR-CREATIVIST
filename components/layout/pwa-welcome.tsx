@@ -30,16 +30,16 @@ export function PwaWelcome() {
     return () => { window.removeEventListener("beforeinstallprompt", capture); window.removeEventListener("appinstalled", installed); };
   }, []);
   useEffect(() => {
-    if (initialized.current || status === "loading" || pathname !== "/" || !window.matchMedia("(max-width: 900px)").matches) return;
+    if (initialized.current || status === "loading" || pathname !== "/" ) return;
     initialized.current = true;
     setApple(/iPad|iPhone|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
     const seen = localStorage.getItem("mrc.onboarding.v2");
-    if (!seen && status !== "authenticated") setPhase("intro");
+    if (!seen && status !== "authenticated" && window.matchMedia("(max-width: 900px)").matches) setPhase("intro");
     else { localStorage.setItem("mrc.onboarding.v2", "yes"); setPhase("loading"); }
   }, [pathname, status]);
   useEffect(() => {
     if (phase !== "loading") return;
-    const timer = setTimeout(() => setPhase(!standalone() && !localStorage.getItem("mrc.install.seen") ? "install" : "none"), 650);
+    const timer = setTimeout(() => setPhase(!standalone() && !localStorage.getItem("mrc.install.seen") && (prompt.current || window.matchMedia("(max-width: 900px)").matches) ? "install" : "none"), 650);
     return () => clearTimeout(timer);
   }, [phase]);
   function finish() { localStorage.setItem("mrc.onboarding.v2", "yes"); setPhase("loading"); }
