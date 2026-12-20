@@ -1,22 +1,15 @@
 import type { Metadata } from "next";
-import { PublicFeaturePage } from "@/components/platform/public-feature-page";
+import Link from "next/link";
 
 export const metadata: Metadata = { title: "Privacy Policy" };
-
+const sections = [
+  ["Information we collect", "MR Creativist processes account names, email addresses, profile images, telephone numbers provided by users, published content, uploaded media, course activity, messages, order and payment references, device and session information, and information submitted to AI tools. Payment providers process payment credentials and mobile money information required to complete transactions."],
+  ["How information is used", "We use information to authenticate accounts, maintain profiles, deliver learning and marketplace services, process purchases, manage messages and notifications, support users, prevent abuse, and improve the platform. AI prompts and uploaded content are processed to generate requested results."],
+  ["Service providers and sharing", "We use contracted hosting, Firebase authentication and notifications, payment providers including IntouchPay and PayPal, email delivery services, analytics and AI providers where enabled. Information may be shared with sellers, instructors or other users when needed to deliver a transaction or a communication. Public profile information and listings are visible to others according to the feature used."],
+  ["Security and retention", "We use authenticated sessions and access controls to protect accounts. Information is retained for the account relationship and as necessary for transactions, service delivery, legal obligations, fraud prevention and dispute resolution. Retention periods vary according to the type of record and applicable requirements."],
+  ["Your choices and account deletion", "You may update your profile and preferences, manage authentication and request deletion of your account and associated personal data. Certain records may be retained where required for legal, security or dispute-resolution reasons. We may verify identity to protect accounts before processing requests."],
+  ["Children and contact", "MR Creativist is intended for learners and creators who are eligible to use its services under applicable law. Contact support about privacy, account access or data requests."]
+];
 export default function PrivacyPage() {
-  return (
-    <PublicFeaturePage
-      eyebrow="Privacy"
-      title="Privacy policy"
-      description="Data practices for accounts, purchases, learning progress, consulting sessions, referrals, uploads, analytics, and integrations."
-      primaryHref="/terms"
-      primaryLabel="Terms"
-      highlights={[
-        "Collected data, processing purposes, retention, deletion, and export rights",
-        "Payment, upload, email, analytics, AI, and webhook processors",
-        "GDPR tooling, consent preferences, security controls, and audit logs",
-        "Cookie usage for sessions, affiliate attribution, analytics, and preferences"
-      ]}
-    />
-  );
+  return <article className="mx-auto max-w-3xl space-y-6 px-4 py-8"><h1 className="text-3xl font-black">MR Creativist Privacy Policy</h1><p className="text-sm text-[hsl(var(--muted-foreground))]">Effective December 20, 2026</p><p>This policy covers the MR Creativist Android application and website.</p>{sections.map(([title, text]) => <section key={title} className="space-y-2"><h2 className="text-lg font-bold">{title}</h2><p className="text-sm leading-7">{text}</p></section>)}<div className="flex flex-wrap gap-4 text-sm font-semibold"><Link href="/delete-account" className="underline">Delete account</Link><Link href="/contact" className="underline">Contact support</Link><Link href="/terms" className="underline">Terms and conditions</Link></div></article>;
 }

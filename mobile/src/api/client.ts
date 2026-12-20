@@ -1,3 +1,4 @@
+import { useCurrency } from "../currency";
 import { Platform } from "react-native";
 import * as SecureStore from "../storage";
 import { z } from "zod";
@@ -117,9 +118,12 @@ export async function collection(path: string) {
 }
 
 export function catalogPrice(item: CatalogItem) {
-  if (typeof item.price === "string" && item.price.trim() && !Number.isFinite(Number(item.price))) return item.price;
   const amount = Number(item.priceAmount ?? item.price);
-  return Number.isFinite(amount) ? `${item.currency ?? "FRW"} ${amount.toLocaleString()}` : "";
+  if (!Number.isFinite(amount)) return typeof item.price === "string" ? item.price : "";
+  const { currency, rate } = useCurrency.getState();
+  const original = item.currency === "USD" ? "USD" : "FRW";
+  const converted = original === currency ? amount : currency === "FRW" ? amount * rate : amount / rate;
+  return `${currency} ${converted.toLocaleString(undefined, { maximumFractionDigits: currency === "FRW" ? 0 : 2 })}`;
 }
 
 export function priceInput(value: unknown) {

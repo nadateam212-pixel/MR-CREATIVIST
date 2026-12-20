@@ -44,7 +44,7 @@ export async function GET(request: Request) {
       Course.find(filter)
         .select("title slug level category image price compareAtPrice currency rating enrolledCount likes shareCount commentCount replyCount pricingType duration lessonsCount instructorId instructorName certificate outcomes chapters modules.title tools status isFeatured createdAt updatedAt")
         .populate({ path: "instructorId", select: "name email profileImage isVerified", model: User })
-        .sort({ isFeatured: -1, createdAt: -1 })
+        .sort(searchParams.get("sort") === "popular" ? { isFeatured: -1, enrolledCount: -1, rating: -1, createdAt: -1 } : { isFeatured: -1, createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),

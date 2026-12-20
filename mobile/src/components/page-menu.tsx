@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Image } from "expo-image";
+import { API_URL } from "../api/client";
 import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
@@ -33,11 +35,11 @@ export function NativePageMenu() {
             <Text className="text-lg font-extrabold text-mr-ink">Menu</Text><View className="w-7"/>
           </View>
           <ScrollView contentContainerClassName="w-full max-w-[650px] self-center px-5 pb-10" showsVerticalScrollIndicator={false}>
-            <View className="my-4 flex-row items-center gap-4 rounded-2xl bg-mr-primary p-5">
-              <View className="h-14 w-14 items-center justify-center rounded-full bg-white/20"><MaterialCommunityIcons name="account-circle" size={42} color="white"/></View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Open profile" onPress={() => { setOpen(false); nav.navigate("Tabs", { screen: "Profile" }); }} className="my-4 flex-row items-center gap-4 rounded-2xl bg-mr-primary p-5">
+              <View className="h-14 w-14 items-center justify-center rounded-full bg-white/20">{user?.image ? <Image source={{ uri: user.image.startsWith("/") ? API_URL + user.image : user.image }} style={{ width: 56, height: 56, borderRadius: 28 }} contentFit="cover"/> : <MaterialCommunityIcons name="account-circle" size={42} color="white"/>}</View>
               <View className="flex-1"><Text className="text-lg font-bold text-white">{user?.name || "MR Creativist"}</Text>{user && <Text numberOfLines={1} className="text-sm text-white">{user.email}</Text>}</View>
-              <Pressable accessibilityLabel="Open profile" onPress={() => { setOpen(false); user ? nav.navigate("Tabs", { screen: "Profile" }) : nav.navigate("Auth", { mode: "login" }); }}><MaterialCommunityIcons name="chevron-right" size={27} color="white"/></Pressable>
-            </View>
+              <MaterialCommunityIcons name="chevron-right" size={27} color="white"/>
+            </Pressable>
             {row("Home", "home-outline", () => nav.navigate("Tabs", { screen: "Home" }))}
             {row("Courses", "book-open-page-variant-outline", () => nav.navigate("Courses"))}
             {row("Marketplace", "shopping-outline", () => nav.navigate("Marketplace"))}
@@ -61,7 +63,6 @@ export function NativePageMenu() {
               {row("Bookings", "calendar-outline", () => nav.navigate("AccountHistory", { kind: "bookings" }))}
               {row("Certificates", "certificate-outline", () => nav.navigate("CertificatesWorkbench"))}
               {row("Downloads", "download-outline", () => nav.navigate("Downloads"))}
-              {row("Wallet", "wallet-outline", () => nav.navigate("Wallet"))}
               {row("Referrals", "gift-outline", () => nav.navigate("Referrals"))}
               {row("Creator dashboard", "view-dashboard-outline", () => nav.navigate("CreatorDashboard"))}
               {row("Workspaces", "briefcase-account-outline", () => nav.navigate("AccountModes"))}

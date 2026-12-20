@@ -219,6 +219,7 @@ export function AIToolsGalleryPro() {
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [output, setOutput] = useState<AIOutput>({});
   const [loading, setLoading] = useState(false);
+  const [thread, setThread] = useState<Array<{ role: "user" | "assistant"; text: string }>>([]);
   const [clientId, setClientId] = useState(() => {
     if (typeof window === "undefined") return "";
     const existingClientId = window.localStorage.getItem("mr-creativist-ai-client-id");
@@ -238,6 +239,8 @@ export function AIToolsGalleryPro() {
   }
 
   async function handleGenerate() {
+    const chatPrompt = selectedTool.id === "text" ? (inputs.prompt ?? "").trim() : "";
+    if (chatPrompt) setThread((items) => [...items, { role: "user", text: chatPrompt }]);
     setLoading(true);
     setOutput({});
 
@@ -278,6 +281,11 @@ export function AIToolsGalleryPro() {
         window.localStorage.setItem("mr-creativist-ai-conversation-id", data.conversationId);
       }
 
+      if (chatPrompt) {
+        const answer = response.ok ? data.output ?? data.result ?? data.content ?? data : data.error ?? "Generation failed.";
+        setThread((items) => [...items, { role: "assistant", text: typeof answer === "string" ? answer : JSON.stringify(answer, null, 2) }]);
+        setInputs({});
+      }
       setOutput(response.ok ? data : { error: data.error || "Generation failed" });
     } catch (error) {
       setOutput({ error: error instanceof Error ? error.message : "An error occurred" });
@@ -288,7 +296,13 @@ export function AIToolsGalleryPro() {
 
   return (
     <div className="ai-native-page min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
-      <div className="app-frame grid py-3 lg:grid-cols-[18rem_1fr] lg:py-6">
+      {selectedTool.id === "text" && <section className="flex min-h-[calc(100dvh-130px)] flex-col gap-4 px-4 py-3 lg:hidden">
+        <div className="flex items-center justify-between"><h1 className="text-base font-black">MR Creativist AI</h1><button onClick={() => { setThread([]); setInputs({}); setOutput({}); setConversationId(""); window.localStorage.removeItem("mr-creativist-ai-conversation-id"); }} className="rounded-xl border px-3 py-2 text-xs font-bold">New chat</button></div>
+        <div className="flex gap-2 overflow-x-auto pb-2">{tools.map((tool) => <button key={tool.id} onClick={() => { setSelectedTool(tool); setInputs({}); setOutput({}); }} className={tool.id === selectedTool.id ? "shrink-0 rounded-full bg-blue-600 px-4 py-2 text-xs font-bold text-white" : "shrink-0 rounded-full border px-4 py-2 text-xs font-semibold"}>{tool.name}</button>)}</div>
+        <div className="flex flex-1 flex-col gap-3">{thread.length === 0 ? <div className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center"><div className="grid size-16 place-items-center rounded-full bg-blue-600 text-white"><Sparkles size={30}/></div><h2 className="text-2xl font-black">What can we create?</h2>{["Plan a creative project", "Write a professional email", "Explain a topic simply"].map((idea) => <button key={idea} onClick={() => setInputs({ prompt: idea })} className="w-full max-w-sm rounded-2xl border bg-[hsl(var(--card))] p-3 text-sm font-semibold">{idea}</button>)}</div> : thread.map((message, index) => <div key={index} className={message.role === "user" ? "ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-blue-600 p-3 text-sm text-white" : "mr-auto max-w-[95%] whitespace-pre-wrap rounded-2xl rounded-bl-sm border bg-[hsl(var(--card))] p-4 text-sm leading-6"}>{message.text}</div>)}{loading && <div className="animate-pulse rounded-2xl border p-3 text-sm">Thinking?</div>}</div>
+        <div className="sticky bottom-16 z-10 flex items-end gap-2 rounded-[26px] border bg-[hsl(var(--card))] p-2 shadow-lg"><textarea aria-label="Ask MR Creativist AI" rows={1} placeholder="Ask anything" value={inputs.prompt ?? ""} onChange={event => setInputs({ prompt: event.target.value })} className="min-h-11 flex-1 resize-none bg-transparent px-3 py-3 text-sm outline-none"/><button aria-label="Send" disabled={loading || !(inputs.prompt ?? "").trim()} onClick={() => void handleGenerate()} className="grid size-11 shrink-0 place-items-center rounded-full bg-blue-600 text-white disabled:opacity-40"><Wand2 size={20}/></button></div>
+      </section>}
+      <div className={cn("app-frame grid py-3 lg:grid-cols-[18rem_1fr] lg:py-6", selectedTool.id === "text" && "hidden lg:grid")}>
         <aside className="ai-native-tools border-b border-[hsl(var(--border))] bg-[hsl(var(--background))] pb-5 lg:sticky lg:top-20 lg:block lg:h-[calc(100vh-5rem)] lg:border-b-0 lg:border-r lg:pr-4">
           <div className="flex items-center gap-3 px-1">
             <div className="flex size-10 items-center justify-center rounded-md bg-[hsl(var(--primary))]/15 text-[hsl(var(--primary))]">

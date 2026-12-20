@@ -21,11 +21,12 @@ export async function POST(request: Request) {
     if (!rateLimit(`mobile-login:${body.email}`, 8, 15 * 60_000).success) {
       return jsonOk({ error: "Too many sign-in attempts. Try again later." }, 429);
     }
-    const user = await User.findOne({ email: body.email }).select("+passwordHash name email profileImage role validatedRoles accountStatus emailVerifiedAt").lean();
+    const user = await User.findOne({ email: body.email }).select("+passwordHash name email profileImage role validatedRoles accountStatus emailVerifiedAt reviewerAccess").lean();
     if (!user?.passwordHash || user.accountStatus === "suspended" || !await bcrypt.compare(body.password, user.passwordHash)) {
       return jsonOk({ error: "Incorrect email or password." }, 401);
     }
-    if (body.requestOtp && user.role !== "admin" && envBoolean("AUTH_REQUIRE_LOGIN_OTP", true)) {
+    const isPlayReviewer = user.reviewerAccess === true && user.role === "client" && user.email === "play-review-2026@mrcreativist.ca";
+    if (body.requestOtp && user.role !== "admin" && !isPlayReviewer && envBoolean("AUTH_REQUIRE_LOGIN_OTP", true)) {
       const delivery = await createAndSendAuthOtp(body.email, "login", { name: user.name, source: "mobile" });
       if (!delivery.delivery.ok) return jsonOk({ error: "The verification email could not be sent. Try again later." }, 503);
       return jsonOk({ pendingVerification: true, message: "Check your email for the sign-in code." });

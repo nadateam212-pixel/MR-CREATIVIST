@@ -24,6 +24,6 @@ export function HomeOfferCarousel() {
       </div>
       {items.length > 1 && <div className="absolute right-3 bottom-3 flex gap-2"><button aria-label="Previous offer" onClick={() => move(-1)} className="rounded-full bg-black/40 p-2 text-white"><ChevronLeft size={19}/></button><button aria-label="Next offer" onClick={() => move(1)} className="rounded-full bg-black/40 p-2 text-white"><ChevronRight size={19}/></button></div>}
     </div>
-    <div className="flex justify-center gap-1.5">{items.map((item, i) => <button key={item.id} aria-label={"Offer "+(i+1)} aria-pressed={index === i} onClick={() => setIndex(i)} className={index === i ? "h-2 w-5 rounded-full bg-blue-600" : "size-2 rounded-full bg-slate-300"} />)}</div>
+
   </section>;
 }

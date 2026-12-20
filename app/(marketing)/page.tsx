@@ -43,7 +43,7 @@ export const revalidate = 0;
 
 const HOME_QUERY_LIMIT = 72;
 const HOME_SECTION_LIMITS = {
-  courses: 10,
+  courses: 5,
   products: 20,
   freelancers: 4,
   jobs: 4,

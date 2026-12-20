@@ -1,0 +1,1815 @@
+diff --git a/app/(admin)/admin/account-deletion/page.tsx b/app/(admin)/admin/account-deletion/page.tsx
+new file mode 100644
+index 0000000..8bc7bd6
+--- /dev/null
++++ b/app/(admin)/admin/account-deletion/page.tsx
+@@ -0,0 +1,7 @@
++import { requireMongo } from "@/lib/mongo-api";
++import AccountDeletionRequest from "@/models/AccountDeletionRequest";
++export default async function AdminAccountDeletionPage() {
++  await requireMongo();
++  const requests = await AccountDeletionRequest.find({}).sort({ createdAt: -1 }).lean();
++  return <main className="space-y-3"><h1 className="text-2xl font-black">Account deletion requests</h1><p className="text-sm">Review the verified account requests and contact the account owner to complete deletion and applicable record retention.</p>{requests.map((item: { _id: string; email: string; reason: string; status: string; requestedAt: string }) => <article key={item._id} className="rounded-xl border p-4"><p className="font-bold">{item.email}</p><p className="text-sm">{item.reason}</p><p className="text-xs">{item.status} · {item.requestedAt}</p></article>)}</main>;
++}
+diff --git a/app/(auth)/mobile-google/approve.tsx b/app/(auth)/mobile-google/approve.tsx
+new file mode 100644
+index 0000000..0833177
+--- /dev/null
++++ b/app/(auth)/mobile-google/approve.tsx
+@@ -0,0 +1,17 @@
++"use client";
++import { useState } from "react";
++import { Button } from "@/components/ui/button";
++
++export function MobileGoogleApprove({ id, name }: { id: string; name: string }) {
++  const [message, setMessage] = useState("");
++  const [approved, setApproved] = useState(false);
++  async function confirm() {
++    try {
++      const response = await fetch("/api/mobile/auth/google", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "approve", id }) });
++      const result = await response.json();
++      setApproved(response.ok);
++      setMessage(response.ok ? "Approved. Return to the MR Creativist app." : String(result.error));
++    } catch { setMessage("Unable to complete sign-in. Try again."); }
++  }
++  return <main className="grid min-h-[100dvh] place-items-center p-5"><section className="max-w-sm rounded-3xl border bg-[hsl(var(--card))] p-6 text-center"><h1 className="text-xl font-black">Connect MR Creativist</h1><p className="my-4 text-sm">Continue as {name} on your mobile device.</p><Button disabled={approved} onClick={() => void confirm()}>Approve sign-in</Button><p role="status" className="mt-3 text-sm">{message}</p></section></main>;
++}
+diff --git a/app/(auth)/mobile-google/page.tsx b/app/(auth)/mobile-google/page.tsx
+new file mode 100644
+index 0000000..ddf1530
+--- /dev/null
++++ b/app/(auth)/mobile-google/page.tsx
+@@ -0,0 +1,11 @@
++import { auth } from "@/auth";
++import { redirect } from "next/navigation";
++import { MobileGoogleApprove } from "./approve";
++
++export default async function MobileGooglePage({ searchParams }: { searchParams: Promise<{ id?: string }> }) {
++  const { id } = await searchParams;
++  if (!id || !/^[a-f0-9]{24}$/.test(id)) redirect("/");
++  const session = await auth();
++  if (!session?.user?.id) redirect("/login?callbackUrl=" + encodeURIComponent("/mobile-google?id=" + id));
++  return <MobileGoogleApprove id={id} name={session.user.name ?? "your account"}/>;
++}
+diff --git a/app/(marketing)/delete-account/page.tsx b/app/(marketing)/delete-account/page.tsx
+new file mode 100644
+index 0000000..1578543
+--- /dev/null
++++ b/app/(marketing)/delete-account/page.tsx
+@@ -0,0 +1,8 @@
++import type { Metadata } from "next";
++import { DeleteAccountForm } from "./request-form";
++
++export const metadata: Metadata = { title: "Delete your MR Creativist account" };
++
++export default function DeleteAccountPage() {
++  return <main className="mx-auto max-w-lg space-y-5 px-4 py-8"><h1 className="text-2xl font-black">Delete your MR Creativist account</h1><p className="text-sm leading-6 text-[hsl(var(--muted-foreground))]">Request permanent deletion of your account and associated personal data. Sign in to verify ownership and submit your request. Our support team will review the request, remove account information and related personal data, and contact you about any outstanding purchases or records that must be retained for legal, security or dispute-resolution purposes.</p><DeleteAccountForm/><p className="text-sm">If you cannot access your account, <a className="underline" href="/contact">contact MR Creativist support</a> to request assistance verifying your identity.</p><a className="text-sm underline" href="/privacy">Privacy policy</a></main>;
++}
+diff --git a/app/(marketing)/delete-account/request-form.tsx b/app/(marketing)/delete-account/request-form.tsx
+new file mode 100644
+index 0000000..064a943
+--- /dev/null
++++ b/app/(marketing)/delete-account/request-form.tsx
+@@ -0,0 +1,25 @@
++"use client";
++import Link from "next/link";
++import { useSession } from "next-auth/react";
++import { useState } from "react";
++import { Button } from "@/components/ui/button";
++
++export function DeleteAccountForm() {
++  const { status } = useSession();
++  const [confirmed, setConfirmed] = useState(false);
++  const [reason, setReason] = useState("");
++  const [message, setMessage] = useState("");
++  const [busy, setBusy] = useState(false);
++  async function submit() {
++    setBusy(true);
++    try {
++      const response = await fetch("/api/account/deletion", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmed, reason }) });
++      const data = await response.json();
++      setMessage(response.ok ? "Your deletion request has been received. Support will follow up with the account owner." : data.error);
++    } catch { setMessage("Could not submit your request. Try again or contact support."); }
++    finally { setBusy(false); }
++  }
++  if (status === "loading") return <p>Loading…</p>;
++  if (status !== "authenticated") return <Button asChild className="w-full"><Link href="/login?callbackUrl=/delete-account">Sign in to request deletion</Link></Button>;
++  return <section className="space-y-3 rounded-2xl border bg-[hsl(var(--card))] p-4"><label className="block text-sm font-semibold">Reason (optional)<textarea className="mt-2 min-h-24 w-full rounded-xl border bg-transparent p-3" maxLength={2000} value={reason} onChange={event => setReason(event.target.value)}/></label><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)}/> I understand the account and associated data will be permanently removed after the request is processed.</label><Button variant="destructive" disabled={!confirmed || busy} className="w-full" onClick={() => void submit()}>Request account deletion</Button><p role="status" className="text-sm">{message}</p></section>;
++}
+diff --git a/app/(marketing)/page.tsx b/app/(marketing)/page.tsx
+index 76d5a5f..f7c4b61 100644
+--- a/app/(marketing)/page.tsx
++++ b/app/(marketing)/page.tsx
+@@ -43,7 +43,7 @@ export const revalidate = 0;
+ 
+ const HOME_QUERY_LIMIT = 72;
+ const HOME_SECTION_LIMITS = {
+-  courses: 10,
++  courses: 5,
+   products: 20,
+   freelancers: 4,
+   jobs: 4,
+diff --git a/app/(marketing)/privacy/page.tsx b/app/(marketing)/privacy/page.tsx
+index b08da31..ce4bb6d 100644
+--- a/app/(marketing)/privacy/page.tsx
++++ b/app/(marketing)/privacy/page.tsx
+@@ -1,22 +1,15 @@
+ import type { Metadata } from "next";
+-import { PublicFeaturePage } from "@/components/platform/public-feature-page";
++import Link from "next/link";
+ 
+ export const metadata: Metadata = { title: "Privacy Policy" };
+-
++const sections = [
++  ["Information we collect", "MR Creativist processes account names, email addresses, profile images, telephone numbers provided by users, published content, uploaded media, course activity, messages, order and payment references, device and session information, and information submitted to AI tools. Payment providers process payment credentials and mobile money information required to complete transactions."],
++  ["How information is used", "We use information to authenticate accounts, maintain profiles, deliver learning and marketplace services, process purchases, manage messages and notifications, support users, prevent abuse, and improve the platform. AI prompts and uploaded content are processed to generate requested results."],
++  ["Service providers and sharing", "We use contracted hosting, Firebase authentication and notifications, payment providers including IntouchPay and PayPal, email delivery services, analytics and AI providers where enabled. Information may be shared with sellers, instructors or other users when needed to deliver a transaction or a communication. Public profile information and listings are visible to others according to the feature used."],
++  ["Security and retention", "We use authenticated sessions and access controls to protect accounts. Information is retained for the account relationship and as necessary for transactions, service delivery, legal obligations, fraud prevention and dispute resolution. Retention periods vary according to the type of record and applicable requirements."],
++  ["Your choices and account deletion", "You may update your profile and preferences, manage authentication and request deletion of your account and associated personal data. Certain records may be retained where required for legal, security or dispute-resolution reasons. We may verify identity to protect accounts before processing requests."],
++  ["Children and contact", "MR Creativist is intended for learners and creators who are eligible to use its services under applicable law. Contact support about privacy, account access or data requests."]
++];
+ export default function PrivacyPage() {
+-  return (
+-    <PublicFeaturePage
+-      eyebrow="Privacy"
+-      title="Privacy policy"
+-      description="Data practices for accounts, purchases, learning progress, consulting sessions, referrals, uploads, analytics, and integrations."
+-      primaryHref="/terms"
+-      primaryLabel="Terms"
+-      highlights={[
+-        "Collected data, processing purposes, retention, deletion, and export rights",
+-        "Payment, upload, email, analytics, AI, and webhook processors",
+-        "GDPR tooling, consent preferences, security controls, and audit logs",
+-        "Cookie usage for sessions, affiliate attribution, analytics, and preferences"
+-      ]}
+-    />
+-  );
++  return <article className="mx-auto max-w-3xl space-y-6 px-4 py-8"><h1 className="text-3xl font-black">MR Creativist Privacy Policy</h1><p className="text-sm text-[hsl(var(--muted-foreground))]">Effective December 20, 2026</p><p>This policy covers the MR Creativist Android application and website.</p>{sections.map(([title, text]) => <section key={title} className="space-y-2"><h2 className="text-lg font-bold">{title}</h2><p className="text-sm leading-7">{text}</p></section>)}<div className="flex flex-wrap gap-4 text-sm font-semibold"><Link href="/delete-account" className="underline">Delete account</Link><Link href="/contact" className="underline">Contact support</Link><Link href="/terms" className="underline">Terms and conditions</Link></div></article>;
+ }
+diff --git a/app/(marketing)/terms/page.tsx b/app/(marketing)/terms/page.tsx
+index 048172e..670c44a 100644
+--- a/app/(marketing)/terms/page.tsx
++++ b/app/(marketing)/terms/page.tsx
+@@ -1,22 +1,16 @@
+ import type { Metadata } from "next";
+-import { PublicFeaturePage } from "@/components/platform/public-feature-page";
+-
+-export const metadata: Metadata = { title: "Terms of Service" };
++import Link from "next/link";
+ 
++export const metadata: Metadata = { title: "Terms and Conditions" };
++const sections = [
++  ["Accounts", "Provide accurate account information and maintain the security of your credentials. Different platform roles may require application, review or verification."],
++  ["Learning and content", "Use learning materials and creator tools within the permissions granted. Uploaded or published content must respect applicable law, intellectual property rights and community safety. Users are responsible for content they submit."],
++  ["Marketplace and work", "Sellers and providers are responsible for accurate listing descriptions, fulfillment and communication. Buyers should review prices, terms, delivery information and purchase details before confirming an order. Job, consulting and freelance opportunities are subject to their specific arrangements."],
++  ["Payments and refunds", "The payment method, price and applicable fees are displayed before confirmation. Payment processing and refunds follow the relevant provider terms and the platform refund policy. Wallet functionality is available on the website."],
++  ["AI tools", "AI-generated results may contain inaccuracies. Review results before using or publishing them and avoid submitting confidential information without authorization."],
++  ["Acceptable use and service availability", "Do not use MR Creativist for unlawful, deceptive, abusive or infringing activity. We may restrict access when needed to protect users or the service. Features may change and availability depends on service and provider conditions."],
++  ["Ending use and support", "You may stop using MR Creativist and request account deletion. Contact support about payments, disputes, access or these terms."]
++];
+ export default function TermsPage() {
+-  return (
+-    <PublicFeaturePage
+-      eyebrow="Legal"
+-      title="Terms of service"
+-      description="Platform terms covering accounts, courses, marketplace transactions, consulting sessions, affiliates, payouts, and acceptable use."
+-      primaryHref="/privacy"
+-      primaryLabel="Privacy policy"
+-      highlights={[
+-        "User, instructor, seller, consultant, affiliate, and admin responsibilities",
+-        "Content ownership, moderation, bans, disputes, and refunds",
+-        "Payment processing, commissions, wallet balances, taxes, and withdrawals",
+-        "API usage, security, service availability, and liability boundaries"
+-      ]}
+-    />
+-  );
++  return <article className="mx-auto max-w-3xl space-y-6 px-4 py-8"><h1 className="text-3xl font-black">MR Creativist Terms and Conditions</h1><p className="text-sm text-[hsl(var(--muted-foreground))]">Effective December 20, 2026</p>{sections.map(([title,text]) => <section key={title} className="space-y-2"><h2 className="text-lg font-bold">{title}</h2><p className="text-sm leading-7">{text}</p></section>)}<div className="flex flex-wrap gap-4 text-sm font-semibold"><Link href="/privacy" className="underline">Privacy policy</Link><Link href="/refund-policy" className="underline">Refund policy</Link><Link href="/delete-account" className="underline">Delete account</Link><Link href="/contact" className="underline">Contact support</Link></div></article>;
+ }
+diff --git a/app/api/account/deletion/route.ts b/app/api/account/deletion/route.ts
+new file mode 100644
+index 0000000..cc2dadb
+--- /dev/null
++++ b/app/api/account/deletion/route.ts
+@@ -0,0 +1,27 @@
++import crypto from "node:crypto";
++import { z } from "zod";
++import { jsonError, jsonOk, readJson, requireAuthenticated, requireMongo, requireRole } from "@/lib/mongo-api";
++import AccountDeletionRequest from "@/models/AccountDeletionRequest";
++
++export async function GET(request: Request) {
++  try {
++    await requireMongo();
++    const { user } = await requireAuthenticated(request);
++    const admin = new URL(request.url).searchParams.get("manage") === "1";
++    if (admin) await requireRole(request, ["admin"]);
++    const items = await AccountDeletionRequest.find(admin ? {} : { userId: String(user.id) }).sort({ createdAt: -1 }).lean();
++    return jsonOk({ items });
++  } catch (error) { return jsonError(error); }
++}
++export async function POST(request: Request) {
++  try {
++    await requireMongo();
++    const { user } = await requireAuthenticated(request);
++    const body = z.object({ confirmed: z.literal(true), reason: z.string().max(2000).optional() }).parse(await readJson(request));
++    const id = crypto.createHash("sha256").update(String(user.id) + ":deletion").digest("hex").slice(0, 24);
++    const existing = await AccountDeletionRequest.findById(id).lean();
++    if (existing && existing.status === "pending") return jsonOk({ id, status: "pending" });
++    await AccountDeletionRequest.create({ _id: id, userId: String(user.id), email: user.email, reason: body.reason ?? "", status: "pending", requestedAt: new Date().toISOString() });
++    return jsonOk({ id, status: "pending" }, 201);
++  } catch (error) { return jsonError(error); }
++}
+diff --git a/app/api/courses/route.ts b/app/api/courses/route.ts
+index 972d4b3..6aa67ab 100644
+--- a/app/api/courses/route.ts
++++ b/app/api/courses/route.ts
+@@ -44,7 +44,7 @@ export async function GET(request: Request) {
+       Course.find(filter)
+         .select("title slug level category image price compareAtPrice currency rating enrolledCount likes shareCount commentCount replyCount pricingType duration lessonsCount instructorId instructorName certificate outcomes chapters modules.title tools status isFeatured createdAt updatedAt")
+         .populate({ path: "instructorId", select: "name email profileImage isVerified", model: User })
+-        .sort({ isFeatured: -1, createdAt: -1 })
++        .sort(searchParams.get("sort") === "popular" ? { isFeatured: -1, enrolledCount: -1, rating: -1, createdAt: -1 } : { isFeatured: -1, createdAt: -1 })
+         .skip(skip)
+         .limit(limit)
+         .lean(),
+diff --git a/app/api/mobile/auth/google/route.ts b/app/api/mobile/auth/google/route.ts
+new file mode 100644
+index 0000000..f5ca7de
+--- /dev/null
++++ b/app/api/mobile/auth/google/route.ts
+@@ -0,0 +1,46 @@
++import crypto from "node:crypto";
++import { z } from "zod";
++import { auth } from "@/auth";
++import { issueMobileSession } from "@/lib/mobile-auth";
++import { jsonError, jsonOk, requireMongo, readJson } from "@/lib/mongo-api";
++import { rateLimit } from "@/lib/rate-limit";
++import MobileGoogleRequest from "@/models/MobileGoogleRequest";
++import User from "@/models/User";
++
++const hash = (value: string) => crypto.createHash("sha256").update(value).digest("hex");
++const requestId = z.string().regex(/^[a-f0-9]{24}$/);
++const schema = z.discriminatedUnion("action", [
++  z.object({ action: z.literal("start") }),
++  z.object({ action: z.literal("poll"), id: requestId, secret: z.string().length(64) }),
++  z.object({ action: z.literal("approve"), id: requestId })
++]);
++
++export async function POST(request: Request) {
++  try {
++    await requireMongo();
++    const body = schema.parse(await readJson(request));
++    if (body.action === "start") {
++      const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown";
++      if (!rateLimit("mobile-google:" + ip, 10, 300_000).success) return jsonOk({ error: "Too many requests." }, 429);
++      const id = crypto.randomBytes(12).toString("hex");
++      const secret = crypto.randomBytes(32).toString("hex");
++      await MobileGoogleRequest.create({ _id: id, secretHash: hash(secret), expiresAt: Date.now() + 300_000 });
++      return jsonOk({ id, secret });
++    }
++    const record = await MobileGoogleRequest.findById(body.id).lean();
++    if (!record || Number(record.expiresAt) < Date.now()) return jsonOk({ error: "Sign-in request expired." }, 410);
++    if (body.action === "approve") {
++      const session = await auth();
++      if (!session?.user?.id) return jsonOk({ error: "Sign in first." }, 401);
++      if (record.userId) return jsonOk({ error: "Request already approved." }, 409);
++      await MobileGoogleRequest.findByIdAndUpdate(body.id, { $set: { userId: session.user.id } });
++      return jsonOk({ approved: true });
++    }
++    if (hash(body.secret) !== record.secretHash) return jsonOk({ error: "Invalid request." }, 401);
++    if (!record.userId) return jsonOk({ pending: true });
++    const user = await User.findById(record.userId).lean();
++    if (!user || user.accountStatus === "suspended") return jsonOk({ error: "Account unavailable." }, 403);
++    await MobileGoogleRequest.findByIdAndDelete(body.id);
++    return jsonOk(await issueMobileSession(user, "MR Creativist mobile"));
++  } catch (error) { return jsonError(error); }
++}
+diff --git a/app/api/mobile/auth/login/route.ts b/app/api/mobile/auth/login/route.ts
+index d579ea8..46f2bf2 100644
+--- a/app/api/mobile/auth/login/route.ts
++++ b/app/api/mobile/auth/login/route.ts
+@@ -21,11 +21,12 @@ export async function POST(request: Request) {
+     if (!rateLimit(`mobile-login:${body.email}`, 8, 15 * 60_000).success) {
+       return jsonOk({ error: "Too many sign-in attempts. Try again later." }, 429);
+     }
+-    const user = await User.findOne({ email: body.email }).select("+passwordHash name email profileImage role validatedRoles accountStatus emailVerifiedAt").lean();
++    const user = await User.findOne({ email: body.email }).select("+passwordHash name email profileImage role validatedRoles accountStatus emailVerifiedAt reviewerAccess").lean();
+     if (!user?.passwordHash || user.accountStatus === "suspended" || !await bcrypt.compare(body.password, user.passwordHash)) {
+       return jsonOk({ error: "Incorrect email or password." }, 401);
+     }
+-    if (body.requestOtp && user.role !== "admin" && envBoolean("AUTH_REQUIRE_LOGIN_OTP", true)) {
++    const isPlayReviewer = user.reviewerAccess === true && user.role === "client" && user.email === "play-review-2026@mrcreativist.ca";
++    if (body.requestOtp && user.role !== "admin" && !isPlayReviewer && envBoolean("AUTH_REQUIRE_LOGIN_OTP", true)) {
+       const delivery = await createAndSendAuthOtp(body.email, "login", { name: user.name, source: "mobile" });
+       if (!delivery.delivery.ok) return jsonOk({ error: "The verification email could not be sent. Try again later." }, 503);
+       return jsonOk({ pendingVerification: true, message: "Check your email for the sign-in code." });
+diff --git a/app/api/products/[productId]/rating/route.ts b/app/api/products/[productId]/rating/route.ts
+new file mode 100644
+index 0000000..6f1d021
+--- /dev/null
++++ b/app/api/products/[productId]/rating/route.ts
+@@ -0,0 +1,26 @@
++import crypto from "node:crypto";
++import { z } from "zod";
++import { jsonError, jsonOk, mongoIdOrSlug, requireAuthenticated, requireMongo, readJson } from "@/lib/mongo-api";
++import Product from "@/models/Product";
++import ProductRating from "@/models/ProductRating";
++import { revalidatePublicContent } from "@/lib/public-revalidation";
++
++export async function POST(request: Request, { params }: { params: Promise<{ productId: string }> }) {
++  try {
++    await requireMongo();
++    const { user } = await requireAuthenticated(request);
++    const { productId } = await params;
++    const { rating } = z.object({ rating: z.number().min(2.5).max(5).multipleOf(0.5) }).parse(await readJson(request));
++    const product = await Product.findOne(mongoIdOrSlug(productId)).lean();
++    if (!product) return jsonOk({ error: "Product not found." }, 404);
++    const id = String(product._id);
++    const userId = String(user.id);
++    const key = crypto.createHash("sha256").update(id + ":" + userId).digest("hex").slice(0, 24);
++    await ProductRating.create({ _id: key, productId: id, userId, rating });
++    const records = await ProductRating.find({ productId: id }).lean();
++    const average = records.reduce((sum: number, record: { rating: number }) => sum + record.rating, 0) / records.length;
++    await Product.findByIdAndUpdate(id, { $set: { rating: average, ratingCount: records.length } });
++    revalidatePublicContent("product", product.slug);
++    return jsonOk({ rating: average, ratingCount: records.length });
++  } catch (error) { return jsonError(error); }
++}
+diff --git a/app/globals.css b/app/globals.css
+index 5a5d058..283b0ae 100644
+--- a/app/globals.css
++++ b/app/globals.css
+@@ -1715,3 +1715,18 @@ label {
+     display: none !important;
+   }
+ }
++
++@media (max-width: 767px) {
++  .mobile-bottom-nav { border-radius: 22px 22px 0 0; }
++  .product-card { overflow: hidden; }
++  .product-card h3 { min-height: 2.5em; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
++  .product-card img { object-fit: cover; }
++}
++
++@media (max-width: 767px) {
++  .category-icon-grid { display:flex; overflow-x:auto; scroll-snap-type:x proximity; gap:.7rem; padding:.8rem; border:1px solid hsl(var(--border)); border-radius:1.25rem; background:hsl(var(--card)); scrollbar-width:none; }
++  .category-icon-card { flex:0 0 76px; border:0; background:transparent; box-shadow:none; padding:0; gap:.5rem; scroll-snap-align:start; }
++  .category-icon-card > span { width:52px; height:52px; border-radius:50%; }
++  .category-icon-card strong { display:block; width:76px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.64rem; }
++  .category-icon-card-active > span { background:hsl(var(--primary)); color:white; }
++}
+diff --git a/app/layout.tsx b/app/layout.tsx
+index 786a947..1616f88 100644
+--- a/app/layout.tsx
++++ b/app/layout.tsx
+@@ -1,6 +1,7 @@
+ import type { Metadata } from "next";
+ import Script from "next/script";
+ import { Toaster } from "@/components/ui/toaster";
++import { PwaWelcome } from "@/components/layout/pwa-welcome";
+ import { Providers } from "@/components/providers";
+ import { ThemeProvider } from "@/components/theme-provider";
+ import { darkThemeIds, themeIds, themeStorageKey } from "@/lib/themes";
+@@ -109,7 +110,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
+       <body className="font-sans antialiased">
+         <Script id="theme-initializer" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+         <ThemeProvider>
+-          <Providers>{children}</Providers>
++          <Providers>{children}<PwaWelcome /></Providers>
+           <Toaster />
+         </ThemeProvider>
+         <Script
+diff --git a/components/layout/dashboard-shell.tsx b/components/layout/dashboard-shell.tsx
+index 3128da4..6631618 100644
+--- a/components/layout/dashboard-shell.tsx
++++ b/components/layout/dashboard-shell.tsx
+@@ -88,7 +88,8 @@ const adminNavItems: NavItem[] = [
+   { href: "/admin/health", label: "Health", icon: Activity },
+   { href: "/admin/backups", label: "Backups", icon: Archive },
+   { href: "/admin/settings", label: "Settings", icon: Settings },
+-  { href: "/admin/offers", label: "Home offers", icon: Sparkles }
++  { href: "/admin/offers", label: "Home offers", icon: Sparkles },
++  { href: "/admin/account-deletion", label: "Account deletion requests", icon: ShieldCheck }
+ ];
+ 
+ const adminSidebarGroups = [
+@@ -364,7 +365,7 @@ export function DashboardShell({ children, user }: { children: React.ReactNode;
+       </aside>
+ 
+       <div className={sidebarCollapsed ? "transition-[padding] lg:pl-20" : "transition-[padding] lg:pl-72"}>
+-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-3 backdrop-blur sm:px-6">
++        <header className="sticky top-0 z-20 rounded-b-2xl flex h-16 items-center justify-between gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-3 backdrop-blur sm:px-6">
+           <MobilePageMenu workspaceItems={workspaceGroup.items} />
+           <span className="pointer-events-none absolute left-1/2 max-w-[52%] -translate-x-1/2 truncate text-center text-base font-extrabold lg:hidden">{workspaceGroup.items.find((item) => item.href === pathname)?.label || workspaceGroup.title}</span>
+           <div className="hidden min-w-0 lg:block">
+diff --git a/components/layout/mobile-page-menu.tsx b/components/layout/mobile-page-menu.tsx
+index 4359f6f..91eb07a 100644
+--- a/components/layout/mobile-page-menu.tsx
++++ b/components/layout/mobile-page-menu.tsx
+@@ -3,9 +3,9 @@
+ import { useEffect, useState } from "react";
+ import { createPortal } from "react-dom";
+ import Link from "next/link";
+-import { usePathname } from "next/navigation";
++import { usePathname, useRouter } from "next/navigation";
+ import { useSession } from "next-auth/react";
+-import { Award, Bell, BookOpen, BriefcaseBusiness, Building2, ChevronRight, Download, Gift, GraduationCap, Headphones, Home, Image, LayoutDashboard, Lock, Menu, MessageSquare, Newspaper, Palette, ReceiptText, Settings, ShoppingBag, ShoppingCart, Sparkles, UserRound, Users, Wallet, X } from "lucide-react";
++import { ArrowLeft, Award, Bell, BookOpen, BriefcaseBusiness, Building2, ChevronRight, Download, Gift, GraduationCap, Headphones, Home, Image, LayoutDashboard, Lock, Menu, MessageSquare, Newspaper, Palette, ReceiptText, Settings, ShoppingBag, ShoppingCart, Sparkles, UserRound, Users, Wallet, X } from "lucide-react";
+ import { LogoutButton } from "@/components/auth/logout-button";
+ 
+ type Entry = { href: string; label: string; icon?: React.ComponentType<{ className?: string }> };
+@@ -23,13 +23,16 @@ const accountLinks: Entry[] = [
+   { href: "/dashboard/wallet", label: "Wallet", icon: Wallet }, { href: "/dashboard/referrals", label: "Referrals", icon: Gift },
+   { href: "/studio", label: "Creator studio", icon: Sparkles }, { href: "/messages", label: "Messages", icon: MessageSquare },
+   { href: "/notifications", label: "Notifications", icon: Bell }, { href: "/settings", label: "Settings", icon: Settings },
+-  { href: "/profile/settings", label: "Account security", icon: Lock },
++  { href: "/profile/settings", label: "Account security", icon: Lock }, { href: "/delete-account", label: "Delete account", icon: UserRound },
+ ];
+ 
+ export function MobilePageMenu({ workspaceItems = [] }: { workspaceItems?: Entry[] }) {
+   const { data: session } = useSession();
+   const user = session?.user;
+   const pathname = usePathname();
++  const router = useRouter();
++  const primaryPages = ["/", "/courses", "/marketplace", "/jobs", "/profile"];
++  const isPrimaryPage = primaryPages.includes(pathname);
+   const [open, setOpen] = useState(false);
+   useEffect(() => setOpen(false), [pathname]);
+   useEffect(() => {
+@@ -46,7 +49,7 @@ export function MobilePageMenu({ workspaceItems = [] }: { workspaceItems?: Entry
+     </Link>);
+   }
+   return <>
+-    <button type="button" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)} className="grid size-11 shrink-0 place-items-center rounded-xl text-[hsl(var(--foreground))] lg:hidden"><Menu size={26}/></button>
++    <button type="button" aria-label={isPrimaryPage ? "Open menu" : "Go back"} aria-expanded={isPrimaryPage && open} onClick={() => isPrimaryPage ? setOpen(true) : (window.history.length > 1 ? router.back() : router.push("/"))} className="grid size-11 shrink-0 place-items-center rounded-xl text-[hsl(var(--foreground))] lg:hidden">{isPrimaryPage ? <Menu size={26}/> : <ArrowLeft size={24}/>}</button>
+     {open && createPortal(<div className="fixed inset-0 z-[100] bg-black/45" onClick={() => setOpen(false)}>
+       <section role="dialog" aria-modal="true" aria-label="Navigation menu" onClick={(event) => event.stopPropagation()} className="relative flex h-[100dvh] w-full max-w-lg flex-col overflow-hidden bg-[hsl(var(--background))] text-[hsl(var(--foreground))] shadow-2xl">
+         <header className="relative flex h-16 shrink-0 items-center border-b border-[hsl(var(--border))] px-5"><button autoFocus type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="grid size-10 place-items-center"><X size={25}/></button><h2 className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-lg font-extrabold">Menu</h2></header>
+diff --git a/components/layout/public-app-shell.tsx b/components/layout/public-app-shell.tsx
+index ad721fe..3537c86 100644
+--- a/components/layout/public-app-shell.tsx
++++ b/components/layout/public-app-shell.tsx
+@@ -561,7 +561,7 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
+             : "transition-[padding] lg:pl-64"
+         }
+       >
+-        <header className="sticky top-0 z-30 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-4 py-3 backdrop-blur-xl sm:px-6">
++        <header className="sticky top-0 z-30 rounded-b-2xl border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-4 py-3 backdrop-blur-xl sm:px-6">
+           <div className="relative mx-auto flex w-full max-w-[120rem] items-center gap-3">
+             <MobilePageMenu />
+             <span className="mobile-page-heading pointer-events-none absolute left-1/2 max-w-[46%] -translate-x-1/2 truncate text-center text-base font-extrabold text-[hsl(var(--foreground))] lg:hidden">
+diff --git a/components/layout/pwa-welcome.tsx b/components/layout/pwa-welcome.tsx
+new file mode 100644
+index 0000000..cd96135
+--- /dev/null
++++ b/components/layout/pwa-welcome.tsx
+@@ -0,0 +1,71 @@
++"use client";
++
++import { useEffect, useRef, useState } from "react";
++import { ArrowRight, Download, Home, Share, X } from "lucide-react";
++import { usePathname } from "next/navigation";
++import { useSession } from "next-auth/react";
++import Link from "next/link";
++
++type InstallPrompt = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
++const intro = [
++  { title: "Learn new skills", detail: "Build your future with courses and certificates.", image: "/images/offers/mrc-offer-01.webp" },
++  { title: "Discover opportunities", detail: "Find work, talent and creative resources.", image: "/images/offers/mrc-offer-03.webp" },
++  { title: "Create with confidence", detail: "Bring your ideas to life with AI and Studio.", image: "/images/offers/mrc-offer-04.webp" }
++];
++export function PwaWelcome() {
++  const pathname = usePathname();
++  const { status } = useSession();
++  const [phase, setPhase] = useState<"none" | "intro" | "loading" | "install">("none");
++  const [step, setStep] = useState(0);
++  const [apple, setApple] = useState(false);
++  const [guide, setGuide] = useState(false);
++  const prompt = useRef<InstallPrompt | null>(null);
++  const initialized = useRef(false);
++  const standalone = () => window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone;
++  useEffect(() => {
++    const capture = (event: Event) => { event.preventDefault(); prompt.current = event as InstallPrompt; };
++    const installed = () => { setPhase("none"); localStorage.setItem("mrc.install.seen", "yes"); };
++    window.addEventListener("beforeinstallprompt", capture);
++    window.addEventListener("appinstalled", installed);
++    return () => { window.removeEventListener("beforeinstallprompt", capture); window.removeEventListener("appinstalled", installed); };
++  }, []);
++  useEffect(() => {
++    if (initialized.current || status === "loading" || pathname !== "/" || !window.matchMedia("(max-width: 900px)").matches) return;
++    initialized.current = true;
++    setApple(/iPad|iPhone|iPod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
++    const seen = localStorage.getItem("mrc.onboarding.v2");
++    if (!seen && status !== "authenticated") setPhase("intro");
++    else { localStorage.setItem("mrc.onboarding.v2", "yes"); setPhase("loading"); }
++  }, [pathname, status]);
++  useEffect(() => {
++    if (phase !== "loading") return;
++    const timer = setTimeout(() => setPhase(!standalone() && !localStorage.getItem("mrc.install.seen") ? "install" : "none"), 650);
++    return () => clearTimeout(timer);
++  }, [phase]);
++  function finish() { localStorage.setItem("mrc.onboarding.v2", "yes"); setPhase("loading"); }
++  function dismiss() { localStorage.setItem("mrc.install.seen", "yes"); setPhase("none"); }
++  async function install() {
++    if (!prompt.current) { setGuide(true); return; }
++    await prompt.current.prompt();
++    await prompt.current.userChoice;
++    prompt.current = null;
++    dismiss();
++  }
++  if (phase === "none") return null;
++  if (phase === "loading") return <div className="fixed inset-0 z-[150] grid place-items-center bg-[hsl(var(--background))]"><div className="animate-pulse text-center"><img src="/icons/icon.png" alt="MR Creativist" className="mx-auto size-20 rounded-3xl"/><p className="mt-4 font-black">MR Creativist</p></div></div>;
++  if (phase === "intro") return <div className="fixed inset-0 z-[150] flex flex-col overflow-hidden bg-[hsl(var(--background))] p-5 text-[hsl(var(--foreground))]">
++    <button onClick={finish} className="self-end rounded-full px-3 py-2 text-sm font-bold text-[hsl(var(--primary))]">Skip</button>
++    <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-5">
++      <img key={step} src={intro[step].image} alt="" className="max-h-[40dvh] w-full rounded-[28px] object-cover shadow-lg"/>
++      <h1 className="text-center text-3xl font-black tracking-tight">{intro[step].title}</h1><p className="text-center text-sm text-[hsl(var(--muted-foreground))]">{intro[step].detail}</p>
++      <div className="flex gap-2">{intro.map((_, i) => <span key={i} className={i === step ? "h-2 w-8 rounded-full bg-[hsl(var(--primary))]" : "size-2 rounded-full bg-[hsl(var(--border))]"}/>)}</div>
++    </div>
++    {step < 2 ? <button onClick={() => setStep(step + 1)} className="mx-auto flex w-full max-w-md items-center justify-center gap-2 rounded-2xl bg-[hsl(var(--primary))] p-4 font-bold text-white">Continue <ArrowRight size={19}/></button> : <div className="mx-auto grid w-full max-w-md gap-2"><Link href="/register" onClick={finish} className="rounded-2xl bg-[hsl(var(--primary))] p-4 text-center font-bold text-white">Create account</Link><Link href="/login" onClick={finish} className="rounded-2xl border p-3 text-center font-bold">Sign in</Link><button onClick={finish} className="p-2 text-sm font-semibold">Explore as guest</button></div>}
++  </div>;
++  return <div className="fixed inset-0 z-[150] grid items-end bg-black/40 p-3 sm:place-items-center"><section role="dialog" aria-modal="true" aria-label="Install MR Creativist" className="relative mx-auto w-full max-w-md rounded-[26px] bg-[hsl(var(--card))] p-6 text-center shadow-xl">
++    <button className="absolute right-4 top-4" aria-label="Close" onClick={dismiss}><X size={23}/></button><img src="/icons/icon.png" alt="" className="mx-auto size-16 rounded-2xl"/>
++    <h2 className="mt-4 text-xl font-black">{apple ? "Add to your Home Screen" : "Install MR Creativist"}</h2><p className="my-3 text-sm text-[hsl(var(--muted-foreground))]">Access courses, opportunities and chats directly from your device.</p>
++    {(apple || guide) && <div className="mb-4 flex items-center justify-center gap-2 rounded-xl bg-[hsl(var(--muted))] p-3 text-sm">{apple ? <Share size={20}/> : <Home size={20}/>} {apple ? "Tap Share, then Add to Home Screen" : "Open your browser menu and choose Install app"}</div>}
++    <button onClick={apple ? dismiss : () => void install()} className="flex w-full justify-center gap-2 rounded-xl bg-[hsl(var(--primary))] p-3 font-bold text-white"><Download size={19}/>{apple ? "Got it" : "Install app"}</button><button onClick={dismiss} className="mt-3 text-sm font-semibold">Maybe later</button>
++  </section></div>;
++}
+diff --git a/components/platform/ai-tools-gallery-pro.tsx b/components/platform/ai-tools-gallery-pro.tsx
+index 8a191d0..0456953 100644
+--- a/components/platform/ai-tools-gallery-pro.tsx
++++ b/components/platform/ai-tools-gallery-pro.tsx
+@@ -219,6 +219,7 @@ export function AIToolsGalleryPro() {
+   const [inputs, setInputs] = useState<Record<string, string>>({});
+   const [output, setOutput] = useState<AIOutput>({});
+   const [loading, setLoading] = useState(false);
++  const [thread, setThread] = useState<Array<{ role: "user" | "assistant"; text: string }>>([]);
+   const [clientId, setClientId] = useState(() => {
+     if (typeof window === "undefined") return "";
+     const existingClientId = window.localStorage.getItem("mr-creativist-ai-client-id");
+@@ -238,6 +239,8 @@ export function AIToolsGalleryPro() {
+   }
+ 
+   async function handleGenerate() {
++    const chatPrompt = selectedTool.id === "text" ? (inputs.prompt ?? "").trim() : "";
++    if (chatPrompt) setThread((items) => [...items, { role: "user", text: chatPrompt }]);
+     setLoading(true);
+     setOutput({});
+ 
+@@ -278,6 +281,11 @@ export function AIToolsGalleryPro() {
+         window.localStorage.setItem("mr-creativist-ai-conversation-id", data.conversationId);
+       }
+ 
++      if (chatPrompt) {
++        const answer = response.ok ? data.output ?? data.result ?? data.content ?? data : data.error ?? "Generation failed.";
++        setThread((items) => [...items, { role: "assistant", text: typeof answer === "string" ? answer : JSON.stringify(answer, null, 2) }]);
++        setInputs({});
++      }
+       setOutput(response.ok ? data : { error: data.error || "Generation failed" });
+     } catch (error) {
+       setOutput({ error: error instanceof Error ? error.message : "An error occurred" });
+@@ -288,7 +296,13 @@ export function AIToolsGalleryPro() {
+ 
+   return (
+     <div className="ai-native-page min-h-screen bg-[hsl(var(--background))] text-[hsl(var(--foreground))]">
+-      <div className="app-frame grid py-3 lg:grid-cols-[18rem_1fr] lg:py-6">
++      {selectedTool.id === "text" && <section className="flex min-h-[calc(100dvh-130px)] flex-col gap-4 px-4 py-3 lg:hidden">
++        <div className="flex items-center justify-between"><h1 className="text-base font-black">MR Creativist AI</h1><button onClick={() => { setThread([]); setInputs({}); setOutput({}); setConversationId(""); window.localStorage.removeItem("mr-creativist-ai-conversation-id"); }} className="rounded-xl border px-3 py-2 text-xs font-bold">New chat</button></div>
++        <div className="flex gap-2 overflow-x-auto pb-2">{tools.map((tool) => <button key={tool.id} onClick={() => { setSelectedTool(tool); setInputs({}); setOutput({}); }} className={tool.id === selectedTool.id ? "shrink-0 rounded-full bg-blue-600 px-4 py-2 text-xs font-bold text-white" : "shrink-0 rounded-full border px-4 py-2 text-xs font-semibold"}>{tool.name}</button>)}</div>
++        <div className="flex flex-1 flex-col gap-3">{thread.length === 0 ? <div className="flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center"><div className="grid size-16 place-items-center rounded-full bg-blue-600 text-white"><Sparkles size={30}/></div><h2 className="text-2xl font-black">What can we create?</h2>{["Plan a creative project", "Write a professional email", "Explain a topic simply"].map((idea) => <button key={idea} onClick={() => setInputs({ prompt: idea })} className="w-full max-w-sm rounded-2xl border bg-[hsl(var(--card))] p-3 text-sm font-semibold">{idea}</button>)}</div> : thread.map((message, index) => <div key={index} className={message.role === "user" ? "ml-auto max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-blue-600 p-3 text-sm text-white" : "mr-auto max-w-[95%] whitespace-pre-wrap rounded-2xl rounded-bl-sm border bg-[hsl(var(--card))] p-4 text-sm leading-6"}>{message.text}</div>)}{loading && <div className="animate-pulse rounded-2xl border p-3 text-sm">Thinking?</div>}</div>
++        <div className="sticky bottom-16 z-10 flex items-end gap-2 rounded-[26px] border bg-[hsl(var(--card))] p-2 shadow-lg"><textarea aria-label="Ask MR Creativist AI" rows={1} placeholder="Ask anything" value={inputs.prompt ?? ""} onChange={event => setInputs({ prompt: event.target.value })} className="min-h-11 flex-1 resize-none bg-transparent px-3 py-3 text-sm outline-none"/><button aria-label="Send" disabled={loading || !(inputs.prompt ?? "").trim()} onClick={() => void handleGenerate()} className="grid size-11 shrink-0 place-items-center rounded-full bg-blue-600 text-white disabled:opacity-40"><Wand2 size={20}/></button></div>
++      </section>}
++      <div className={cn("app-frame grid py-3 lg:grid-cols-[18rem_1fr] lg:py-6", selectedTool.id === "text" && "hidden lg:grid")}>
+         <aside className="ai-native-tools border-b border-[hsl(var(--border))] bg-[hsl(var(--background))] pb-5 lg:sticky lg:top-20 lg:block lg:h-[calc(100vh-5rem)] lg:border-b-0 lg:border-r lg:pr-4">
+           <div className="flex items-center gap-3 px-1">
+             <div className="flex size-10 items-center justify-center rounded-md bg-[hsl(var(--primary))]/15 text-[hsl(var(--primary))]">
+diff --git a/components/platform/course-detail-experience.tsx b/components/platform/course-detail-experience.tsx
+index 9ee7d4d..0aa289d 100644
+--- a/components/platform/course-detail-experience.tsx
++++ b/components/platform/course-detail-experience.tsx
+@@ -668,7 +668,7 @@ export function CourseDetailExperience({
+                 <Heart
+                   className={`size-4 ${engagement.liked ? "fill-current" : ""}`}
+                 />
+-                {compactCount(engagement.likes)}
++
+               </Button>
+               <Button asChild size="sm" variant="outline">
+                 <Link href={commentHref}>
+@@ -684,12 +684,13 @@ export function CourseDetailExperience({
+               </Button>
+               <Button
+                 type="button"
+-                size="sm"
++                size="icon"
++                aria-label="Share course"
+                 variant="outline"
+                 onClick={() => void shareCourse()}
+               >
+                 <Share2 className="size-4" />
+-                <span className="hidden sm:inline">Share</span>
++                
+                 {engagement.shareCount ? (
+                   <span>{compactCount(engagement.shareCount)}</span>
+                 ) : null}
+@@ -702,7 +703,7 @@ export function CourseDetailExperience({
+                 <Badge className={accessBadgeClass(accessType)}>
+                   {accessText}
+                 </Badge>
+-                {course.status ? <Badge>{course.status}</Badge> : null}
++                
+               </div>
+ 
+               <div className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-start">
+diff --git a/components/platform/earnings-referrals-dashboard.tsx b/components/platform/earnings-referrals-dashboard.tsx
+index ba02a4c..9d3ea7c 100644
+--- a/components/platform/earnings-referrals-dashboard.tsx
++++ b/components/platform/earnings-referrals-dashboard.tsx
+@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
+ import {
+   walletTransferFeeFrw,
+   walletTransferTotalDebitFrw,
++  withdrawalTotalDebitFrw,
+   withdrawalFeeFrw,
+   withdrawalNetFrw
+ } from "@/lib/wallet-fees";
+@@ -386,7 +387,7 @@ export function EarningsReferralsDashboard({
+                       You receive
+                     </span>
+                     <span className="font-semibold">
+-                      {money(withdrawNet, "FRW")}
++                      {money(withdrawNet, "FRW")}<span className="block text-xs">Total debit {money(withdrawalTotalDebitFrw(withdrawAmountNumber), "FRW")}</span>
+                     </span>
+                   </div>
+                   <p className="mt-2 text-xs text-[hsl(var(--muted-foreground))]">
+diff --git a/components/platform/product-detail-experience.tsx b/components/platform/product-detail-experience.tsx
+index f0e73ba..c5efcc2 100644
+--- a/components/platform/product-detail-experience.tsx
++++ b/components/platform/product-detail-experience.tsx
+@@ -3,7 +3,7 @@
+ import { useMemo, useState } from "react";
+ import Link from "next/link";
+ import { useRouter } from "next/navigation";
+-import { ChevronLeft, Heart, MapPin, MessageSquare, Minus, PackageCheck, Phone, Plus, Share2, ShoppingCart, Star, Truck } from "lucide-react";
++import { ChevronLeft, Heart, MapPin, MessageSquare, Minus, PackageCheck, Phone, Plus, Share2, ShoppingCart, Star, Truck, UserRound } from "lucide-react";
+ import { toast } from "sonner";
+ import { Badge } from "@/components/ui/badge";
+ import { Button } from "@/components/ui/button";
+@@ -24,6 +24,7 @@ export function ProductDetailExperience({ initialProduct, recommendations = [] }
+   const [selectedImage, setSelectedImage] = useState(images[0] ?? "");
+   const [quantity, setQuantity] = useState(1);
+   const [saved, setSaved] = useState(false);
++  const [rating, setRating] = useState(Number(product?.rating ?? 0));
+ 
+   if (!product) {
+     return <div className="app-frame py-12 text-center"><PackageCheck className="mx-auto size-10 text-[hsl(var(--primary))]" /><h1 className="mt-3 text-2xl font-black">Product not found</h1><Button asChild className="mt-5"><Link href="/marketplace">Back to marketplace</Link></Button></div>;
+@@ -44,6 +45,15 @@ export function ProductDetailExperience({ initialProduct, recommendations = [] }
+     if (openCheckout) router.push(`${`/marketplace/product/${activeProduct.slug}`}/buy`);
+   }
+ 
++  async function rate(value: number) {
++    try {
++      const response = await fetch("/api/products/" + activeProduct.slug + "/rating", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rating: Math.max(2.5, value) }) });
++      const result = await response.json();
++      if (!response.ok) { toast.error(result.error); return; }
++      setRating(result.rating); toast.success("Rating saved.");
++    } catch { toast.error("Rating could not be saved."); }
++  }
++
+   async function share() {
+     const url = window.location.href;
+     if (navigator.share) await navigator.share({ title: activeProduct.name, url }).catch(() => undefined);
+@@ -66,21 +76,21 @@ export function ProductDetailExperience({ initialProduct, recommendations = [] }
+         </div>
+ 
+         <div className="flex min-w-0 flex-col">
+-          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-black uppercase tracking-wider text-[hsl(var(--primary))]">{product.category}</p><h1 className="mt-1 text-2xl font-black leading-tight sm:text-3xl">{product.name}</h1><p className="mt-1 flex items-center gap-1 text-sm font-bold text-[hsl(var(--muted-foreground))]">Sold by {product.seller}{verifiedCheckout ? <VerifiedMark label="Verified seller" className="size-4" /> : null}</p></div><Button size="icon" variant="outline" onClick={() => void share()} aria-label="Share product"><Share2 className="size-4" /></Button></div>
+-          <div className="mt-3 flex flex-wrap items-center gap-3"><span className="flex items-center gap-1 text-sm font-black"><Star className="size-4 fill-amber-400 text-amber-400" />{Number(product.rating ?? 0).toFixed(1)} <small className="text-[hsl(var(--muted-foreground))]">({product.ratingCount ?? 0} reviews)</small></span><span className={available ? "rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-black text-emerald-600" : "rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-black text-red-500"}>{available ? "In stock" : "Sold out"}</span></div>
++          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-black uppercase tracking-wider text-[hsl(var(--primary))]">{product.category}</p><h1 className="mt-1 text-2xl font-black leading-tight sm:text-3xl">{product.name}</h1><p className="mt-1 flex items-center gap-1 text-sm font-bold text-[hsl(var(--muted-foreground))]"><UserRound className="size-4"/> {product.seller}{verifiedCheckout ? <VerifiedMark label="Verified seller" className="size-4" /> : null}</p></div><Button size="icon" variant="outline" onClick={() => void share()} aria-label="Share product"><Share2 className="size-4" /></Button></div>
++          <div className="mt-3 flex flex-wrap items-center gap-3"><span className="flex items-center gap-1">{[1,2,3,4,5].map((value) => <button key={value} type="button" aria-label={"Rate " + value + " stars"} onClick={() => void rate(value)}><Star className={rating >= value ? "size-5 fill-amber-400 text-amber-400" : "size-5 text-amber-400"}/></button>)}</span><span className={available ? "rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-black text-emerald-600" : "rounded-full bg-red-500/10 px-2.5 py-1 text-xs font-black text-red-500"}>{available ? "In stock" : "Sold out"}</span></div>
+           <PriceDisplay price={product.price} compareAt={product.compareAt} className="mt-3 text-2xl font-black text-[hsl(var(--primary))]" />
+           {product.description ? <p className="mt-3 line-clamp-3 text-sm font-medium leading-6 text-[hsl(var(--muted-foreground))]">{product.description}</p> : null}
+           {tags.length ? <div className="mt-3 flex flex-wrap gap-1.5">{tags.map((tag) => <Badge key={tag}>{tag}</Badge>)}</div> : null}
+ 
+-          <div className="mt-4 grid grid-cols-[7.5rem_1fr_1fr] gap-2">
+-            <div className="grid grid-cols-[2.4rem_1fr_2.4rem] overflow-hidden rounded-lg border border-[hsl(var(--border))]"><button type="button" onClick={() => setQuantity((value) => Math.max(1, value - 1))} className="grid place-items-center"><Minus className="size-4" /></button><span className="grid place-items-center border-x border-[hsl(var(--border))] font-black">{quantity}</span><button type="button" onClick={() => setQuantity((value) => Math.min(Math.max(1, Number(product.stock ?? 1)), value + 1))} className="grid place-items-center"><Plus className="size-4" /></button></div>
++          <div className="mt-4 grid grid-cols-2 gap-2">
++            
+             <Button onClick={() => add(false)} disabled={!available}><ShoppingCart className="size-4" />Add to cart</Button>
+             <Button variant="outline" onClick={() => add(true)} disabled={!available}>Buy now</Button>
+           </div>
+-          <div className="mt-3 grid grid-cols-3 gap-2">
+-            <Button asChild variant="outline"><Link href={messageHref}><MessageSquare className="size-4" />Message</Link></Button>
+-            <Button asChild={Boolean(phone)} variant="outline" disabled={!phone}>{phone ? <a href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer"><WhatsAppIcon className="size-4" />WhatsApp</a> : <span><WhatsAppIcon className="size-4" />WhatsApp</span>}</Button>
+-            <Button asChild={Boolean(phone)} variant="outline" disabled={!phone}>{phone ? <a href={`tel:+${phone}`}><Phone className="size-4" />Call</a> : <span><Phone className="size-4" />Call</span>}</Button>
++          <div className="mt-3 flex items-center justify-center gap-3">
++            <Button asChild size="icon" aria-label="Message seller" variant="outline"><Link href={messageHref}><MessageSquare className="size-4" /></Link></Button>
++            <Button asChild={Boolean(phone)} size="icon" variant="outline" disabled={!phone}>{phone ? <a href={`https://wa.me/${phone}`} target="_blank" rel="noreferrer"><WhatsAppIcon className="size-4" /></a> : <span><WhatsAppIcon className="size-4" /></span>}</Button>
++            <Button asChild={Boolean(phone)} size="icon" variant="outline" disabled={!phone}>{phone ? <a href={`tel:+${phone}`}><Phone className="size-4" /></a> : <span><Phone className="size-4" /></span>}</Button>
+           </div>
+           <div className="mt-auto grid gap-2 border-t border-[hsl(var(--border))] pt-4 text-xs font-bold text-[hsl(var(--muted-foreground))] sm:grid-cols-3">
+             <span className="flex items-center gap-1.5"><Truck className="size-4 text-emerald-600" />{product.deliveryEstimate || product.delivery || "Confirm delivery"}</span>
+diff --git a/components/platform/wallet-workbench.tsx b/components/platform/wallet-workbench.tsx
+index 7954524..ca2695a 100644
+--- a/components/platform/wallet-workbench.tsx
++++ b/components/platform/wallet-workbench.tsx
+@@ -25,6 +25,8 @@ import { publicPaymentErrorMessage } from "@/lib/payment-errors";
+ import {
+   walletTransferFeeFrw,
+   walletTransferTotalDebitFrw,
++  depositFeeFrw,
++  withdrawalTotalDebitFrw,
+   withdrawalFeeFrw,
+   withdrawalNetFrw
+ } from "@/lib/wallet-fees";
+@@ -138,6 +140,7 @@ export function WalletWorkbench({
+   const withdrawalAmountNumber = parseMoney(withdrawAmount);
+   const withdrawalFee = withdrawalFeeFrw(withdrawalAmountNumber);
+   const withdrawalNet = withdrawalNetFrw(withdrawalAmountNumber);
++  const depositPrincipal = parseMoney(depositAmount);
+   const transferAmountNumber = parseMoney(transferAmount);
+   const transferFee = walletTransferFeeFrw(transferAmountNumber);
+   const transferTotal = walletTransferTotalDebitFrw(transferAmountNumber);
+@@ -386,6 +389,7 @@ export function WalletWorkbench({
+                 aria-label="MTN Mobile Money deposit phone"
+               />
+             </div>
++            <div className="rounded-xl border p-3 text-sm">Fee: {displayMoney(depositFeeFrw(depositPrincipal), "FRW")} ? Total: {displayMoney(depositPrincipal + depositFeeFrw(depositPrincipal), "FRW")}</div>
+             <Button
+               className="w-full"
+               disabled={busy === "deposit"}
+@@ -440,7 +444,7 @@ export function WalletWorkbench({
+             <div className="rounded-md border border-[hsl(var(--border))] p-3 text-sm">
+               <div className="flex justify-between gap-3">
+                 <span className="text-[hsl(var(--muted-foreground))]">
+-                  Withdraw fees
++                  Withdrawal fee
+                 </span>
+                 <span className="font-semibold">
+                   {displayMoney(
+@@ -454,7 +458,7 @@ export function WalletWorkbench({
+                   You receive
+                 </span>
+                 <span className="font-semibold">
+-                  {displayMoney(withdrawalNet, "FRW")}
++                  {displayMoney(withdrawalNet, "FRW")}<span className="block text-xs">Total debit {displayMoney(withdrawalTotalDebitFrw(withdrawalAmountNumber), "FRW")}</span>
+                 </span>
+               </div>
+               <p className="mt-2 text-xs text-[hsl(var(--muted-foreground))]">
+diff --git a/components/ui/home-offer-carousel.tsx b/components/ui/home-offer-carousel.tsx
+index c9abcd5..187735d 100644
+--- a/components/ui/home-offer-carousel.tsx
++++ b/components/ui/home-offer-carousel.tsx
+@@ -24,6 +24,6 @@ export function HomeOfferCarousel() {
+       </div>
+       {items.length > 1 && <div className="absolute right-3 bottom-3 flex gap-2"><button aria-label="Previous offer" onClick={() => move(-1)} className="rounded-full bg-black/40 p-2 text-white"><ChevronLeft size={19}/></button><button aria-label="Next offer" onClick={() => move(1)} className="rounded-full bg-black/40 p-2 text-white"><ChevronRight size={19}/></button></div>}
+     </div>
+-    <div className="flex justify-center gap-1.5">{items.map((item, i) => <button key={item.id} aria-label={"Offer "+(i+1)} aria-pressed={index === i} onClick={() => setIndex(i)} className={index === i ? "h-2 w-5 rounded-full bg-blue-600" : "size-2 rounded-full bg-slate-300"} />)}</div>
++
+   </section>;
+ }
+diff --git a/lib/platform-ledger.js b/lib/platform-ledger.js
+index 2a44eb0..0cc764a 100644
+--- a/lib/platform-ledger.js
++++ b/lib/platform-ledger.js
+@@ -22,6 +22,7 @@ import {
+   requestIntouchPayment
+ } from "@/lib/intouchpay";
+ import { fulfillCompletedPayment } from "@/lib/payment-finalization";
++import { connectDatabase } from "@/lib/sql-db";
+ import { connectMongoDB } from "@/lib/mongodb";
+ import Booking from "@/models/Booking";
+ import CertificateCredential from "@/models/CertificateCredential";
+@@ -40,7 +41,8 @@ import WalletTransaction from "@/models/WalletTransaction";
+ import {
+   WALLET_TRANSFER_FEE_RATE,
+   WITHDRAWAL_FIXED_FEE_FRW,
+-  WITHDRAWAL_PERCENT_FEE,
++  depositFeeFrw,
++  withdrawalTotalDebitFrw,
+   walletTransferFeeFrw,
+   walletTransferTotalDebitFrw,
+   withdrawalFeeFrw,
+@@ -65,11 +67,11 @@ const CREDIT_TYPES = new Set([
+ const configuredMaxMomoAmount = env("INTOUCH_MAX_AMOUNT_FRW");
+ const parsedMaxMomoAmount = configuredMaxMomoAmount
+   ? Number(configuredMaxMomoAmount)
+-  : 5_000_000;
++  : Number.MAX_SAFE_INTEGER;
+ const MAX_MOMO_AMOUNT_FRW = Math.max(
+   1,
+   Math.round(
+-    Number.isFinite(parsedMaxMomoAmount) ? parsedMaxMomoAmount : 5_000_000
++    Number.isFinite(parsedMaxMomoAmount) ? parsedMaxMomoAmount : Number.MAX_SAFE_INTEGER
+   )
+ );
+ 
+@@ -829,6 +831,19 @@ export async function getWalletSnapshot(user) {
+ }
+ 
+ export async function handleWalletAction(user, body) {
++  const pool = await connectDatabase();
++  const connection = await pool.getConnection();
++  const lock = "mrc-wallet-" + crypto.createHash("sha256").update(userIdentity(user).email).digest("hex").slice(0, 40);
++  try {
++    const [rows] = await connection.query("SELECT GET_LOCK(?, 10) AS acquired", [lock]);
++    if (Number(rows[0]?.acquired) !== 1) throw new Error("Another wallet transaction is being processed. Try again shortly.");
++    return await handleLockedWalletAction(user, body);
++  } finally {
++    try { await connection.query("SELECT RELEASE_LOCK(?)", [lock]); } finally { connection.release(); }
++  }
++}
++
++async function handleLockedWalletAction(user, body) {
+   await connectMongoDB();
+ 
+   const action = String(body?.action ?? "deposit").toLowerCase();
+@@ -844,7 +859,7 @@ export async function handleWalletAction(user, body) {
+     throw new Error("Enter an amount greater than zero.");
+ 
+   if (action === "transfer") {
+-    amount = assertMomoAmount(amount, "transfer amount");
++    if (!Number.isSafeInteger(amount)) throw new Error("Enter a whole FRW transfer amount.");
+     if (!recipientEmail)
+       throw new Error("Recipient email is required for transfers.");
+     if (recipientEmail === identity.email)
+@@ -860,6 +875,7 @@ export async function handleWalletAction(user, body) {
+     const recipient = await User.findOne({ email: recipientEmail })
+       .select("_id email name role")
+       .lean();
++    if (!recipient) throw new Error("Recipient wallet was not found.");
+     const referenceId = crypto.randomUUID();
+ 
+     const outgoing = await recordWalletTransaction(user, {
+@@ -920,6 +936,8 @@ export async function handleWalletAction(user, body) {
+ 
+   if (action === "deposit") {
+     amount = assertMomoAmount(amount, "deposit amount");
++    const feeAmount = depositFeeFrw(amount);
++    const totalCharge = assertMomoAmount(amount + feeAmount, "deposit total");
+     const mobilePhone = requireMtnMobilePhone(
+       body?.mobilePhone ?? body?.mobile ?? body?.phone ?? "",
+       "Deposit MTN number"
+@@ -940,14 +958,15 @@ export async function handleWalletAction(user, body) {
+       metadata: {
+         provider: "intouchpay",
+         method: "mtn_momo",
+-        action: "requestpayment"
++        action: "requestpayment",
++        feeAmount, totalCharge
+       }
+     });
+ 
+     let providerFailureRecorded = false;
+     try {
+       const response = await requestIntouchPayment({
+-        amount,
++        amount: totalCharge,
+         mobilePhone,
+         requestTransactionId
+       });
+@@ -958,6 +977,7 @@ export async function handleWalletAction(user, body) {
+           provider: "intouchpay",
+           method: "mtn_momo",
+           action: "requestpayment",
++        feeAmount, totalCharge,
+           responseCode: response.code,
+           responseMessage: response.message,
+           response: response.data
+@@ -1013,6 +1033,7 @@ export async function handleWalletAction(user, body) {
+               provider: "intouchpay",
+               method: "mtn_momo",
+               action: "requestpayment",
++        feeAmount, totalCharge,
+               error: message
+             }
+           });
+@@ -1028,9 +1049,11 @@ export async function handleWalletAction(user, body) {
+       body?.mobilePhone ?? body?.mobile ?? body?.phone ?? "",
+       "Withdrawal MTN number"
+     );
+-    if (availableBalance < amount) {
++    if (amount > 10_000_000) throw new Error("Withdrawal pricing above FRW 10,000,000 is awaiting provider confirmation.");
++    const totalDebit = withdrawalTotalDebitFrw(amount);
++    if (availableBalance < totalDebit) {
+       throw new Error(
+-        `Insufficient wallet balance. Available to withdraw: FRW ${Math.round(availableBalance).toLocaleString("en")}.`
++        `Insufficient wallet balance. Balance including fees: FRW ${Math.round(availableBalance).toLocaleString("en")}.`
+       );
+     }
+     const withdrawalSource = String(body?.source ?? "wallet").toLowerCase();
+@@ -1050,20 +1073,20 @@ export async function handleWalletAction(user, body) {
+         0,
+         Number(referralProfile?.unpaidCommission ?? 0)
+       );
+-      if (amount > referralAvailable) {
++      if (totalDebit > referralAvailable) {
+         throw new Error(
+-          `Insufficient referral balance. Available to withdraw: FRW ${Math.round(referralAvailable).toLocaleString("en")}.`
++          `Insufficient referral balance. Balance including fees: FRW ${Math.round(referralAvailable).toLocaleString("en")}.`
+         );
+       }
+     }
+ 
+-    const feeRate = WITHDRAWAL_PERCENT_FEE;
+     const fixedFee = WITHDRAWAL_FIXED_FEE_FRW;
+     const feeAmount = withdrawalFeeFrw(amount);
+     const netAmount = withdrawalNetFrw(amount);
++    const platformFee = feeAmount - fixedFee;
+     if (netAmount <= 0) {
+       throw new Error(
+-        `Withdrawal amount is too low after withdraw fees. Available to withdraw: FRW ${Math.round(availableBalance).toLocaleString("en")}.`
++        `Withdrawal amount is too low after withdraw fees. Balance including fees: FRW ${Math.round(availableBalance).toLocaleString("en")}.`
+       );
+     }
+     const providerBalance = await ensureIntouchBalanceAtLeast(netAmount);
+@@ -1072,7 +1095,7 @@ export async function handleWalletAction(user, body) {
+     const transaction = await recordWalletTransaction(user, {
+       type: "withdrawal",
+       direction: "debit",
+-      amount,
++      amount: totalDebit,
+       currency: "FRW",
+       status: "pending",
+       description:
+@@ -1085,7 +1108,7 @@ export async function handleWalletAction(user, body) {
+         provider: "intouchpay",
+         method: "mtn_momo",
+         action: "requestdeposit",
+-        feeRate,
++        platformFee, totalDebit,
+         fixedFee,
+         feeAmount,
+         netAmount,
+@@ -1109,7 +1132,7 @@ export async function handleWalletAction(user, body) {
+           provider: "intouchpay",
+           method: "mtn_momo",
+           action: "requestdeposit",
+-          feeRate,
++          platformFee, totalDebit,
+           fixedFee,
+           feeAmount,
+           netAmount,
+@@ -1137,7 +1160,7 @@ export async function handleWalletAction(user, body) {
+       if (withdrawalSource === "referral" && referralProfile?._id) {
+         await ReferralProfile.findByIdAndUpdate(referralProfile._id, {
+           $inc: {
+-            unpaidCommission: -amount,
++            unpaidCommission: -totalDebit,
+             paidCommission: amount
+           }
+         });
+@@ -1161,7 +1184,7 @@ export async function handleWalletAction(user, body) {
+             provider: "intouchpay",
+             method: "mtn_momo",
+             action: "requestdeposit",
+-            feeRate,
++            platformFee, totalDebit,
+             fixedFee,
+             feeAmount,
+             netAmount,
+diff --git a/lib/wallet-fees.ts b/lib/wallet-fees.ts
+index 171a4ca..51aca0a 100644
+--- a/lib/wallet-fees.ts
++++ b/lib/wallet-fees.ts
+@@ -1,27 +1,33 @@
+ export const WITHDRAWAL_FIXED_FEE_FRW = 300;
+-export const WITHDRAWAL_PERCENT_FEE = 0.015;
+-export const WALLET_TRANSFER_FEE_RATE = 0.05;
++export const WALLET_TRANSFER_FEE_RATE = 0;
+ 
+-function wholeFrw(value: number) {
+-  return Math.max(0, Math.round(Number.isFinite(value) ? value : 0));
++export function depositFeeFrw(amount: number) {
++  if (!Number.isFinite(amount) || amount <= 0) return 0;
++  if (amount <= 1000) return 15;
++  if (amount <= 10000) return 100;
++  return 100 + 100 * Math.ceil(Math.log10(amount / 10000));
+ }
+ 
+ export function withdrawalFeeFrw(amount: number) {
+-  return wholeFrw(
+-    WITHDRAWAL_FIXED_FEE_FRW + wholeFrw(amount) * WITHDRAWAL_PERCENT_FEE
+-  );
++  if (!Number.isFinite(amount) || amount <= 0 || amount > 10_000_000) return 0;
++  let fee: number;
++  if (amount <= 10_000) fee = 300 + amount * 0.0005;
++  else if (amount <= 100_000) fee = 305 + (amount - 10_000) * (195 / 90_000);
++  else if (amount <= 1_000_000) fee = 500 + (amount - 100_000) * (3500 / 900_000);
++  else fee = 4000 + (amount - 1_000_000) * (2000 / 9_000_000);
++  return Math.ceil(fee);
+ }
+ 
+ export function withdrawalNetFrw(amount: number) {
+-  const gross = wholeFrw(amount);
+-  return Math.max(0, gross - withdrawalFeeFrw(gross));
++  return Number.isFinite(amount) && amount > 0 && amount <= 10_000_000 ? amount : 0;
+ }
+ 
+-export function walletTransferFeeFrw(amount: number) {
+-  return wholeFrw(wholeFrw(amount) * WALLET_TRANSFER_FEE_RATE);
++export function withdrawalTotalDebitFrw(amount: number) {
++  return withdrawalNetFrw(amount) + withdrawalFeeFrw(amount);
+ }
+ 
++export function walletTransferFeeFrw(_amount: number) { return 0; }
++
+ export function walletTransferTotalDebitFrw(amount: number) {
+-  const transferAmount = wholeFrw(amount);
+-  return transferAmount + walletTransferFeeFrw(transferAmount);
++  return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0;
+ }
+diff --git a/mobile/App.tsx b/mobile/App.tsx
+index b100b39..fafacba 100644
+--- a/mobile/App.tsx
++++ b/mobile/App.tsx
+@@ -5,6 +5,8 @@ import { NavigationContainer, getStateFromPath, type LinkingOptions } from "@rea
+ import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+ import { AppState } from "react-native";
+ import { SafeAreaProvider } from "react-native-safe-area-context";
++import { restoreCurrency, useCurrency } from "./src/currency";
++import { apiFetch } from "./src/api/client";
+ import { useCart } from "./src/cart";
+ import { useRestoreLocale } from "./src/localization";
+ import { useAuthStore } from "./src/auth/store";
+@@ -63,6 +65,7 @@ const linking: LinkingOptions<RootStackParamList> = {
+ export default function App() {
+   useRestoreAppearance();
+   useRestoreLocale();
++  useEffect(() => { void restoreCurrency().catch(() => undefined); void apiFetch<{ usdToFrw: number }>("/api/exchange-rate").then(({ usdToFrw }) => { if (usdToFrw > 0) useCurrency.setState({ rate: usdToFrw }); }).catch(() => undefined); }, []);
+   useEffect(() => { void useCart.getState().restore(); }, []);
+   const dark = useIsDark();
+   const accountId = useAuthStore((state) => state.user?.id);
+diff --git a/mobile/app.json b/mobile/app.json
+index 0a93330..66576d3 100644
+--- a/mobile/app.json
++++ b/mobile/app.json
+@@ -2,7 +2,7 @@
+   "expo": {
+     "name": "MR Creativist",
+     "slug": "mr-creativist",
+-    "version": "1.0.3",
++    "version": "1.0.4",
+     "orientation": "default",
+     "icon": "./assets/icon.png",
+     "scheme": "mrcreativist",
+@@ -13,7 +13,7 @@
+     },
+     "android": {
+       "package": "ca.mrcreativist.app",
+-      "versionCode": 4,
++      "versionCode": 5,
+       "adaptiveIcon": {
+         "backgroundColor": "#F5F7FB",
+         "foregroundImage": "./assets/android-icon-foreground.png",
+diff --git a/mobile/package-lock.json b/mobile/package-lock.json
+index 07222b9..44baf61 100644
+--- a/mobile/package-lock.json
++++ b/mobile/package-lock.json
+@@ -1,12 +1,12 @@
+ {
+   "name": "mobile",
+-  "version": "1.0.3",
++  "version": "1.0.4",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "mobile",
+-      "version": "1.0.3",
++      "version": "1.0.4",
+       "dependencies": {
+         "@expo/metro-runtime": "~57.0.19",
+         "@expo/vector-icons": "^15.1.1",
+diff --git a/mobile/package.json b/mobile/package.json
+index e79ed34..46e7623 100644
+--- a/mobile/package.json
++++ b/mobile/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "mobile",
+-  "version": "1.0.3",
++  "version": "1.0.4",
+   "main": "index.ts",
+   "dependencies": {
+     "@expo/metro-runtime": "~57.0.19",
+diff --git a/mobile/src/api/client.ts b/mobile/src/api/client.ts
+index a4293ae..40bfe0b 100644
+--- a/mobile/src/api/client.ts
++++ b/mobile/src/api/client.ts
+@@ -1,3 +1,4 @@
++import { useCurrency } from "../currency";
+ import { Platform } from "react-native";
+ import * as SecureStore from "../storage";
+ import { z } from "zod";
+@@ -117,9 +118,12 @@ export async function collection(path: string) {
+ }
+ 
+ export function catalogPrice(item: CatalogItem) {
+-  if (typeof item.price === "string" && item.price.trim() && !Number.isFinite(Number(item.price))) return item.price;
+   const amount = Number(item.priceAmount ?? item.price);
+-  return Number.isFinite(amount) ? `${item.currency ?? "FRW"} ${amount.toLocaleString()}` : "";
++  if (!Number.isFinite(amount)) return typeof item.price === "string" ? item.price : "";
++  const { currency, rate } = useCurrency.getState();
++  const original = item.currency === "USD" ? "USD" : "FRW";
++  const converted = original === currency ? amount : currency === "FRW" ? amount * rate : amount / rate;
++  return `${currency} ${converted.toLocaleString(undefined, { maximumFractionDigits: currency === "FRW" ? 0 : 2 })}`;
+ }
+ 
+ export function priceInput(value: unknown) {
+diff --git a/mobile/src/components/page-menu.tsx b/mobile/src/components/page-menu.tsx
+index 4c282ec..f3c45bc 100644
+--- a/mobile/src/components/page-menu.tsx
++++ b/mobile/src/components/page-menu.tsx
+@@ -1,4 +1,6 @@
+ import { useState } from "react";
++import { Image } from "expo-image";
++import { API_URL } from "../api/client";
+ import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+ import { SafeAreaView } from "react-native-safe-area-context";
+ import { MaterialCommunityIcons } from "@expo/vector-icons";
+@@ -33,11 +35,11 @@ export function NativePageMenu() {
+             <Text className="text-lg font-extrabold text-mr-ink">Menu</Text><View className="w-7"/>
+           </View>
+           <ScrollView contentContainerClassName="w-full max-w-[650px] self-center px-5 pb-10" showsVerticalScrollIndicator={false}>
+-            <View className="my-4 flex-row items-center gap-4 rounded-2xl bg-mr-primary p-5">
+-              <View className="h-14 w-14 items-center justify-center rounded-full bg-white/20"><MaterialCommunityIcons name="account-circle" size={42} color="white"/></View>
++            <Pressable accessibilityRole="button" accessibilityLabel="Open profile" onPress={() => { setOpen(false); nav.navigate("Tabs", { screen: "Profile" }); }} className="my-4 flex-row items-center gap-4 rounded-2xl bg-mr-primary p-5">
++              <View className="h-14 w-14 items-center justify-center rounded-full bg-white/20">{user?.image ? <Image source={{ uri: user.image.startsWith("/") ? API_URL + user.image : user.image }} style={{ width: 56, height: 56, borderRadius: 28 }} contentFit="cover"/> : <MaterialCommunityIcons name="account-circle" size={42} color="white"/>}</View>
+               <View className="flex-1"><Text className="text-lg font-bold text-white">{user?.name || "MR Creativist"}</Text>{user && <Text numberOfLines={1} className="text-sm text-white">{user.email}</Text>}</View>
+-              <Pressable accessibilityLabel="Open profile" onPress={() => { setOpen(false); user ? nav.navigate("Tabs", { screen: "Profile" }) : nav.navigate("Auth", { mode: "login" }); }}><MaterialCommunityIcons name="chevron-right" size={27} color="white"/></Pressable>
+-            </View>
++              <MaterialCommunityIcons name="chevron-right" size={27} color="white"/>
++            </Pressable>
+             {row("Home", "home-outline", () => nav.navigate("Tabs", { screen: "Home" }))}
+             {row("Courses", "book-open-page-variant-outline", () => nav.navigate("Courses"))}
+             {row("Marketplace", "shopping-outline", () => nav.navigate("Marketplace"))}
+@@ -61,7 +63,6 @@ export function NativePageMenu() {
+               {row("Bookings", "calendar-outline", () => nav.navigate("AccountHistory", { kind: "bookings" }))}
+               {row("Certificates", "certificate-outline", () => nav.navigate("CertificatesWorkbench"))}
+               {row("Downloads", "download-outline", () => nav.navigate("Downloads"))}
+-              {row("Wallet", "wallet-outline", () => nav.navigate("Wallet"))}
+               {row("Referrals", "gift-outline", () => nav.navigate("Referrals"))}
+               {row("Creator dashboard", "view-dashboard-outline", () => nav.navigate("CreatorDashboard"))}
+               {row("Workspaces", "briefcase-account-outline", () => nav.navigate("AccountModes"))}
+diff --git a/mobile/src/components/ui.tsx b/mobile/src/components/ui.tsx
+index 2e616f0..39ec240 100644
+--- a/mobile/src/components/ui.tsx
++++ b/mobile/src/components/ui.tsx
+@@ -27,7 +27,7 @@ import { NativePageMenu } from "./page-menu";
+ import { API_URL } from "../api/client";
+ import { paletteVariables, usePalette } from "../theme";
+ 
+-const screenBody = "w-full max-w-[760px] self-center px-4 pt-5 gap-5";
++const screenBody = "w-full max-w-[760px] self-center px-4 pt-3 gap-4";
+ const cardBase = "rounded-[23px] border border-mr-border bg-mr-surface p-4 gap-3";
+ const pressedStyle: ViewStyle = { opacity: 0.85, transform: [{ scale: 0.99 }] };
+ 
+@@ -65,10 +65,10 @@ export function Screen({ children, scroll = true, refreshControl, contentStyle,
+   const header = isValidElement(items[0]) && items[0].type === AppHeader ? items.shift() : null;
+   return (
+     <View className="flex-1 bg-mr-background" style={vars(paletteVariables(palette))}>
+-      <SafeAreaView edges={["top"]} style={styles.flex}>
++      <SafeAreaView edges={["top"]} style={[styles.flex, { backgroundColor: header ? palette.surface : palette.background }]}>
+         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+           {header}
+-          <Animated.View style={{ flex: 1, opacity, transform: [{ translateY: offset }] }}>
++          <Animated.View style={{ flex: 1, backgroundColor: palette.background, opacity, transform: [{ translateY: offset }] }}>
+           {scroll ? (
+             <ScrollView
+               ref={scrollRef}
+@@ -101,10 +101,10 @@ export function AppHeader({ title, onBack, onSearch, right }: {
+ }) {
+   const palette = usePalette();
+   return (
+-    <View className="z-10 border-b border-mr-border bg-mr-surface px-3 py-2">
++    <View className="z-10 border-b border-mr-border bg-mr-surface px-3 py-2 rounded-b-[20px]">
+       <View className="relative mx-auto h-12 w-full max-w-[760px] flex-row items-center justify-between">
+         <View className="z-10 flex-row items-center gap-1">
+-          <NativePageMenu />
++          {!onBack && <NativePageMenu />}
+           {onBack ? <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} className="h-9 w-9 items-center justify-center"><MaterialCommunityIcons name="arrow-left" color={palette.ink} size={22} /></Pressable> : null}
+         </View>
+         <View pointerEvents="none" className="absolute inset-y-0 left-[94px] right-[94px] items-center justify-center">
+@@ -221,25 +221,30 @@ export function Chip({ label, selected = false, onPress }: { label: string; sele
+ export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+   return (
+     <View className="mt-1 flex-row items-center justify-between gap-3">
+-      <Text accessibilityRole="header" className="flex-shrink text-[22px] font-black tracking-tight text-mr-ink">{title}</Text>
++      <Text accessibilityRole="header" className="flex-shrink text-[17px] font-extrabold tracking-tight text-mr-ink">{title}</Text>
+       {action && onAction ? <Pressable accessibilityRole="button" onPress={onAction} hitSlop={8} className="min-h-11 justify-center"><Text className="text-sm font-bold text-mr-primary">{action}</Text></Pressable> : null}
+     </View>
+   );
+ }
+ 
+-export function Field({ label, error, multiline, className, ...props }: TextInputProps & { label: string; error?: string }) {
++export function Field({ label, error, multiline, className, secureTextEntry, ...props }: TextInputProps & { label: string; error?: string }) {
+   const palette = usePalette();
++  const [visible, setVisible] = useState(false);
+   return (
+     <View className="gap-2">
+       <Text className="text-sm font-bold text-mr-ink">{label}</Text>
+-      <TextInput
++      <View className="relative"><TextInput
+         placeholderTextColor={palette.muted}
+         className={classes("min-h-[50px] rounded-[17px] border bg-mr-surfaceSoft px-4 text-base text-mr-text", error ? "border-mr-danger" : "border-mr-border", multiline && "min-h-[116px] pt-3", className)}
++        secureTextEntry={secureTextEntry && !visible}
++        style={secureTextEntry ? { paddingRight: 50 } : undefined}
+         multiline={multiline}
+         textAlignVertical={multiline ? "top" : "center"}
+         accessibilityLabel={label}
+         {...props}
+       />
++      {secureTextEntry && <Pressable accessibilityRole="button" accessibilityLabel={visible ? "Hide password" : "Show password"} onPress={() => setVisible(!visible)} className="absolute right-2 top-0 h-full w-10 items-center justify-center"><MaterialCommunityIcons name={visible ? "eye-off-outline" : "eye-outline"} size={22} color={palette.muted}/></Pressable>}
++      </View>
+       {error ? <Text accessibilityRole="alert" className="text-xs font-semibold text-mr-danger">{error}</Text> : null}
+     </View>
+   );
+diff --git a/mobile/src/currency.ts b/mobile/src/currency.ts
+new file mode 100644
+index 0000000..fc35a6e
+--- /dev/null
++++ b/mobile/src/currency.ts
+@@ -0,0 +1,12 @@
++import { create } from "zustand";
++import * as storage from "./storage";
++
++export type Currency = "FRW" | "USD";
++export const useCurrency = create<{ currency: Currency; rate: number; setCurrency: (currency: Currency) => void }>((set) => ({
++  currency: "FRW", rate: 1463,
++  setCurrency: (currency) => { set({ currency }); void storage.setItemAsync("mrc.currency", currency).catch(() => undefined); }
++}));
++export async function restoreCurrency() {
++  const currency = await storage.getItemAsync("mrc.currency");
++  if (currency === "FRW" || currency === "USD") useCurrency.setState({ currency });
++}
+diff --git a/mobile/src/navigation/RootNavigator.tsx b/mobile/src/navigation/RootNavigator.tsx
+index 7918e3c..9b5cb18 100644
+--- a/mobile/src/navigation/RootNavigator.tsx
++++ b/mobile/src/navigation/RootNavigator.tsx
+@@ -15,7 +15,7 @@ import { ConversationScreen, MediaViewerScreen, AccountModesScreen, AccountHisto
+ import type { RootStackParamList, TabParamList } from "./types";
+ import { HomeScreen, ExploreHubScreen, LearnTabScreen, MarketTabScreen, WorkTabScreen, CoursePlayerScreen } from "../screens/main";
+ import { CoursesScreen, MarketplaceScreen, JobsScreen, FreelancersScreen, BusinessesScreen, GlobalSearchScreen, CourseDetailScreen, CourseReviewsScreen, ProductDetailScreen, JobDetailScreen, FreelancerProfileScreen, BusinessDetailScreen } from "../screens/catalog";
+-import { ProfileScreen, AuthScreen, VerifyOtpScreen, AIStudioScreen, MessagesScreen, WalletScreen, CreatorDashboardScreen, AdminDashboardScreen, SellerStudioScreen, InstructorStudioScreen, SupportSettingsScreen } from "../screens/profile";
++import { ProfileScreen, AuthScreen, VerifyOtpScreen, AIStudioScreen, MessagesScreen, CreatorDashboardScreen, AdminDashboardScreen, SellerStudioScreen, InstructorStudioScreen, SupportSettingsScreen } from "../screens/profile";
+ import { FreelancerStudioScreen, ContractsScreen, UploadsScreen, ConsultantStudioScreen, ConsultantEditorScreen, FreelancerEditorScreen, GigEditorScreen, JobsStudioScreen, JobEditorScreen } from "../screens/creator";
+ import { InformationScreen, InformationDirectoryScreen, RecoverPasswordScreen, ResetPasswordScreen, ContactScreen, CertificateVerifyScreen, SupportAgentScreen } from "../screens/information";
+ import { ShopsStudioScreen, ShopEditorScreen, CourseManageScreen } from "../screens/studio-management";
+@@ -42,7 +42,7 @@ const tabIcons: Record<keyof TabParamList, { active: keyof typeof MaterialCommun
+ function ModernTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+   const palette = usePalette();
+   const insets = useSafeAreaInsets();
+-  return <View className="border-t border-mr-border bg-mr-surface px-3 pt-2" style={[vars(paletteVariables(palette)), { paddingBottom: Math.max(insets.bottom, 8), elevation: 8, shadowColor: palette.navy, shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: -3 } }]}>
++  return <View className="rounded-t-[22px] border-t border-mr-border bg-mr-surface px-3 pt-2" style={[vars(paletteVariables(palette)), { paddingBottom: Math.max(insets.bottom, 8), elevation: 8, shadowColor: palette.navy, shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: -3 } }]}>
+     <View className="mx-auto w-full max-w-[760px] flex-row items-center justify-around gap-1">
+       {state.routes.map((route, index) => {
+         const focused = state.index === index;
+@@ -100,7 +100,7 @@ export function RootNavigator() {
+     <Stack.Screen name="Cart" component={CartScreen} /><Stack.Screen name="OrderResult" component={OrderResultScreen} /><Stack.Screen name="OrderDetail" component={OrderDetailScreen} />
+     <Stack.Screen name="Marketplace" component={MarketplaceScreen} /><Stack.Screen name="ProductDetail" component={ProductDetailScreen} /><Stack.Screen name="Checkout" component={CheckoutScreen} />
+     <Stack.Screen name="Jobs" component={JobsScreen} /><Stack.Screen name="JobDetail" component={JobDetailScreen} /><Stack.Screen name="Freelancers" component={FreelancersScreen} /><Stack.Screen name="FreelancerProfile" component={FreelancerProfileScreen} /><Stack.Screen name="Businesses" component={BusinessesScreen} /><Stack.Screen name="BusinessDetail" component={BusinessDetailScreen} />
+-    <Stack.Screen name="AIStudio" component={AIStudioScreen} /><Stack.Screen name="Messages" component={MessagesScreen} /><Stack.Screen name="Wallet" component={WalletScreen} />
++    <Stack.Screen name="AIStudio" component={AIStudioScreen} /><Stack.Screen name="Messages" component={MessagesScreen} />
+     <Stack.Screen name="CreatorDashboard" component={CreatorDashboardScreen} /><Stack.Screen name="SellerStudio" component={SellerStudioScreen} /><Stack.Screen name="InstructorStudio" component={InstructorStudioScreen} /><Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} /><Stack.Screen name="AdminOffers" component={AdminOffersScreen} />
+     <Stack.Screen name="VerifyOtp" component={VerifyOtpScreen} />
+     <Stack.Screen name="SupportSettings" component={SupportSettingsScreen} /><Stack.Screen name="Auth" component={AuthScreen} options={{ presentation: "modal" }} />
+diff --git a/mobile/src/navigation/types.ts b/mobile/src/navigation/types.ts
+index 95a997e..fca0d81 100644
+--- a/mobile/src/navigation/types.ts
++++ b/mobile/src/navigation/types.ts
+@@ -7,7 +7,7 @@ export type RootStackParamList = {
+   CoursePreview: { id: string }; CourseCheckout: { id: string }; CoursePlayer: { id: string; lesson?: number }; Marketplace: undefined; ProductDetail: { id: string };
+   Checkout: { id: string } | { items: { productId: string; quantity: number }[]; fromCart?: boolean }; Cart: undefined; OrderDetail: { id: string }; OrderResult: { id: string }; Jobs: undefined; JobDetail: { id: string }; Freelancers: undefined;
+   FreelancerProfile: { id: string }; People: { role: "seller" | "instructor" | "freelancer" | "consultant" }; PublicProfile: { id: string }; Connections: { id: string; kind: "followers" | "following" }; MediaViewer: { uri: string; title?: string }; Businesses: undefined; BusinessDetail: { id: string };
+-  AIStudio: undefined; Messages: undefined; Conversation: { userId: string; name?: string }; Notifications: undefined; AccountModes: undefined; RoleApplication: { role: string }; Downloads: undefined; CertificatesWorkbench: undefined; SupportAgent: undefined; Security: undefined; Referrals: { earnings?: boolean } | undefined; ShopsStudio: undefined; ShopEditor: { id?: string }; CourseManage: { id: string; section: "students" | "analytics" | "quizzes" }; FreelancerStudio: undefined; Contracts: undefined; Uploads: undefined; CourseReviews: { id: string }; ConsultantStudio: undefined; ConsultantEditor: { id?: string }; FreelancerEditor: { id?: string } | undefined; GigEditor: { id?: string }; JobsStudio: undefined; JobEditor: { id?: string }; AccountHistory: { kind: "orders" | "enrollments" | "bookings" | "certificates" }; EditProfile: undefined; Welcome: undefined; Services: undefined; ServiceDetail: { id: string }; Articles: undefined; ArticleDetail: { id: string }; Gigs: undefined; GigDetail: { id: string }; Wallet: undefined; CreatorDashboard: undefined;
++  AIStudio: undefined; Messages: undefined; Conversation: { userId: string; name?: string }; Notifications: undefined; AccountModes: undefined; RoleApplication: { role: string }; Downloads: undefined; CertificatesWorkbench: undefined; SupportAgent: undefined; Security: undefined; Referrals: { earnings?: boolean } | undefined; ShopsStudio: undefined; ShopEditor: { id?: string }; CourseManage: { id: string; section: "students" | "analytics" | "quizzes" }; FreelancerStudio: undefined; Contracts: undefined; Uploads: undefined; CourseReviews: { id: string }; ConsultantStudio: undefined; ConsultantEditor: { id?: string }; FreelancerEditor: { id?: string } | undefined; GigEditor: { id?: string }; JobsStudio: undefined; JobEditor: { id?: string }; AccountHistory: { kind: "orders" | "enrollments" | "bookings" | "certificates" }; EditProfile: undefined; Welcome: undefined; Services: undefined; ServiceDetail: { id: string }; Articles: undefined; ArticleDetail: { id: string }; Gigs: undefined; GigDetail: { id: string }; CreatorDashboard: undefined;
+   SellerStudio: undefined; InstructorStudio: undefined; AdminDashboard: undefined; AdminOffers: undefined; AdminCatalog: { resource: "courses" | "products" | "freelancers" | "jobs" | "shops" | "consulting" | "blogs" | "instructors" | "applications" | "certificates" | "users" }; AdminUser: { id: string }; AdminFinance: { earnings?: boolean } | undefined; BlogEditor: { id?: string };
+   Workspace: { path: string }; WorkspaceDirectory: { role: string }; Information: { path: string }; InformationDirectory: undefined; Contact: undefined; CertificateVerify: { code?: string } | undefined; SupportSettings: undefined; RecoverPassword: undefined; ResetPassword: { token: string }; VerifyOtp: { email?: string; purpose?: "login" | "register" } | undefined; Auth: { mode?: "login" | "register"; referral?: string } | undefined;
+   ProductEditor: { id?: string }; CourseEditor: { id?: string };
+diff --git a/mobile/src/navigation/websiteRoutes.ts b/mobile/src/navigation/websiteRoutes.ts
+index 158e306..db9a04b 100644
+--- a/mobile/src/navigation/websiteRoutes.ts
++++ b/mobile/src/navigation/websiteRoutes.ts
+@@ -298,9 +298,7 @@ const staticRoutes: Record<string, WebsiteTarget> = {
+       "path": "/dashboard/support"
+     }
+   },
+-  "/dashboard/wallet": {
+-    "name": "Wallet"
+-  },
++
+   "/dashboard/wishlist": {
+     "name": "Workspace",
+     "params": {
+diff --git a/mobile/src/screens/account-tools.tsx b/mobile/src/screens/account-tools.tsx
+index e735611..2cf1143 100644
+--- a/mobile/src/screens/account-tools.tsx
++++ b/mobile/src/screens/account-tools.tsx
+@@ -44,13 +44,8 @@ export function ReferralsScreen({ route }: NativeStackScreenProps<RootStackParam
+   const data = result.data;
+   const link = data?.referral.code ? `https://mrcreativist.ca/register?referral=${encodeURIComponent(data.referral.code)}` : "";
+   return <Screen>
+-    <AppHeader title={route.params?.earnings ? "Earnings and payouts" : "Referrals"} subtitle="Track invitations and earnings" onBack={navigation.goBack} />
++    <AppHeader title={"Referrals"} subtitle="Track invitations and earnings" onBack={navigation.goBack} />
+     {!user ? <Card><SectionHeader title="Join the referral program" /><Text className="text-mr-muted">Create an account to receive a referral code and track invitations.</Text><Button title="Create account" onPress={() => navigation.navigate("Auth", { mode: "register" })} /><Button title="Sign in" tone="ghost" onPress={() => navigation.navigate("Auth", { mode: "login" })} /></Card> : result.isLoading || result.error || !data ? <StateView loading={result.isLoading} error={result.error?.message} onRetry={() => void result.refetch()} /> : <>
+-      <Card className="bg-mr-surfaceSoft">
+-        <Text className="text-sm font-bold text-mr-muted">Available balance</Text><Text className="text-3xl font-black text-mr-ink">{data.wallet.currency} {data.wallet.balance.toLocaleString()}</Text>
+-        <View className="flex-row flex-wrap gap-2"><Metric label="Total earned" value={data.wallet.totalEarned.toLocaleString()} icon="cash-multiple" /><Metric label="Withdrawn" value={data.wallet.totalWithdrawn.toLocaleString()} icon="bank-transfer-out" /><Metric label="Pending" value={data.wallet.pendingBalance.toLocaleString()} icon="cash-clock" /></View>
+-        <Button title="Manage wallet" onPress={() => navigation.navigate("Wallet")} />
+-      </Card>
+       <Card className="gap-4 border-0 bg-mr-primary p-5">
+         <Text className="text-sm font-semibold text-white">Your referral code</Text><Text selectable className="text-3xl font-extrabold text-white">{data.referral.code}</Text><Text className="text-sm text-white">{Math.round(data.referral.commissionRate * 100)}% commission rate</Text>
+         <Button title="Share invite link" icon="share-variant-outline" tone="secondary" disabled={!link} onPress={() => void Share.share({ message: link })} />
+@@ -60,7 +55,6 @@ export function ReferralsScreen({ route }: NativeStackScreenProps<RootStackParam
+         <Metric label="Conversions" value={String(data.referral.conversions)} icon="chart-line" />
+         <Metric label="Commission due" value={`USD ${data.referral.unpaidCommission.toLocaleString()}`} icon="cash-clock" />
+       </View>
+-      <Button title="Wallet and payouts" tone="ghost" onPress={() => navigation.navigate("Wallet")} />
+       <SectionHeader title="Invited accounts" />
+       {data.invites.length ? data.invites.map((invite) => <Card key={invite.id}><View className="flex-row items-center justify-between gap-2"><Text className="flex-1 font-extrabold text-mr-ink">{invite.name}</Text><Chip label={invite.accountStatus} /></View><Text className="text-sm capitalize text-mr-muted">{invite.role}</Text></Card>) : <StateView empty="No invited accounts yet." />}
+     </>}
+diff --git a/mobile/src/screens/catalog.tsx b/mobile/src/screens/catalog.tsx
+index 87bdbaa..ad2ae8f 100644
+--- a/mobile/src/screens/catalog.tsx
++++ b/mobile/src/screens/catalog.tsx
+@@ -1,5 +1,6 @@
++import { useCurrency } from "../currency";
+ import { useMemo, useState } from "react";
+-import { Linking, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
++import { Pressable, Linking, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+ import { MaterialCommunityIcons } from "@expo/vector-icons";
+ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+ import { useNavigation } from "@react-navigation/native";
+@@ -27,7 +28,7 @@ function itemTitle(item: CatalogItem) {
+ }
+ 
+ function itemImage(item: CatalogItem) {
+-  return String(item.image ?? item.images?.[0] ?? "");
++  return String(item.image ?? item.images?.[0] ?? item.companyLogo ?? "");
+ }
+ 
+ function itemId(item: CatalogItem) {
+@@ -62,14 +63,15 @@ function ProductCatalogCard({ item, onPress }: { item: CatalogItem; onPress: ()
+   const colors = usePalette();
+   const s = makeStyles(colors);
+   return (
+-    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="w-[48%] p-2.5 gap-2">
++    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="w-[48%] overflow-hidden p-0 gap-0">
+       <View className="relative">
+         <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={s.productThumb} />
+ 
+       </View>
+-      <Text numberOfLines={2} className="text-mr-ink text-[14px] leading-[19px] font-black">{itemTitle(item)}</Text>
+-      <Text className="text-mr-primary font-black text-[15px]">{priceLabel(item) || "View price"}</Text>
++      <View className="px-3 py-2 gap-1"><Text numberOfLines={2} ellipsizeMode="tail" className="h-[38px] text-mr-ink text-[14px] leading-[19px] font-bold">{itemTitle(item)}</Text>
++      <Text className="text-mr-primary font-bold text-[15px]">{priceLabel(item) || "View price"}</Text>
+       <Text numberOfLines={1} className="text-mr-muted text-xs leading-4 font-semibold">★ {item.rating === undefined ? "?" : Number(item.rating).toFixed(1)} · {String(item.location ?? item.category ?? "Online")}</Text>
++    <View className="flex-row items-center gap-1"><MaterialCommunityIcons name="clock-outline" color={colors.muted} size={13}/><Text numberOfLines={1} className="flex-1 text-[10px] text-mr-muted">{String(item.deliveryEstimate ?? item.delivery ?? "Delivery available")}</Text></View></View>
+     </Card>
+   );
+ }
+@@ -80,10 +82,10 @@ function JobCatalogCard({ item, onPress }: { item: CatalogItem; onPress: () => v
+   const closed = String(item.status).toLowerCase() === "closed";
+   return (
+     <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="min-h-[122px] flex-row items-start p-[13px] gap-[11px]">
+-      <View className="w-[42px] h-[42px] rounded-[12px] items-center justify-center bg-mr-surfaceSoft"><MaterialCommunityIcons name="briefcase" size={22} color={colors.primary} /></View>
++      <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={{ width: 76, height: 84, borderRadius: 12 }}/>
+       <View className="flex-1 gap-[4px]">
+         <Text numberOfLines={1} className="text-mr-ink text-[16px] leading-[21px] font-black">{itemTitle(item)}</Text>
+-        <Text numberOfLines={1} className="text-mr-muted text-xs leading-4 font-semibold">{String(item.company ?? "Hiring company")}</Text>
++        <Text numberOfLines={1} className="text-mr-muted text-xs leading-4 font-semibold">{String(item.companyName ?? item.company ?? "Hiring company")}</Text>
+         <View className="flex-row flex-wrap items-center gap-[7px]"><Text className="text-mr-muted text-xs leading-4 font-semibold">⌖ {String(item.location ?? "Remote")}</Text><Text className="text-mr-muted text-xs leading-4 font-semibold">{String(item.type ?? "Full-time")}</Text></View>
+         <Text numberOfLines={1} style={[s.salary, closed && s.closed]}>{closed ? "Applications closed" : String(item.salary ?? "Competitive pay")}</Text>
+       </View>
+@@ -116,6 +118,7 @@ function CatalogCard({ item, kind, onPress }: { item: CatalogItem; kind: Catalog
+ }
+ 
+ export function CatalogScreen({ kind, embedded = false }: { kind: CatalogKind; embedded?: boolean }) {
++  useCurrency();
+   const colors = usePalette();
+   const s = makeStyles(colors);
+   const nav = useNavigation<Nav>();
+@@ -138,7 +141,7 @@ export function CatalogScreen({ kind, embedded = false }: { kind: CatalogKind; e
+     <>
+       <SearchBar value={query} onChangeText={(value) => { setQuery(value); setCategory("All"); }} placeholder={`Search ${spec.title.toLowerCase()}...`} />
+       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
+-        {categories.map((item) => <Chip key={item} label={item} selected={item === category} onPress={() => setCategory(item)} />)}
++        {categories.map((item) => <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: item === category }} onPress={() => setCategory(item)} className="w-[78px] items-center gap-2"><View className={item === category ? "h-14 w-14 rounded-full bg-mr-primary items-center justify-center" : "h-14 w-14 rounded-full bg-mr-surfaceSoft border border-mr-border items-center justify-center"}><MaterialCommunityIcons name={item === "All" ? "view-grid-outline" : kind === "product" ? "shopping-outline" : kind === "course" ? "book-open-variant" : kind === "job" ? "briefcase-outline" : "shape-outline"} size={25} color={item === category ? "white" : colors.primary}/></View><Text numberOfLines={1} ellipsizeMode="tail" className="w-full text-center text-[11px] font-semibold text-mr-ink">{item}</Text></Pressable>)}
+       </ScrollView>
+       {result.isLoading || result.error || items.length === 0 ? (
+         <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} empty={spec.empty} onRetry={() => void result.refetch()} />
+@@ -187,10 +190,23 @@ export function GlobalSearchScreen() {
+   );
+ }
+ 
+-function DetailLayout({ item, kind, onPrimary }: { item: CatalogItem; kind: CatalogKind; onPrimary: () => void }) {
++function DetailLayout({ item, kind, onPrimary, secondary }: { item: CatalogItem; kind: CatalogKind; onPrimary: () => void; secondary?: React.ReactNode }) {
++  useCurrency();
+   const colors = usePalette();
+   const s = makeStyles(colors);
+   const [activeImage, setActiveImage] = useState(0);
++  const [liked, setLiked] = useState(false);
++  const nav = useNavigation<Nav>();
++  const [rating, setRating] = useState(Number(item.rating ?? 0));
++  const [ratingError, setRatingError] = useState("");
++  async function rate(value: number) {
++    if (!useAuthStore.getState().user) { nav.navigate("Auth", { mode: "login" }); return; }
++    try {
++      const path = kind === "course" ? "/api/courses/" + itemId(item) + "/engagement" : "/api/products/" + itemId(item) + "/rating";
++      const response = await apiFetch<{ rating: number }>(path, { method: "POST", body: JSON.stringify({ action: "rate", rating: kind === "product" ? Math.max(2.5, value) : value }) }, true);
++      setRating(response.rating); setRatingError("");
++    } catch (error) { setRatingError(error instanceof Error ? error.message : "Rating could not be saved."); }
++  }
+   const images = Array.from(new Set([itemImage(item), ...(item.images ?? [])].filter(Boolean)));
+   return (
+     <>
+@@ -198,15 +214,23 @@ function DetailLayout({ item, kind, onPrimary }: { item: CatalogItem; kind: Cata
+       {images.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 9 }}>
+         {images.map((uri, index) => <Card key={uri} onPress={() => setActiveImage(index)} className={activeImage === index ? "p-1 border-mr-primary" : "p-1"}><RemoteImage uri={uri} accessibilityLabel={`Image ${index + 1}`} style={{ width: 70, height: 58, borderRadius: 12 }} /></Card>)}
+       </ScrollView> : null}
+-      <View className="gap-3"><Chip label={String(item.status ?? item.category ?? kind)} selected /><Text className="text-mr-ink text-[30px] leading-[36px] font-black tracking-[-0.5px]">{itemTitle(item)}</Text><Text className="text-mr-muted text-[14px] font-semibold">{String(item.instructorName ?? item.instructor ?? item.sellerName ?? item.seller ?? item.company ?? item.location ?? "MR Creativist")}</Text>{priceLabel(item) ? <Text className="text-mr-primary text-[23px] font-black">{priceLabel(item)}</Text> : null}</View>
++      {(kind === "course" || kind === "product") && <View className="flex-row items-center justify-between rounded-xl bg-mr-surface px-2 py-2">
++        <View className="flex-row gap-1">{[1,2,3,4,5].map((star) => <Pressable key={star} accessibilityLabel={"Rate " + star + " stars"} onPress={() => void rate(star)}><MaterialCommunityIcons name={rating >= star ? "star" : rating >= star - 0.5 ? "star-half-full" : "star-outline"} color={colors.warning} size={19}/></Pressable>)}</View>
++        <View className="flex-row items-center gap-3">
++          {kind === "product" && <><Pressable accessibilityLabel="WhatsApp seller" onPress={() => { if (item.sellerPhone) void Linking.openURL("https://wa.me/" + String(item.sellerPhone).replace(/[^0-9]/g, "")); }}><MaterialCommunityIcons name="whatsapp" size={22} color={colors.success}/></Pressable><Pressable accessibilityLabel="Message seller" onPress={() => item.sellerId && nav.navigate("Conversation", { userId: String(item.sellerId), name: String(item.seller ?? "") })}><MaterialCommunityIcons name="message-outline" size={22} color={colors.primary}/></Pressable><Pressable accessibilityLabel="Call seller" onPress={() => { if (item.sellerPhone) void Linking.openURL("tel:" + item.sellerPhone); }}><MaterialCommunityIcons name="phone-outline" size={22} color={colors.primary}/></Pressable></>}
++          <Pressable accessibilityLabel="Share" onPress={() => void Share.share({ message: shareUrl(kind, item) })}><MaterialCommunityIcons name="share-variant-outline" size={22} color={colors.primary}/></Pressable><Pressable accessibilityLabel="Like" accessibilityState={{ selected: liked }} onPress={() => setLiked(!liked)}><MaterialCommunityIcons name={liked ? "heart" : "heart-outline"} size={22} color={liked ? colors.danger : colors.primary}/></Pressable>
++        </View>
++      </View>}
++      {ratingError && <Text className="text-xs text-mr-danger">{ratingError}</Text>}
++      <View className="gap-2">{kind !== "course" && kind !== "product" && <Chip label={String(item.status ?? item.category ?? kind)} selected />}<Text className="text-mr-ink text-[25px] leading-[30px] font-extrabold tracking-[-0.4px]">{itemTitle(item)}</Text><View className="flex-row items-center gap-2"><MaterialCommunityIcons name="account-circle-outline" color={colors.muted} size={22}/><Text className="text-mr-muted text-[13px] font-semibold">{String(item.instructorName ?? item.instructor ?? item.sellerName ?? item.seller ?? item.company ?? item.location ?? "MR Creativist")}</Text></View>{priceLabel(item) ? <Text className="text-mr-primary text-[23px] font-black">{priceLabel(item)}</Text> : null}</View>
+       {(kind === "course" || kind === "product") ? <View className="flex-row gap-2">
+         <View className="flex-1 rounded-[18px] border border-mr-border bg-mr-surface items-center p-3 gap-1"><MaterialCommunityIcons name={kind === "course" ? "book-open-page-variant-outline" : "package-variant-closed"} size={24} color={colors.primary} /><Text className="text-mr-ink font-bold text-xs">{kind === "course" ? String(item.lessonsCount ?? item.modules?.length ?? 0) + " lessons" : String(item.type ?? "Product")}</Text></View>
+         {item.rating !== undefined ? <View className="flex-1 rounded-[18px] border border-mr-border bg-mr-surface items-center p-3 gap-1"><MaterialCommunityIcons name="star-outline" size={24} color={colors.warning} /><Text className="text-mr-ink font-bold text-xs">{Number(item.rating).toFixed(1)} rating</Text></View> : null}
+         <View className="flex-1 rounded-[18px] border border-mr-border bg-mr-surface items-center p-3 gap-1"><MaterialCommunityIcons name={kind === "course" ? "clock-outline" : "shield-check-outline"} size={24} color={colors.primary} /><Text className="text-mr-ink font-bold text-xs text-center">{kind === "course" ? String(item.duration ?? "Self-paced") : "Checkout"}</Text></View>
+       </View> : null}
+       <Card><SectionHeader title={kind === "course" ? "About this course" : "Overview"} /><Text className="text-mr-text text-[15px] leading-[24px]">{String(item.description ?? item.shortDescription ?? "Details will be available soon.")}</Text></Card>
+-      <Button title={kind === "course" ? "Start learning" : kind === "product" ? "Buy now" : kind === "job" ? (String(item.status).toLowerCase() === "closed" ? "Applications closed" : "Apply now") : kind === "freelancer" ? "Message freelancer" : "Contact business"} onPress={onPrimary} disabled={kind === "job" && String(item.status).toLowerCase() === "closed"} />
+-      <Button title="Share" icon="share-variant-outline" tone="ghost" onPress={() => void Share.share({ message: `${itemTitle(item)} — ${shareUrl(kind, item)}` })} />
++      <View className="flex-row items-center gap-2"><View className="flex-1"><Button title={kind === "course" ? "Start learning" : kind === "product" ? "Buy now" : kind === "job" ? (String(item.status).toLowerCase() === "closed" ? "Applications closed" : "Apply now") : kind === "freelancer" ? "Message freelancer" : "Contact business"} onPress={onPrimary} disabled={kind === "job" && String(item.status).toLowerCase() === "closed"} /></View>{secondary && <View className="flex-1">{secondary}</View>}</View>
++      {kind !== "course" && kind !== "product" && <Button title="Share" icon="share-variant-outline" tone="ghost" onPress={() => void Share.share({ message: shareUrl(kind, item) })} /> }
+     </>
+   );
+ }
+@@ -221,7 +245,7 @@ export function CourseDetailScreen({ route, navigation }: NativeStackScreenProps
+   const colors = usePalette();
+   const s = makeStyles(colors);
+   const result = useQuery({ queryKey: ["course", route.params.id], queryFn: () => apiFetch<CatalogItem>(`/api/courses/${encodeURIComponent(route.params.id)}`) });
+-  return <Screen><AppHeader title="Course details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={result.data} kind="course" onPrimary={() => navigation.navigate("CoursePlayer", { id: route.params.id })} /><Button title="Watch course preview" tone="ghost" icon="play-circle-outline" onPress={() => navigation.navigate("CoursePreview", { id: route.params.id })} /><Button title="Reviews and ratings" tone="ghost" onPress={() => navigation.navigate("CourseReviews", { id: route.params.id })} /><SectionHeader title="Curriculum" />{(result.data.modules ?? []).map((module, index) => <Card key={`${module.title}-${index}`}><Text className="text-mr-ink text-[15px] font-black">Module {index + 1}: {module.title}</Text><Text className="text-mr-muted text-xs leading-4 font-semibold">{module.description}</Text>{(module.lessons ?? []).map((lesson, lessonIndex) => <View key={`${lesson.title}-${lessonIndex}`} style={s.lesson}><View className="w-[30px] h-[30px] rounded-[10px] items-center justify-center bg-mr-surfaceSoft"><MaterialCommunityIcons name={lesson.videoUrl ? "play" : "file-document-outline"} size={16} color={colors.primary} /></View><Text className="flex-1 text-mr-text font-bold text-[12px]">{lesson.title}</Text><Text className="text-mr-muted text-xs leading-4 font-semibold">{lesson.durationMinutes ?? 0}m</Text></View>)}</Card>)}</>}</Screen>;
++  return <Screen><AppHeader title="Course details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={result.data} kind="course" onPrimary={() => navigation.navigate("CoursePlayer", { id: route.params.id })} secondary={<Button title="Preview course" tone="ghost" onPress={() => navigation.navigate("CoursePreview", { id: route.params.id })} />} /><SectionHeader title="Curriculum" />{(result.data.modules ?? []).map((module, index) => <Card key={`${module.title}-${index}`}><Text className="text-mr-ink text-[15px] font-black">Module {index + 1}: {module.title}</Text><Text className="text-mr-muted text-xs leading-4 font-semibold">{module.description}</Text>{(module.lessons ?? []).map((lesson, lessonIndex) => <View key={`${lesson.title}-${lessonIndex}`} style={s.lesson}><View className="w-[30px] h-[30px] rounded-[10px] items-center justify-center bg-mr-surfaceSoft"><MaterialCommunityIcons name={lesson.videoUrl ? "play" : "file-document-outline"} size={16} color={colors.primary} /></View><Text className="flex-1 text-mr-text font-bold text-[12px]">{lesson.title}</Text><Text className="text-mr-muted text-xs leading-4 font-semibold">{lesson.durationMinutes ?? 0}m</Text></View>)}</Card>)}</>}</Screen>;
+ }
+ 
+ export function ProductDetailScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "ProductDetail">) {
+@@ -231,7 +255,7 @@ export function ProductDetailScreen({ route, navigation }: NativeStackScreenProp
+   const restoreCart = useCart((state) => state.restore);
+   const add = useMutation({ mutationFn: () => apiFetch("/api/marketplace/cart", { method: "POST", body: JSON.stringify({ productId: String(result.data?.id ?? route.params.id), quantity: 1 }) }), onSuccess: async () => { await restoreCart(); addCart(String(result.data?.id ?? route.params.id)); navigation.navigate("Cart"); } });
+   const result = useQuery({ queryKey: ["product", route.params.id], queryFn: () => apiFetch<CatalogItem>(`/api/products/${encodeURIComponent(route.params.id)}`) });
+-  return <Screen><AppHeader title="Product details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={result.data} kind="product" onPrimary={() => navigation.navigate("Checkout", { id: route.params.id })} /><Button title="Add to cart" icon="cart-plus" tone="ghost" loading={add.isPending} onPress={() => add.mutate()} />{add.error ? <Text className="text-mr-danger">{add.error.message}</Text> : null}{result.data.tools?.length ? <Card><SectionHeader title="What’s included" />{result.data.tools.map((tool) => <View key={tool} style={s.lesson}><MaterialCommunityIcons name="check-circle" size={20} color={colors.success} /><Text className="flex-1 text-mr-text font-bold text-[12px]">{tool}</Text></View>)}</Card> : null}</>}</Screen>;
++  return <Screen><AppHeader title="Product details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={result.data} kind="product" onPrimary={() => navigation.navigate("Checkout", { id: route.params.id })} secondary={<Button title="Add to cart" tone="ghost" loading={add.isPending} onPress={() => add.mutate()} />} />{add.error ? <Text className="text-mr-danger">{add.error.message}</Text> : null}{result.data.tools?.length ? <Card><SectionHeader title="What’s included" />{result.data.tools.map((tool) => <View key={tool} style={s.lesson}><MaterialCommunityIcons name="check-circle" size={20} color={colors.success} /><Text className="flex-1 text-mr-text font-bold text-[12px]">{tool}</Text></View>)}</Card> : null}</>}</Screen>;
+ }
+ 
+ export function JobDetailScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "JobDetail">) {
+@@ -281,7 +305,7 @@ const makeStyles = (colors: Palette) => StyleSheet.create({
+   list: { gap: 10 },
+   productGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+   courseThumb: { width: 116, height: "100%", minHeight: 108, borderRadius: 16, backgroundColor: colors.surfaceSoft },
+-  productThumb: { width: "100%", aspectRatio: 1.1, borderRadius: 17, backgroundColor: colors.surfaceSoft },
++  productThumb: { width: "100%", aspectRatio: 1.1, borderRadius: 0, backgroundColor: colors.surfaceSoft },
+   salary: { color: colors.primary, fontSize: 12, fontWeight: "900" },
+   closed: { color: colors.danger },
+   personImage: { width: 62, height: 62, borderRadius: 16, backgroundColor: colors.surfaceSoft },
+diff --git a/mobile/src/screens/commerce.tsx b/mobile/src/screens/commerce.tsx
+index dc4166c..4ed60eb 100644
+--- a/mobile/src/screens/commerce.tsx
++++ b/mobile/src/screens/commerce.tsx
+@@ -114,7 +114,7 @@ export function CheckoutScreen({ route, navigation }: NativeStackScreenProps<Roo
+       </Card>
+       <Card>
+         <SectionHeader title="Payment method" />
+-        <View className="gap-2">{(["Mobile Money", "PayPal", "Wallet"] as const).map((item) => <Pressable key={item} accessibilityRole="radio" accessibilityState={{ checked: item === provider }} onPress={() => setProvider(item)} className={item === provider ? "rounded-[18px] border border-mr-primary bg-mr-surfaceSoft px-4 py-4 flex-row items-center gap-3" : "rounded-[18px] border border-mr-border bg-mr-surface px-4 py-4 flex-row items-center gap-3"}><MaterialCommunityIcons name={item === "Mobile Money" ? "cellphone-check" : item === "PayPal" ? "credit-card-outline" : "wallet-outline"} color={palette.primary} size={24} /><Text className="flex-1 text-mr-ink font-bold">{item}</Text><MaterialCommunityIcons name={item === provider ? "radiobox-marked" : "radiobox-blank"} size={22} color={item === provider ? palette.primary : palette.muted} /></Pressable>)}</View>
++        <View className="gap-2">{(["Mobile Money", "PayPal"] as const).map((item) => <Pressable key={item} accessibilityRole="radio" accessibilityState={{ checked: item === provider }} onPress={() => setProvider(item)} className={item === provider ? "rounded-[18px] border border-mr-primary bg-mr-surfaceSoft px-4 py-4 flex-row items-center gap-3" : "rounded-[18px] border border-mr-border bg-mr-surface px-4 py-4 flex-row items-center gap-3"}><MaterialCommunityIcons name={item === "Mobile Money" ? "cellphone-check" : "credit-card-outline"} color={palette.primary} size={24} /><Text className="flex-1 text-mr-ink font-bold">{item}</Text><MaterialCommunityIcons name={item === provider ? "radiobox-marked" : "radiobox-blank"} size={22} color={item === provider ? palette.primary : palette.muted} /></Pressable>)}</View>
+         {provider === "Mobile Money" ? <Field label="Mobile Money number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" /> : null}
+       </Card>
+       <Card>
+@@ -162,7 +162,7 @@ type CourseQuote = { id: string; title: string; image?: string; total: number; p
+ export function CourseCheckoutScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "CourseCheckout">) {
+   const user = useAuthStore((state) => state.user);
+   const id = route.params.id;
+-  const [method, setMethod] = useState<"mtn_momo" | "wallet" | "paypal">("mtn_momo");
++  const [method, setMethod] = useState<"mtn_momo" | "paypal">("mtn_momo");
+   const [phone, setPhone] = useState("");
+   const [addressLine1, setAddress] = useState("");
+   const [city, setCity] = useState("");
+@@ -179,7 +179,7 @@ export function CourseCheckoutScreen({ route, navigation }: NativeStackScreenPro
+     {!user ? <Card><SectionHeader title="Sign in to enroll" /><Button title="Sign in" onPress={() => navigation.navigate("Auth", { mode: "login" })} /></Card> : !course ? <StateView loading={quote.isLoading} error={quote.error?.message} onRetry={() => void quote.refetch()} /> : <>
+       <Card><RemoteImage uri={course.image} style={{ width: "100%", aspectRatio: 1.9, borderRadius: 16 }} accessibilityLabel={course.title} /><Text className="text-xl font-black text-mr-ink">{course.title}</Text><Text className="text-3xl font-black text-mr-primary">{formatFrw(course.total)}</Text></Card>
+       {course.enrolled ? <Button title="Start learning" onPress={() => navigation.replace("CoursePlayer", { id })} /> : course.pending ? <Card><SectionHeader title="Payment pending" /><Text className="text-mr-muted">Complete the payment to unlock the course.</Text>{course.pending.approvalUrl ? <Button title="Continue to PayPal" onPress={() => void Linking.openURL(course.pending!.approvalUrl!)} /> : null}<Button title="Refresh enrollment" tone="ghost" loading={quote.isRefetching} onPress={() => void quote.refetch()} /></Card> : ["manual", "subscription"].includes(course.pricingType ?? "") ? <Card><SectionHeader title="Contact support for access" /><Button title="Contact" onPress={() => navigation.navigate("Contact")} /></Card> : <>
+-        {course.total > 0 ? <><Card><SectionHeader title="Payment method" /><View className="flex-row flex-wrap gap-2">{([["mtn_momo", "Mobile Money"], ["wallet", "Wallet"], ["paypal", "PayPal"]] as const).map(([value, label]) => <Chip key={value} label={label} selected={method === value} onPress={() => setMethod(value)} />)}</View>{method === "mtn_momo" ? <Field label="MTN Mobile Money number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" /> : null}</Card><Card><SectionHeader title="Billing address" /><Field label="Street address" value={addressLine1} onChangeText={setAddress} /><Field label="City" value={city} onChangeText={setCity} /><Field label="Country" value={country} onChangeText={setCountry} /></Card></> : null}
++        {course.total > 0 ? <><Card><SectionHeader title="Payment method" /><View className="flex-row flex-wrap gap-2">{([["mtn_momo", "Mobile Money"], ["paypal", "PayPal"]] as const).map(([value, label]) => <Chip key={value} label={label} selected={method === value} onPress={() => setMethod(value)} />)}</View>{method === "mtn_momo" ? <Field label="MTN Mobile Money number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" /> : null}</Card><Card><SectionHeader title="Billing address" /><Field label="Street address" value={addressLine1} onChangeText={setAddress} /><Field label="City" value={city} onChangeText={setCity} /><Field label="Country" value={country} onChangeText={setCountry} /></Card></> : null}
+         {pay.error ? <Text className="text-mr-danger">{pay.error.message}</Text> : null}
+         <Button title={course.total ? `Pay ${formatFrw(course.total)}` : "Enroll for free"} loading={pay.isPending} disabled={course.total > 0 && (!addressLine1.trim() || !city.trim() || !country.trim() || (method === "mtn_momo" && !phone.trim()))} onPress={() => Alert.alert("Confirm enrollment", course.title + " ? " + formatFrw(course.total), [{ text: "Cancel", style: "cancel" }, { text: "Confirm", onPress: () => pay.mutate() }])} />
+       </>}
+diff --git a/mobile/src/screens/main.tsx b/mobile/src/screens/main.tsx
+index eb813c4..b267b8c 100644
+--- a/mobile/src/screens/main.tsx
++++ b/mobile/src/screens/main.tsx
+@@ -1,3 +1,4 @@
++import { useCurrency } from "../currency";
+ import { useEffect, useMemo, useRef, useState } from "react";
+ import { AccessibilityInfo, Alert, Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+ import { LinearGradient } from "expo-linear-gradient";
+@@ -36,7 +37,6 @@ const hubs: Hub[] = [
+   { title: "Creative services", detail: "Find a specialist", icon: "palette-outline", route: "Gigs", color: colors.primary, tint: "#EAF1FF" },
+   { title: "Consulting", detail: "Talk to an expert", icon: "account-tie-outline", route: "Services", color: colors.cyan, tint: "#E2F9FA" },
+   { title: "Articles", detail: "Read updates and insights", icon: "newspaper-variant-outline", route: "Articles", color: colors.purple, tint: "#F0EBFF" },
+-  { title: "Wallet", detail: "Payments and payouts", icon: "wallet", route: "Wallet", color: colors.primary, tint: "#EAF1FF" }
+ ];
+ 
+ function idFor(item: CatalogItem) {
+@@ -100,21 +100,22 @@ function HomeHero() {
+         <View className="flex-row items-center gap-2 rounded-full bg-white px-3 py-2"><Text numberOfLines={1} className="text-[11px] font-bold text-mr-navy">{current.action}</Text><MaterialCommunityIcons name="arrow-right" size={15} color={palette.primary}/></View>
+       </View>
+     </Pressable>
+-    <View className="flex-row items-center justify-center gap-2">{offers.map((offer, i) => <Pressable key={offer.id} accessibilityLabel={offer.title} accessibilityRole="button" accessibilityState={{ selected: current.id === offer.id }} onPress={() => setIndex(i)} className="h-5 justify-center"><View className={current.id === offer.id ? "h-2 w-6 rounded-full bg-mr-primary" : "h-2 w-2 rounded-full bg-mr-border"}/></Pressable>)}</View>
++
+   </View>;
+ }
+ 
+ export function HomeScreen() {
++  useCurrency();
+   const colors = usePalette();
+   const s = makeStyles(colors);
+   const nav = useNavigation<Nav>();
+   const results = useQueries({ queries: [
+-    { queryKey: ["home-courses"], queryFn: () => collection("/api/courses?limit=4"), staleTime: 60_000 },
++    { queryKey: ["home-courses"], queryFn: () => collection("/api/courses?limit=5&sort=popular"), staleTime: 60_000 },
+     { queryKey: ["home-products"], queryFn: () => collection("/api/products?limit=4"), staleTime: 60_000 },
+     { queryKey: ["home-jobs"], queryFn: () => collection("/api/jobs?limit=4"), staleTime: 60_000 }
+   ] });
+   const refreshing = results.some((result) => result.isRefetching);
+-  const firstCourse = results[0].data?.[0];
++  const featuredCourses = results[0].data ?? [];
+ 
+   return (
+     <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => results.forEach((result) => void result.refetch())} tintColor={colors.primary} />}>
+@@ -135,8 +136,8 @@ export function HomeScreen() {
+ 
+       <View className="flex-row gap-3"><View className="flex-1"><Button title="Instructors" tone="ghost" onPress={() => nav.navigate("People", { role: "instructor" })} /></View><View className="flex-1"><Button title="Sellers" tone="ghost" onPress={() => nav.navigate("People", { role: "seller" })} /></View></View>
+       <SectionHeader title="Featured learning" action="See all" onAction={() => nav.navigate("Courses")} />
+-      {results[0].isLoading || results[0].error ? <StateView loading={results[0].isLoading} error={results[0].error?.message} onRetry={() => void results[0].refetch()} /> : firstCourse ? (
+-        <Card onPress={() => nav.navigate("CourseDetail", { id: idFor(firstCourse) })} label={`Open ${titleFor(firstCourse)}`} className="flex-row p-[10px] gap-[12px]">
++      {results[0].isLoading || results[0].error ? <StateView loading={results[0].isLoading} error={results[0].error?.message} onRetry={() => void results[0].refetch()} /> : featuredCourses.length ? featuredCourses.map((firstCourse) => (
++        <Card key={idFor(firstCourse)} onPress={() => nav.navigate("CourseDetail", { id: idFor(firstCourse) })} label={`Open ${titleFor(firstCourse)}`} className="flex-row p-[10px] gap-[12px]">
+           <RemoteImage uri={String(firstCourse.image ?? "")} accessibilityLabel={titleFor(firstCourse)} style={s.continueImage} />
+           <View className="flex-1 justify-center gap-[5px]">
+             <Text numberOfLines={2} className="text-mr-ink text-[14px] leading-[18px] font-black">{titleFor(firstCourse)}</Text>
+@@ -145,7 +146,7 @@ export function HomeScreen() {
+             <View className="flex-row items-center justify-between gap-[10px]"><Text className="text-mr-muted text-[10px] font-bold">Explore course</Text></View>
+           </View>
+         </Card>
+-      ) : <StateView empty="Choose a course and start learning." />}
++      )) : <StateView empty="Choose a course and start learning." />}
+ 
+       <SectionHeader title="Creative resources" action="See all" onAction={() => nav.navigate("Marketplace")} />
+       {results[1].isLoading || results[1].error ? <StateView loading={results[1].isLoading} error={results[1].error?.message} onRetry={() => void results[1].refetch()} /> : null}
+@@ -158,7 +159,7 @@ export function HomeScreen() {
+       {(results[2].data ?? []).slice(0, 3).map((item) => (
+         <Card key={idFor(item)} onPress={() => nav.navigate("JobDetail", { id: idFor(item) })}>
+           <View className="flex-row items-center gap-[11px]">
+-            <View style={[s.quickIcon, { backgroundColor: "#EAF1FF" }]}><MaterialCommunityIcons name="briefcase" size={21} color={colors.primary} /></View>
++            <RemoteImage uri={String(item.companyLogo ?? item.image ?? "")} accessibilityLabel={titleFor(item)} style={{ width: 76, height: 72, borderRadius: 12 }}/>
+             <View className="flex-1 gap-[3px]"><Text numberOfLines={1} className="text-mr-ink font-black text-[14px]">{titleFor(item)}</Text><Text numberOfLines={1} className="text-mr-muted text-[11px] leading-[16px] font-semibold">{String(item.company ?? item.location ?? "Open role")}</Text></View>
+             <MaterialCommunityIcons name="chevron-right" size={21} color={colors.muted} />
+           </View>
+@@ -203,7 +204,7 @@ export function MarketTabScreen() {
+ export function WorkTabScreen() {
+   const s = makeStyles(usePalette());
+   const nav = useNavigation<Nav>();
+-  return <Screen><AppHeader title="Work" subtitle="Find talent and opportunities" onSearch={() => nav.navigate("Search")} /><View className="flex-row flex-wrap gap-[9px]">{hubs.filter((item) => ["Freelancers", "Jobs", "Creative services"].includes(item.title)).map((item) => <Card key={item.title} style={s.quickCard} onPress={() => nav.navigate(item.route as "Jobs")}><MaterialCommunityIcons name={item.icon} size={25} color={item.color} /><Text className="text-mr-ink text-[11px] font-extrabold text-center">{item.title}</Text></Card>)}</View><SectionHeader title="Open jobs" /><CatalogScreen kind="job" embedded /></Screen>;
++  return <Screen><AppHeader title="Work" subtitle="Find talent and opportunities" onSearch={() => nav.navigate("Search")} /><CatalogScreen kind="job" embedded /></Screen>;
+ }
+ 
+ function LessonVideo({ uri, title, onWatch }: { uri: string; title: string; onWatch: (seconds: number, duration: number) => void }) {
+diff --git a/mobile/src/screens/profile.tsx b/mobile/src/screens/profile.tsx
+index 65b44ec..940a751 100644
+--- a/mobile/src/screens/profile.tsx
++++ b/mobile/src/screens/profile.tsx
+@@ -1,16 +1,18 @@
++import { useCurrency } from "../currency";
+ import { adminCatalogLabels } from "./admin";
+ import { useState } from "react";
+-import { Alert, Linking, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
++import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+ import { LinearGradient } from "expo-linear-gradient";
++import { Image } from "expo-image";
+ import { MaterialCommunityIcons } from "@expo/vector-icons";
+ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+ import { useNavigation } from "@react-navigation/native";
+ import type { NativeStackNavigationProp, NativeStackScreenProps } from "@react-navigation/native-stack";
+-import { apiFetch, register, verifyRegistration, type CatalogItem } from "../api/client";
++import { apiFetch, register, verifyRegistration, saveTokens, userSchema, type CatalogItem } from "../api/client";
+ import { useAuthStore } from "../auth/store";
+ import { AppHeader, Button, Card, Chip, Field, Metric, SearchBar, RemoteImage, Screen, SectionHeader, StateView } from "../components/ui";
+ import { colors, usePalette, useAppearanceStore, type Palette } from "../theme";
+-import { withdrawalNetFrw, walletTransferTotalDebitFrw } from "../../../lib/wallet-fees";
++
+ 
+ import { useLocale, useCopy, type Locale, localeLabels } from "../localization";
+ import type { RootStackParamList } from "../navigation/types";
+@@ -19,7 +21,6 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
+ type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
+ 
+ const profileLinks: Array<{ title: string; detail: string; icon: IconName; route: keyof RootStackParamList; color: string; tint: string }> = [
+-  { title: "My wallet", detail: "Balance, payments and payouts", icon: "wallet-outline", route: "Wallet", color: colors.cyan, tint: "#E3F9FC" },
+   { title: "Messages", detail: "Conversations and replies", icon: "message-text-outline", route: "Messages", color: colors.primary, tint: "#EAF1FF" },
+   { title: "MR Creativist AI", detail: "Create, assist and automate", icon: "creation-outline", route: "AIStudio", color: colors.pink, tint: "#FFE9F1" },
+   { title: "Help & settings", detail: "Support, privacy and preferences", icon: "cog-outline", route: "SupportSettings", color: colors.success, tint: "#E5F8F0" }
+@@ -57,11 +58,11 @@ export function ProfileScreen() {
+   if (!user) {
+     return (
+       <Screen>
+-        <AppHeader title="My profile" subtitle="Account, wallet and growth" onSearch={() => nav.navigate("Search")} />
++        <AppHeader title="My profile" subtitle="Account and growth" onSearch={() => nav.navigate("Search")} />
+         <Card className="items-center py-[26px] gap-[12px]">
+           <View className="w-[64px] h-[64px] rounded-[20px] items-center justify-center bg-mr-surfaceSoft"><MaterialCommunityIcons name="account-outline" size={34} color={colors.primary} /></View>
+           <Text className="text-mr-ink text-[21px] font-black tracking-[-0.35px]">Your workspace is ready</Text>
+-          <Text className="text-mr-muted text-center leading-[20px] text-[13px]">Sign in to resume courses, message people, manage listings and view wallet activity.</Text>
++          <Text className="text-mr-muted text-center leading-[20px] text-[13px]">Sign in to resume courses, message people, manage listings.</Text>
+           <Button title="Sign in" onPress={() => nav.navigate("Auth", { mode: "login" })} />
+           <Button title="Create account" tone="ghost" onPress={() => nav.navigate("Auth", { mode: "register" })} />
+           <Button title="Help and information" tone="ghost" onPress={() => nav.navigate("InformationDirectory")} />
+@@ -97,6 +98,9 @@ export function ProfileScreen() {
+       <MenuRow title="Account mode" detail={user.role} icon="account-switch-outline" onPress={() => nav.navigate("AccountModes")} />
+       <MenuRow title="Personal information" detail="Manage your profile" icon="account-edit-outline" onPress={() => nav.navigate("EditProfile")} />
+       <MenuRow title="Notifications" icon="bell-outline" onPress={() => nav.navigate("Notifications")} />
++      <MenuRow title="Privacy policy" icon="shield-check-outline" onPress={() => void Linking.openURL("https://mrcreativist.ca/privacy")}/>
++      <MenuRow title="Terms and conditions" icon="file-document-outline" onPress={() => void Linking.openURL("https://mrcreativist.ca/terms")}/>
++      <MenuRow title="Delete account" icon="account-remove-outline" color={colors.danger} onPress={() => void Linking.openURL("https://mrcreativist.ca/delete-account")}/>
+       {user.role === "admin" ? <MenuRow title="Admin dashboard" detail="Platform operations and moderation" icon="shield-crown-outline" color={colors.primary} tint="#EAF1FF" onPress={() => nav.navigate("AdminDashboard")} /> : null}
+       <SectionHeader title="Your activity" />
+       <MenuRow title="Downloads" icon="download-outline" onPress={() => nav.navigate("Downloads")} />
+@@ -126,6 +130,25 @@ export function AuthScreen({ route, navigation }: NativeStackScreenProps<RootSta
+   const [password, setPassword] = useState("");
+   const [busy, setBusy] = useState(false);
+   const [message, setMessage] = useState("");
++  async function googleSignIn() {
++    setBusy(true); setMessage("");
++    try {
++      const request = await apiFetch<{ id: string; secret: string }>("/api/mobile/auth/google", { method: "POST", body: JSON.stringify({ action: "start" }) });
++      await Linking.openURL("https://mrcreativist.ca/mobile-google?id=" + request.id);
++      for (let attempt = 0; attempt < 100; attempt++) {
++        await new Promise((resolve) => setTimeout(resolve, 3000));
++        const response = await apiFetch<{ pending?: boolean; accessToken?: string; refreshToken?: string; user?: unknown }>("/api/mobile/auth/google", { method: "POST", body: JSON.stringify({ action: "poll", ...request }) });
++        if (response.accessToken && response.refreshToken && response.user) {
++          await saveTokens(response.accessToken, response.refreshToken);
++          useAuthStore.getState().setUser(userSchema.parse(response.user));
++          navigation.reset({ index: 0, routes: [{ name: "Tabs" }] });
++          return;
++        }
++      }
++      setMessage("Google sign-in expired. Please try again.");
++    } catch (error) { setMessage(error instanceof Error ? error.message : "Google sign-in could not finish."); }
++    finally { setBusy(false); }
++  }
+   async function submit() {
+     setBusy(true);
+     setMessage("");
+@@ -142,19 +165,19 @@ export function AuthScreen({ route, navigation }: NativeStackScreenProps<RootSta
+     } catch (error) { setMessage(error instanceof Error ? error.message : "Please try again."); }
+     finally { setBusy(false); }
+   }
+-  return <Screen>
+-    <AppHeader title={mode === "login" ? "Welcome back" : "Create account"} subtitle="Secure MR Creativist access" onBack={navigation.goBack} />
+-    <Card className="gap-4"><View className="h-16 w-16 rounded-[20px] items-center justify-center bg-mr-surfaceSoft"><MaterialCommunityIcons name="shield-lock-outline" size={32} color={colors.primary} /></View>
+-      <Text className="text-mr-muted text-base">{mode === "login" ? "Continue learning, working and growing." : "Join creators, learners and businesses."}</Text>
++  return <Screen scroll={false} contentClassName="justify-center gap-3 px-5 pt-2">
++    <View className="items-center gap-2"><View className="h-14 w-14 items-center justify-center rounded-2xl bg-mr-primary"><MaterialCommunityIcons name="creation" size={30} color="white"/></View><Text className="text-[27px] font-black text-mr-ink">{mode === "login" ? "Welcome back" : "Create account"}</Text></View>
++    <Card className="gap-2 p-4">
++      <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" disabled={busy} onPress={() => void googleSignIn()} className="h-11 flex-row items-center justify-center gap-3 rounded-xl border border-mr-border bg-mr-surface"><Image source={require("../../assets/google.png")} style={{ width: 22, height: 22 }} contentFit="contain"/><Text className="text-sm font-bold text-mr-ink">Continue with Google</Text></Pressable>
+       {mode === "register" ? <Field label="Full name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" /> : null}
+       <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === "login" ? "current-password" : "new-password"} />
+-      {mode === "register" ? <Field label="Referral code (optional)" value={referral} onChangeText={setReferral} autoCapitalize="characters" /> : null}
++      {mode === "register" && route.params?.referral ? <Field label="Referral code" value={referral} onChangeText={setReferral} autoCapitalize="characters" /> : null}
+       {message || authError ? <Text accessibilityRole="alert" className="text-mr-danger font-semibold">{message || authError}</Text> : null}
+       <Button title={mode === "login" ? "Sign in" : "Create account"} onPress={() => void submit()} loading={busy || authBusy} disabled={!email.includes("@") || !password || (mode === "register" && name.trim().length < 2)} />
+-      <Button title={mode === "login" ? "Create a new account" : "I already have an account"} tone="ghost" onPress={() => { setMode(mode === "login" ? "register" : "login"); setMessage(""); }} />
++      <Button title={mode === "login" ? "Create a new account" : "I already have an account"} compact tone="ghost" onPress={() => { setMode(mode === "login" ? "register" : "login"); setMessage(""); }} />
+     </Card>
+-    {mode === "login" ? <Button title="Forgot password?" tone="ghost" onPress={() => navigation.navigate("RecoverPassword")} /> : null}
++    {mode === "login" ? <Button title="Forgot password?" compact tone="ghost" onPress={() => navigation.navigate("RecoverPassword")} /> : null}
+   </Screen>;
+ }
+ 
+@@ -219,14 +242,13 @@ export function AIStudioScreen() {
+   }
+   return <Screen followContent={messages.length > 0} footer={<View className="gap-2">
+     {generation.error ? <Text className="text-mr-danger text-sm">{generation.error.message}</Text> : null}
+-    <Field label={selected.title} placeholder="Ask or describe what you want to create" value={prompt} onChangeText={setPrompt} maxLength={selected.path === "image" ? 1000 : 2000} />
+-    <Button title={selected.path === "text" ? "Send" : "Generate"} icon="send-outline" onPress={() => send(prompt)} disabled={prompt.trim().length < 3} loading={generation.isPending} />
++    <View className="flex-row items-center gap-2 rounded-[26px] border border-mr-border bg-mr-surfaceSoft px-3 py-2"><MaterialCommunityIcons name="creation" size={22} color={colors.primary}/><View className="flex-1"><TextInput accessibilityLabel="Ask MR Creativist AI" placeholder="Ask anything" placeholderTextColor={colors.muted} multiline maxLength={selected.path === "image" ? 1000 : 2000} value={prompt} onChangeText={setPrompt} className="min-h-11 max-h-24 text-sm text-mr-ink"/></View><Pressable accessibilityLabel="Send message" accessibilityRole="button" disabled={prompt.trim().length < 3 || generation.isPending} onPress={() => send(prompt)} className="h-11 w-11 rounded-full bg-mr-primary items-center justify-center"><MaterialCommunityIcons name="arrow-up" size={24} color="white"/></Pressable></View>
+   </View>}>
+-    <AppHeader title="MR Creativist AI" onBack={nav.goBack} right={<Button compact title="New chat" tone="ghost" disabled={generation.isPending} onPress={newChat} />} />
++    <AppHeader title="MR Creativist AI" onBack={nav.goBack} right={<Pressable accessibilityLabel="New chat" onPress={newChat} disabled={generation.isPending} className="h-11 w-11 rounded-xl items-center justify-center bg-mr-surfaceSoft"><MaterialCommunityIcons name="square-edit-outline" size={22} color={colors.primary}/></Pressable>} />
+     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{aiTools.map((tool) => <Chip key={tool.path} label={tool.title} selected={selected.path === tool.path} onPress={() => { if (!generation.isPending) { setSelected(tool); newChat(); } }} />)}</ScrollView>
+-    {messages.length === 0 ? <Card className="items-center gap-4 py-7"><View className="h-20 w-20 rounded-[28px] bg-mr-primary items-center justify-center"><MaterialCommunityIcons name={selected.icon} size={38} color="white" /></View><Text className="text-2xl text-center font-black text-mr-ink">{selected.title}</Text><Text className="text-center text-mr-muted">{selected.detail}</Text>
++    {messages.length === 0 ? <View className="items-center gap-4 py-8"><View className="h-20 w-20 rounded-full bg-mr-primary items-center justify-center"><MaterialCommunityIcons name={selected.icon} size={38} color="white" /></View><Text className="text-2xl text-center font-black text-mr-ink">{selected.title}</Text><Text className="text-center text-mr-muted">{selected.detail}</Text>
+       {selected.path === "text" ? <View className="w-full gap-2">{["Help me plan a creative project", "Write a professional email", "Explain a topic simply"].map((idea) => <Button key={idea} title={idea} tone="ghost" onPress={() => send(idea)} />)}</View> : null}
+-    </Card> : messages.map((message, index) => <View key={index} className={message.role === "user" ? "self-end max-w-[86%] rounded-[22px] rounded-br-md bg-mr-primary px-4 py-3" : "self-start w-full max-w-[95%] rounded-[22px] rounded-bl-md border border-mr-border bg-mr-surface p-4 gap-2"}>
++    </View> : messages.map((message, index) => <View key={index} className={message.role === "user" ? "self-end max-w-[86%] rounded-[22px] rounded-br-md bg-mr-primary px-4 py-3" : "self-start w-full max-w-[95%] rounded-[22px] rounded-bl-md border border-mr-border bg-mr-surface p-4 gap-2"}>
+       {message.role === "assistant" ? <View className="flex-row items-center gap-2"><MaterialCommunityIcons name="creation" color={colors.primary} size={19} /><Text className="text-xs font-bold text-mr-primary">MR Creativist AI</Text></View> : null}
+       {message.image ? <RemoteImage uri={message.image} accessibilityLabel="Generated image" style={{ width: "100%", aspectRatio: 1, borderRadius: 15 }} /> : null}
+       <Text selectable className={message.role === "user" ? "text-white text-[15px] leading-6" : "text-mr-text text-[15px] leading-6"}>{message.text}</Text>
+@@ -263,53 +285,6 @@ export function MessagesScreen() {
+   );
+ }
+ 
+-type WalletPayload = { available?: number; pending?: number; balance?: number; pendingBalance?: number; currency?: string; transactions?: Array<{ id?: string; _id?: string; type?: string; description?: string; amount?: number; status?: string }> };
+-
+-export function WalletScreen() {
+-  const colors = usePalette();
+-  const s = makeStyles(colors);
+-  const nav = useNavigation<Nav>();
+-  const user = useAuthStore((state) => state.user);
+-  const result = useQuery({ queryKey: ["mobile-wallet"], enabled: Boolean(user), queryFn: () => apiFetch<WalletPayload>("/api/mobile/wallet", {}, true) });
+-  const data = result.data;
+-  const [action, setAction] = useState<"deposit" | "withdraw" | "transfer" | null>(null);
+-  const [amount, setAmount] = useState("");
+-  const [recipient, setRecipient] = useState("");
+-  const [phone, setPhone] = useState("");
+-  const client = useQueryClient();
+-  const operation = useMutation({
+-    mutationFn: () => apiFetch("/api/mobile/wallet", { method: "POST", body: JSON.stringify({ action, amount: Number(amount), currency: "FRW", mobilePhone: phone, recipientEmail: recipient, paymentMethod: "intouch_mtn_momo" }) }, true),
+-    onSuccess: () => {
+-      setAction(null); setAmount(""); setRecipient(""); setPhone("");
+-      void client.invalidateQueries({ queryKey: ["mobile-wallet"] });
+-      Alert.alert("Request submitted", "Check your transaction history for the verified status.");
+-    }
+-  });
+-  const amountValid = Number.isInteger(Number(amount)) && Number(amount) > 0;
+-  const paymentDetail = !amountValid ? "" : action === "withdraw" ? `Estimated received: FRW ${withdrawalNetFrw(Number(amount)).toLocaleString()}` : action === "transfer" ? `Total debit including fee: FRW ${walletTransferTotalDebitFrw(Number(amount)).toLocaleString()}` : `Deposit: FRW ${Number(amount).toLocaleString()}`;
+-
+-  return (
+-    <Screen refreshControl={<RefreshControl refreshing={result.isRefetching} onRefresh={() => void result.refetch()} tintColor={colors.primary} />}>
+-      <AppHeader title="Wallet" subtitle="Balances, payments and payouts" onBack={nav.goBack} />
+-      {!user ? <ProtectedCard nav={nav} /> : result.isLoading || result.error || !data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : (
+-        <>
+-          <LinearGradient colors={[colors.navy, colors.primary, colors.secondary]} style={s.balance}><Text className="text-[#DCE8FF] font-bold text-[12px]">Available balance</Text><Text className="text-white text-[30px] font-black">{data.currency ?? "FRW"} {Number(data.available ?? data.balance ?? 0).toLocaleString()}</Text><Text className="text-[#DCE8FF] text-[12px]">Pending: {data.currency ?? "FRW"} {Number(data.pending ?? data.pendingBalance ?? 0).toLocaleString()}</Text></LinearGradient>
+-          <View className="flex-row justify-between gap-[7px]">{(["deposit", "withdraw", "transfer"] as const).map((item) => <Chip key={item} label={item[0].toUpperCase() + item.slice(1)} selected={action === item} onPress={() => { setAction(item); operation.reset(); }} />)}</View>
+-          {action ? <Card><SectionHeader title={action === "deposit" ? "Deposit funds" : action === "withdraw" ? "Withdraw funds" : "Transfer funds"} />
+-            <Field label="Amount in FRW" value={amount} onChangeText={setAmount} keyboardType="number-pad" editable={!operation.isPending} />
+-            {action === "transfer" ? <Field label="Recipient email" autoCapitalize="none" keyboardType="email-address" value={recipient} onChangeText={setRecipient} editable={!operation.isPending} /> : <Field label="MTN Mobile Money number" keyboardType="phone-pad" value={phone} onChangeText={setPhone} editable={!operation.isPending} />}
+-            {amountValid ? <Text className="text-mr-muted text-[11px] leading-[15px] font-semibold">{paymentDetail}</Text> : null}
+-            {operation.error ? <Text accessibilityRole="alert" className="text-mr-danger font-semibold leading-[19px]">{operation.error.message}</Text> : null}
+-            <Button title="Review and submit" disabled={!amountValid || !(action === "transfer" ? recipient.includes("@") : phone.trim()) || (action === "withdraw" && withdrawalNetFrw(Number(amount)) <= 0)} loading={operation.isPending} onPress={() => Alert.alert("Confirm transaction", paymentDetail, [{ text: "Cancel", style: "cancel" }, { text: "Submit", onPress: () => operation.mutate() }])} />
+-          </Card> : null}
+-          <SectionHeader title="Transactions" />
+-          {data.transactions?.length ? data.transactions.map((tx) => <Card key={String(tx.id ?? tx._id)} style={s.menuCard}><View style={[s.menuIcon, { backgroundColor: Number(tx.amount) >= 0 ? "#E5F8F0" : colors.surfaceSoft }]}><MaterialCommunityIcons name={Number(tx.amount) >= 0 ? "arrow-down-left" : "arrow-up-right"} size={21} color={Number(tx.amount) >= 0 ? colors.success : colors.navy} /></View><View className="flex-1 gap-[3px]"><Text className="text-mr-ink text-[14px] font-black">{tx.description ?? tx.type ?? "Transaction"}</Text><Text className="text-mr-muted text-[11px] leading-[15px] font-semibold">{tx.status ?? "pending"}</Text></View><Text style={[s.amount, Number(tx.amount) >= 0 && s.positive]}>{Number(tx.amount) >= 0 ? "+" : ""}{Number(tx.amount ?? 0).toLocaleString()}</Text></Card>) : <StateView empty="No wallet activity yet." />}
+-        </>
+-      )}
+-    </Screen>
+-  );
+-}
+-
+ function ProtectedCard({ nav }: { nav: Nav }) {
+   const colors = usePalette();
+   const s = makeStyles(colors);
+@@ -385,6 +360,7 @@ export function SupportSettingsScreen() {
+   const copy = useCopy();
+   const appearance = useAppearanceStore((state) => state.appearance);
+   const setAppearance = useAppearanceStore((state) => state.setAppearance);
++  const { currency, setCurrency } = useCurrency();
+   return (
+     <Screen>
+       <AppHeader title={copy.settings} subtitle="Support, privacy and preferences" onBack={nav.goBack} />
+@@ -395,6 +371,7 @@ export function SupportSettingsScreen() {
+       <MenuRow title="Support tickets" icon="ticket-confirmation-outline" onPress={() => nav.navigate("Workspace", { path: "/dashboard/support" })} />
+       <MenuRow title="Contact MR Creativist" icon="email-outline" onPress={() => nav.navigate("Contact")} />
+       <SectionHeader title="Preferences" />
++      <Card><SectionHeader title="Currency"/><View className="flex-row gap-2">{(["FRW", "USD"] as const).map((item) => <Chip key={item} label={item} selected={currency === item} onPress={() => setCurrency(item)}/>)}</View></Card>
+       <Card><SectionHeader title={copy.language} /><View className="flex-row flex-wrap gap-[8px]">{(Object.keys(localeLabels) as Locale[]).map((item) => <Chip key={item} label={localeLabels[item]} selected={locale === item} onPress={() => setLocale(item)} />)}</View></Card>
+       <Card><SectionHeader title={copy.appearance} /><View className="flex-row flex-wrap gap-[8px]">{(["system", "light", "dark"] as const).map((item) => <Chip key={item} label={item} selected={appearance === item} onPress={() => setAppearance(item)} />)}</View></Card>
+       <MenuRow title="Notifications" icon="bell-outline" onPress={() => nav.navigate("Notifications")} />
+diff --git a/models/AccountDeletionRequest.js b/models/AccountDeletionRequest.js
+new file mode 100644
+index 0000000..1332014
+--- /dev/null
++++ b/models/AccountDeletionRequest.js
+@@ -0,0 +1,2 @@
++import { createSqlModel } from "@/lib/sql-model";
++export default createSqlModel("AccountDeletionRequest", "accountdeletionrequests");
+diff --git a/models/MobileGoogleRequest.js b/models/MobileGoogleRequest.js
+new file mode 100644
+index 0000000..272c379
+--- /dev/null
++++ b/models/MobileGoogleRequest.js
+@@ -0,0 +1,2 @@
++import { createSqlModel } from "@/lib/sql-model";
++export default createSqlModel("MobileGoogleRequest", "mobilegooglerequests");
+diff --git a/models/ProductRating.js b/models/ProductRating.js
+new file mode 100644
+index 0000000..cd003e6
+--- /dev/null
++++ b/models/ProductRating.js
+@@ -0,0 +1,2 @@
++import { createSqlModel } from "@/lib/sql-model";
++export default createSqlModel("ProductRating", "productratings");

@@ -2,7 +2,7 @@
   "expo": {
     "name": "MR Creativist",
     "slug": "mr-creativist",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "mrcreativist",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "ca.mrcreativist.app",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#F5F7FB",
         "foregroundImage": "./assets/android-icon-foreground.png",

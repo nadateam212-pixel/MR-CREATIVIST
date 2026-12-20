@@ -44,13 +44,8 @@ export function ReferralsScreen({ route }: NativeStackScreenProps<RootStackParam
   const data = result.data;
   const link = data?.referral.code ? `https://mrcreativist.ca/register?referral=${encodeURIComponent(data.referral.code)}` : "";
   return <Screen>
-    <AppHeader title={route.params?.earnings ? "Earnings and payouts" : "Referrals"} subtitle="Track invitations and earnings" onBack={navigation.goBack} />
+    <AppHeader title={"Referrals"} subtitle="Track invitations and earnings" onBack={navigation.goBack} />
     {!user ? <Card><SectionHeader title="Join the referral program" /><Text className="text-mr-muted">Create an account to receive a referral code and track invitations.</Text><Button title="Create account" onPress={() => navigation.navigate("Auth", { mode: "register" })} /><Button title="Sign in" tone="ghost" onPress={() => navigation.navigate("Auth", { mode: "login" })} /></Card> : result.isLoading || result.error || !data ? <StateView loading={result.isLoading} error={result.error?.message} onRetry={() => void result.refetch()} /> : <>
-      <Card className="bg-mr-surfaceSoft">
-        <Text className="text-sm font-bold text-mr-muted">Available balance</Text><Text className="text-3xl font-black text-mr-ink">{data.wallet.currency} {data.wallet.balance.toLocaleString()}</Text>
-        <View className="flex-row flex-wrap gap-2"><Metric label="Total earned" value={data.wallet.totalEarned.toLocaleString()} icon="cash-multiple" /><Metric label="Withdrawn" value={data.wallet.totalWithdrawn.toLocaleString()} icon="bank-transfer-out" /><Metric label="Pending" value={data.wallet.pendingBalance.toLocaleString()} icon="cash-clock" /></View>
-        <Button title="Manage wallet" onPress={() => navigation.navigate("Wallet")} />
-      </Card>
       <Card className="gap-4 border-0 bg-mr-primary p-5">
         <Text className="text-sm font-semibold text-white">Your referral code</Text><Text selectable className="text-3xl font-extrabold text-white">{data.referral.code}</Text><Text className="text-sm text-white">{Math.round(data.referral.commissionRate * 100)}% commission rate</Text>
         <Button title="Share invite link" icon="share-variant-outline" tone="secondary" disabled={!link} onPress={() => void Share.share({ message: link })} />
@@ -60,7 +55,6 @@ export function ReferralsScreen({ route }: NativeStackScreenProps<RootStackParam
         <Metric label="Conversions" value={String(data.referral.conversions)} icon="chart-line" />
         <Metric label="Commission due" value={`USD ${data.referral.unpaidCommission.toLocaleString()}`} icon="cash-clock" />
       </View>
-      <Button title="Wallet and payouts" tone="ghost" onPress={() => navigation.navigate("Wallet")} />
       <SectionHeader title="Invited accounts" />
       {data.invites.length ? data.invites.map((invite) => <Card key={invite.id}><View className="flex-row items-center justify-between gap-2"><Text className="flex-1 font-extrabold text-mr-ink">{invite.name}</Text><Chip label={invite.accountStatus} /></View><Text className="text-sm capitalize text-mr-muted">{invite.role}</Text></Card>) : <StateView empty="No invited accounts yet." />}
     </>}

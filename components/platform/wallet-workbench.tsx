@@ -25,6 +25,8 @@ import { publicPaymentErrorMessage } from "@/lib/payment-errors";
 import {
   walletTransferFeeFrw,
   walletTransferTotalDebitFrw,
+  depositFeeFrw,
+  withdrawalTotalDebitFrw,
   withdrawalFeeFrw,
   withdrawalNetFrw
 } from "@/lib/wallet-fees";
@@ -138,6 +140,7 @@ export function WalletWorkbench({
   const withdrawalAmountNumber = parseMoney(withdrawAmount);
   const withdrawalFee = withdrawalFeeFrw(withdrawalAmountNumber);
   const withdrawalNet = withdrawalNetFrw(withdrawalAmountNumber);
+  const depositPrincipal = parseMoney(depositAmount);
   const transferAmountNumber = parseMoney(transferAmount);
   const transferFee = walletTransferFeeFrw(transferAmountNumber);
   const transferTotal = walletTransferTotalDebitFrw(transferAmountNumber);
@@ -386,6 +389,7 @@ export function WalletWorkbench({
                 aria-label="MTN Mobile Money deposit phone"
               />
             </div>
+            <div className="rounded-xl border p-3 text-sm">Fee: {displayMoney(depositFeeFrw(depositPrincipal), "FRW")} ? Total: {displayMoney(depositPrincipal + depositFeeFrw(depositPrincipal), "FRW")}</div>
             <Button
               className="w-full"
               disabled={busy === "deposit"}
@@ -440,7 +444,7 @@ export function WalletWorkbench({
             <div className="rounded-md border border-[hsl(var(--border))] p-3 text-sm">
               <div className="flex justify-between gap-3">
                 <span className="text-[hsl(var(--muted-foreground))]">
-                  Withdraw fees
+                  Withdrawal fee
                 </span>
                 <span className="font-semibold">
                   {displayMoney(
@@ -454,7 +458,7 @@ export function WalletWorkbench({
                   You receive
                 </span>
                 <span className="font-semibold">
-                  {displayMoney(withdrawalNet, "FRW")}
+                  {displayMoney(withdrawalNet, "FRW")}<span className="block text-xs">Total debit {displayMoney(withdrawalTotalDebitFrw(withdrawalAmountNumber), "FRW")}</span>
                 </span>
               </div>
               <p className="mt-2 text-xs text-[hsl(var(--muted-foreground))]">

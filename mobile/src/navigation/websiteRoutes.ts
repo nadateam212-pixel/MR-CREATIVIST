@@ -298,9 +298,7 @@ const staticRoutes: Record<string, WebsiteTarget> = {
       "path": "/dashboard/support"
     }
   },
-  "/dashboard/wallet": {
-    "name": "Wallet"
-  },
+
   "/dashboard/wishlist": {
     "name": "Workspace",
     "params": {

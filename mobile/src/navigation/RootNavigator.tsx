@@ -15,7 +15,7 @@ import { ConversationScreen, MediaViewerScreen, AccountModesScreen, AccountHisto
 import type { RootStackParamList, TabParamList } from "./types";
 import { HomeScreen, ExploreHubScreen, LearnTabScreen, MarketTabScreen, WorkTabScreen, CoursePlayerScreen } from "../screens/main";
 import { CoursesScreen, MarketplaceScreen, JobsScreen, FreelancersScreen, BusinessesScreen, GlobalSearchScreen, CourseDetailScreen, CourseReviewsScreen, ProductDetailScreen, JobDetailScreen, FreelancerProfileScreen, BusinessDetailScreen } from "../screens/catalog";
-import { ProfileScreen, AuthScreen, VerifyOtpScreen, AIStudioScreen, MessagesScreen, WalletScreen, CreatorDashboardScreen, AdminDashboardScreen, SellerStudioScreen, InstructorStudioScreen, SupportSettingsScreen } from "../screens/profile";
+import { ProfileScreen, AuthScreen, VerifyOtpScreen, AIStudioScreen, MessagesScreen, CreatorDashboardScreen, AdminDashboardScreen, SellerStudioScreen, InstructorStudioScreen, SupportSettingsScreen } from "../screens/profile";
 import { FreelancerStudioScreen, ContractsScreen, UploadsScreen, ConsultantStudioScreen, ConsultantEditorScreen, FreelancerEditorScreen, GigEditorScreen, JobsStudioScreen, JobEditorScreen } from "../screens/creator";
 import { InformationScreen, InformationDirectoryScreen, RecoverPasswordScreen, ResetPasswordScreen, ContactScreen, CertificateVerifyScreen, SupportAgentScreen } from "../screens/information";
 import { ShopsStudioScreen, ShopEditorScreen, CourseManageScreen } from "../screens/studio-management";
@@ -42,7 +42,7 @@ const tabIcons: Record<keyof TabParamList, { active: keyof typeof MaterialCommun
 function ModernTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
-  return <View className="border-t border-mr-border bg-mr-surface px-3 pt-2" style={[vars(paletteVariables(palette)), { paddingBottom: Math.max(insets.bottom, 8), elevation: 8, shadowColor: palette.navy, shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: -3 } }]}>
+  return <View className="rounded-t-[22px] border-t border-mr-border bg-mr-surface px-3 pt-2" style={[vars(paletteVariables(palette)), { paddingBottom: Math.max(insets.bottom, 8), elevation: 8, shadowColor: palette.navy, shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: -3 } }]}>
     <View className="mx-auto w-full max-w-[760px] flex-row items-center justify-around gap-1">
       {state.routes.map((route, index) => {
         const focused = state.index === index;
@@ -100,7 +100,7 @@ export function RootNavigator() {
     <Stack.Screen name="Cart" component={CartScreen} /><Stack.Screen name="OrderResult" component={OrderResultScreen} /><Stack.Screen name="OrderDetail" component={OrderDetailScreen} />
     <Stack.Screen name="Marketplace" component={MarketplaceScreen} /><Stack.Screen name="ProductDetail" component={ProductDetailScreen} /><Stack.Screen name="Checkout" component={CheckoutScreen} />
     <Stack.Screen name="Jobs" component={JobsScreen} /><Stack.Screen name="JobDetail" component={JobDetailScreen} /><Stack.Screen name="Freelancers" component={FreelancersScreen} /><Stack.Screen name="FreelancerProfile" component={FreelancerProfileScreen} /><Stack.Screen name="Businesses" component={BusinessesScreen} /><Stack.Screen name="BusinessDetail" component={BusinessDetailScreen} />
-    <Stack.Screen name="AIStudio" component={AIStudioScreen} /><Stack.Screen name="Messages" component={MessagesScreen} /><Stack.Screen name="Wallet" component={WalletScreen} />
+    <Stack.Screen name="AIStudio" component={AIStudioScreen} /><Stack.Screen name="Messages" component={MessagesScreen} />
     <Stack.Screen name="CreatorDashboard" component={CreatorDashboardScreen} /><Stack.Screen name="SellerStudio" component={SellerStudioScreen} /><Stack.Screen name="InstructorStudio" component={InstructorStudioScreen} /><Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} /><Stack.Screen name="AdminOffers" component={AdminOffersScreen} />
     <Stack.Screen name="VerifyOtp" component={VerifyOtpScreen} />
     <Stack.Screen name="SupportSettings" component={SupportSettingsScreen} /><Stack.Screen name="Auth" component={AuthScreen} options={{ presentation: "modal" }} />

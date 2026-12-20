@@ -1,3 +1,4 @@
+import { useCurrency } from "../currency";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
@@ -36,7 +37,6 @@ const hubs: Hub[] = [
   { title: "Creative services", detail: "Find a specialist", icon: "palette-outline", route: "Gigs", color: colors.primary, tint: "#EAF1FF" },
   { title: "Consulting", detail: "Talk to an expert", icon: "account-tie-outline", route: "Services", color: colors.cyan, tint: "#E2F9FA" },
   { title: "Articles", detail: "Read updates and insights", icon: "newspaper-variant-outline", route: "Articles", color: colors.purple, tint: "#F0EBFF" },
-  { title: "Wallet", detail: "Payments and payouts", icon: "wallet", route: "Wallet", color: colors.primary, tint: "#EAF1FF" }
 ];
 
 function idFor(item: CatalogItem) {
@@ -100,21 +100,22 @@ function HomeHero() {
         <View className="flex-row items-center gap-2 rounded-full bg-white px-3 py-2"><Text numberOfLines={1} className="text-[11px] font-bold text-mr-navy">{current.action}</Text><MaterialCommunityIcons name="arrow-right" size={15} color={palette.primary}/></View>
       </View>
     </Pressable>
-    <View className="flex-row items-center justify-center gap-2">{offers.map((offer, i) => <Pressable key={offer.id} accessibilityLabel={offer.title} accessibilityRole="button" accessibilityState={{ selected: current.id === offer.id }} onPress={() => setIndex(i)} className="h-5 justify-center"><View className={current.id === offer.id ? "h-2 w-6 rounded-full bg-mr-primary" : "h-2 w-2 rounded-full bg-mr-border"}/></Pressable>)}</View>
+
   </View>;
 }
 
 export function HomeScreen() {
+  useCurrency();
   const colors = usePalette();
   const s = makeStyles(colors);
   const nav = useNavigation<Nav>();
   const results = useQueries({ queries: [
-    { queryKey: ["home-courses"], queryFn: () => collection("/api/courses?limit=4"), staleTime: 60_000 },
+    { queryKey: ["home-courses"], queryFn: () => collection("/api/courses?limit=5&sort=popular"), staleTime: 60_000 },
     { queryKey: ["home-products"], queryFn: () => collection("/api/products?limit=4"), staleTime: 60_000 },
     { queryKey: ["home-jobs"], queryFn: () => collection("/api/jobs?limit=4"), staleTime: 60_000 }
   ] });
   const refreshing = results.some((result) => result.isRefetching);
-  const firstCourse = results[0].data?.[0];
+  const featuredCourses = results[0].data ?? [];
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => results.forEach((result) => void result.refetch())} tintColor={colors.primary} />}>
@@ -135,8 +136,8 @@ export function HomeScreen() {
 
       <View className="flex-row gap-3"><View className="flex-1"><Button title="Instructors" tone="ghost" onPress={() => nav.navigate("People", { role: "instructor" })} /></View><View className="flex-1"><Button title="Sellers" tone="ghost" onPress={() => nav.navigate("People", { role: "seller" })} /></View></View>
       <SectionHeader title="Featured learning" action="See all" onAction={() => nav.navigate("Courses")} />
-      {results[0].isLoading || results[0].error ? <StateView loading={results[0].isLoading} error={results[0].error?.message} onRetry={() => void results[0].refetch()} /> : firstCourse ? (
-        <Card onPress={() => nav.navigate("CourseDetail", { id: idFor(firstCourse) })} label={`Open ${titleFor(firstCourse)}`} className="flex-row p-[10px] gap-[12px]">
+      {results[0].isLoading || results[0].error ? <StateView loading={results[0].isLoading} error={results[0].error?.message} onRetry={() => void results[0].refetch()} /> : featuredCourses.length ? featuredCourses.map((firstCourse) => (
+        <Card key={idFor(firstCourse)} onPress={() => nav.navigate("CourseDetail", { id: idFor(firstCourse) })} label={`Open ${titleFor(firstCourse)}`} className="flex-row p-[10px] gap-[12px]">
           <RemoteImage uri={String(firstCourse.image ?? "")} accessibilityLabel={titleFor(firstCourse)} style={s.continueImage} />
           <View className="flex-1 justify-center gap-[5px]">
             <Text numberOfLines={2} className="text-mr-ink text-[14px] leading-[18px] font-black">{titleFor(firstCourse)}</Text>
@@ -145,7 +146,7 @@ export function HomeScreen() {
             <View className="flex-row items-center justify-between gap-[10px]"><Text className="text-mr-muted text-[10px] font-bold">Explore course</Text></View>
           </View>
         </Card>
-      ) : <StateView empty="Choose a course and start learning." />}
+      )) : <StateView empty="Choose a course and start learning." />}
 
       <SectionHeader title="Creative resources" action="See all" onAction={() => nav.navigate("Marketplace")} />
       {results[1].isLoading || results[1].error ? <StateView loading={results[1].isLoading} error={results[1].error?.message} onRetry={() => void results[1].refetch()} /> : null}
@@ -158,7 +159,7 @@ export function HomeScreen() {
       {(results[2].data ?? []).slice(0, 3).map((item) => (
         <Card key={idFor(item)} onPress={() => nav.navigate("JobDetail", { id: idFor(item) })}>
           <View className="flex-row items-center gap-[11px]">
-            <View style={[s.quickIcon, { backgroundColor: "#EAF1FF" }]}><MaterialCommunityIcons name="briefcase" size={21} color={colors.primary} /></View>
+            <RemoteImage uri={String(item.companyLogo ?? item.image ?? "")} accessibilityLabel={titleFor(item)} style={{ width: 76, height: 72, borderRadius: 12 }}/>
             <View className="flex-1 gap-[3px]"><Text numberOfLines={1} className="text-mr-ink font-black text-[14px]">{titleFor(item)}</Text><Text numberOfLines={1} className="text-mr-muted text-[11px] leading-[16px] font-semibold">{String(item.company ?? item.location ?? "Open role")}</Text></View>
             <MaterialCommunityIcons name="chevron-right" size={21} color={colors.muted} />
           </View>
@@ -203,7 +204,7 @@ export function MarketTabScreen() {
 export function WorkTabScreen() {
   const s = makeStyles(usePalette());
   const nav = useNavigation<Nav>();
-  return <Screen><AppHeader title="Work" subtitle="Find talent and opportunities" onSearch={() => nav.navigate("Search")} /><View className="flex-row flex-wrap gap-[9px]">{hubs.filter((item) => ["Freelancers", "Jobs", "Creative services"].includes(item.title)).map((item) => <Card key={item.title} style={s.quickCard} onPress={() => nav.navigate(item.route as "Jobs")}><MaterialCommunityIcons name={item.icon} size={25} color={item.color} /><Text className="text-mr-ink text-[11px] font-extrabold text-center">{item.title}</Text></Card>)}</View><SectionHeader title="Open jobs" /><CatalogScreen kind="job" embedded /></Screen>;
+  return <Screen><AppHeader title="Work" subtitle="Find talent and opportunities" onSearch={() => nav.navigate("Search")} /><CatalogScreen kind="job" embedded /></Screen>;
 }
 
 function LessonVideo({ uri, title, onWatch }: { uri: string; title: string; onWatch: (seconds: number, duration: number) => void }) {

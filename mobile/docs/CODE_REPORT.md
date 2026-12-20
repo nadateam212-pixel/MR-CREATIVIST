@@ -256,3 +256,13 @@ This report tracks the edited source and backend files for MR Creativist. The fu
 - DirectAdmin production package build completed and the new release was uploaded to /home/mrcreati/domains/mrcreativist.ca/releases/mrcreativist-mobile-1.0.3-20261220T151728Z. The service continued serving the old release, so the active path was restored pending a targeted service reload.
 - Both configured GitHub remotes returned Repository not found when pushed.
 - No automated app tests were run by request.
+
+## Batch 7 ? mobile UI, PWA and Play Console preparation
+
+- Redesigned native home, catalog, details, headers, AI composer, authentication, currency settings, and account navigation. Removed native wallet access and checkout wallet selection.
+- Added PWA first-use onboarding, install guidance, mobile menu/back navigation, compact category circles and AI conversation view.
+- Implemented published/popular course sorting, persistent product rating endpoint, mobile Firebase-backed browser sign-in approval, and revised wallet fee formulas with account locking.
+- Added public privacy, terms and account-deletion pages and admin deletion-request queue.
+- Production wallet reset was explicitly authorized and completed: 138 ledger records deleted and 54 referral account balances reset; zero wallet transactions remained.
+- Created dedicated non-admin Play reviewer account, whose access depends on the updated backend activation. Private credentials are stored outside Git. Updated Android launch and splash icon artwork.
+- See [CODE_DIFF_BATCH_7.patch](CODE_DIFF_BATCH_7.patch) for exact text changes.

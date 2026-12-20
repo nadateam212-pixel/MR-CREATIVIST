@@ -668,7 +668,7 @@ export function CourseDetailExperience({
                 <Heart
                   className={`size-4 ${engagement.liked ? "fill-current" : ""}`}
                 />
-                {compactCount(engagement.likes)}
+
               </Button>
               <Button asChild size="sm" variant="outline">
                 <Link href={commentHref}>
@@ -684,12 +684,13 @@ export function CourseDetailExperience({
               </Button>
               <Button
                 type="button"
-                size="sm"
+                size="icon"
+                aria-label="Share course"
                 variant="outline"
                 onClick={() => void shareCourse()}
               >
                 <Share2 className="size-4" />
-                <span className="hidden sm:inline">Share</span>
+                
                 {engagement.shareCount ? (
                   <span>{compactCount(engagement.shareCount)}</span>
                 ) : null}
@@ -702,7 +703,7 @@ export function CourseDetailExperience({
                 <Badge className={accessBadgeClass(accessType)}>
                   {accessText}
                 </Badge>
-                {course.status ? <Badge>{course.status}</Badge> : null}
+                
               </div>
 
               <div className="grid gap-4 lg:grid-cols-[1fr_auto] lg:items-start">

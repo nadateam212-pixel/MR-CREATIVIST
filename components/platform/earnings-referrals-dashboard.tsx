@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import {
   walletTransferFeeFrw,
   walletTransferTotalDebitFrw,
+  withdrawalTotalDebitFrw,
   withdrawalFeeFrw,
   withdrawalNetFrw
 } from "@/lib/wallet-fees";
@@ -386,7 +387,7 @@ export function EarningsReferralsDashboard({
                       You receive
                     </span>
                     <span className="font-semibold">
-                      {money(withdrawNet, "FRW")}
+                      {money(withdrawNet, "FRW")}<span className="block text-xs">Total debit {money(withdrawalTotalDebitFrw(withdrawAmountNumber), "FRW")}</span>
                     </span>
                   </div>
                   <p className="mt-2 text-xs text-[hsl(var(--muted-foreground))]">

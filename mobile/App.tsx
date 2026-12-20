@@ -5,6 +5,8 @@ import { NavigationContainer, getStateFromPath, type LinkingOptions } from "@rea
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { restoreCurrency, useCurrency } from "./src/currency";
+import { apiFetch } from "./src/api/client";
 import { useCart } from "./src/cart";
 import { useRestoreLocale } from "./src/localization";
 import { useAuthStore } from "./src/auth/store";
@@ -63,6 +65,7 @@ const linking: LinkingOptions<RootStackParamList> = {
 export default function App() {
   useRestoreAppearance();
   useRestoreLocale();
+  useEffect(() => { void restoreCurrency().catch(() => undefined); void apiFetch<{ usdToFrw: number }>("/api/exchange-rate").then(({ usdToFrw }) => { if (usdToFrw > 0) useCurrency.setState({ rate: usdToFrw }); }).catch(() => undefined); }, []);
   useEffect(() => { void useCart.getState().restore(); }, []);
   const dark = useIsDark();
   const accountId = useAuthStore((state) => state.user?.id);

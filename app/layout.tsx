@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import { Toaster } from "@/components/ui/toaster";
+import { PwaWelcome } from "@/components/layout/pwa-welcome";
 import { Providers } from "@/components/providers";
 import { ThemeProvider } from "@/components/theme-provider";
 import { darkThemeIds, themeIds, themeStorageKey } from "@/lib/themes";
@@ -109,7 +110,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="font-sans antialiased">
         <Script id="theme-initializer" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <ThemeProvider>
-          <Providers>{children}</Providers>
+          <Providers>{children}<PwaWelcome /></Providers>
           <Toaster />
         </ThemeProvider>
         <Script

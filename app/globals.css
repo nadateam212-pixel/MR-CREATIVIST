@@ -1715,3 +1715,18 @@ label {
     display: none !important;
   }
 }
+
+@media (max-width: 767px) {
+  .mobile-bottom-nav { border-radius: 22px 22px 0 0; }
+  .product-card { overflow: hidden; }
+  .product-card h3 { min-height: 2.5em; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .product-card img { object-fit: cover; }
+}
+
+@media (max-width: 767px) {
+  .category-icon-grid { display:flex; overflow-x:auto; scroll-snap-type:x proximity; gap:.7rem; padding:.8rem; border:1px solid hsl(var(--border)); border-radius:1.25rem; background:hsl(var(--card)); scrollbar-width:none; }
+  .category-icon-card { flex:0 0 76px; border:0; background:transparent; box-shadow:none; padding:0; gap:.5rem; scroll-snap-align:start; }
+  .category-icon-card > span { width:52px; height:52px; border-radius:50%; }
+  .category-icon-card strong { display:block; width:76px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:.64rem; }
+  .category-icon-card-active > span { background:hsl(var(--primary)); color:white; }
+}

@@ -561,7 +561,7 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
             : "transition-[padding] lg:pl-64"
         }
       >
-        <header className="sticky top-0 z-30 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-4 py-3 backdrop-blur-xl sm:px-6">
+        <header className="sticky top-0 z-30 rounded-b-2xl border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-4 py-3 backdrop-blur-xl sm:px-6">
           <div className="relative mx-auto flex w-full max-w-[120rem] items-center gap-3">
             <MobilePageMenu />
             <span className="mobile-page-heading pointer-events-none absolute left-1/2 max-w-[46%] -translate-x-1/2 truncate text-center text-base font-extrabold text-[hsl(var(--foreground))] lg:hidden">

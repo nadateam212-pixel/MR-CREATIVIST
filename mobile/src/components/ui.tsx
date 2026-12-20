@@ -27,7 +27,7 @@ import { NativePageMenu } from "./page-menu";
 import { API_URL } from "../api/client";
 import { paletteVariables, usePalette } from "../theme";
 
-const screenBody = "w-full max-w-[760px] self-center px-4 pt-5 gap-5";
+const screenBody = "w-full max-w-[760px] self-center px-4 pt-3 gap-4";
 const cardBase = "rounded-[23px] border border-mr-border bg-mr-surface p-4 gap-3";
 const pressedStyle: ViewStyle = { opacity: 0.85, transform: [{ scale: 0.99 }] };
 
@@ -65,10 +65,10 @@ export function Screen({ children, scroll = true, refreshControl, contentStyle, 
   const header = isValidElement(items[0]) && items[0].type === AppHeader ? items.shift() : null;
   return (
     <View className="flex-1 bg-mr-background" style={vars(paletteVariables(palette))}>
-      <SafeAreaView edges={["top"]} style={styles.flex}>
+      <SafeAreaView edges={["top"]} style={[styles.flex, { backgroundColor: header ? palette.surface : palette.background }]}>
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           {header}
-          <Animated.View style={{ flex: 1, opacity, transform: [{ translateY: offset }] }}>
+          <Animated.View style={{ flex: 1, backgroundColor: palette.background, opacity, transform: [{ translateY: offset }] }}>
           {scroll ? (
             <ScrollView
               ref={scrollRef}
@@ -101,10 +101,10 @@ export function AppHeader({ title, onBack, onSearch, right }: {
 }) {
   const palette = usePalette();
   return (
-    <View className="z-10 border-b border-mr-border bg-mr-surface px-3 py-2">
+    <View className="z-10 border-b border-mr-border bg-mr-surface px-3 py-2 rounded-b-[20px]">
       <View className="relative mx-auto h-12 w-full max-w-[760px] flex-row items-center justify-between">
         <View className="z-10 flex-row items-center gap-1">
-          <NativePageMenu />
+          {!onBack && <NativePageMenu />}
           {onBack ? <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} className="h-9 w-9 items-center justify-center"><MaterialCommunityIcons name="arrow-left" color={palette.ink} size={22} /></Pressable> : null}
         </View>
         <View pointerEvents="none" className="absolute inset-y-0 left-[94px] right-[94px] items-center justify-center">
@@ -221,25 +221,30 @@ export function Chip({ label, selected = false, onPress }: { label: string; sele
 export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   return (
     <View className="mt-1 flex-row items-center justify-between gap-3">
-      <Text accessibilityRole="header" className="flex-shrink text-[22px] font-black tracking-tight text-mr-ink">{title}</Text>
+      <Text accessibilityRole="header" className="flex-shrink text-[17px] font-extrabold tracking-tight text-mr-ink">{title}</Text>
       {action && onAction ? <Pressable accessibilityRole="button" onPress={onAction} hitSlop={8} className="min-h-11 justify-center"><Text className="text-sm font-bold text-mr-primary">{action}</Text></Pressable> : null}
     </View>
   );
 }
 
-export function Field({ label, error, multiline, className, ...props }: TextInputProps & { label: string; error?: string }) {
+export function Field({ label, error, multiline, className, secureTextEntry, ...props }: TextInputProps & { label: string; error?: string }) {
   const palette = usePalette();
+  const [visible, setVisible] = useState(false);
   return (
     <View className="gap-2">
       <Text className="text-sm font-bold text-mr-ink">{label}</Text>
-      <TextInput
+      <View className="relative"><TextInput
         placeholderTextColor={palette.muted}
         className={classes("min-h-[50px] rounded-[17px] border bg-mr-surfaceSoft px-4 text-base text-mr-text", error ? "border-mr-danger" : "border-mr-border", multiline && "min-h-[116px] pt-3", className)}
+        secureTextEntry={secureTextEntry && !visible}
+        style={secureTextEntry ? { paddingRight: 50 } : undefined}
         multiline={multiline}
         textAlignVertical={multiline ? "top" : "center"}
         accessibilityLabel={label}
         {...props}
       />
+      {secureTextEntry && <Pressable accessibilityRole="button" accessibilityLabel={visible ? "Hide password" : "Show password"} onPress={() => setVisible(!visible)} className="absolute right-2 top-0 h-full w-10 items-center justify-center"><MaterialCommunityIcons name={visible ? "eye-off-outline" : "eye-outline"} size={22} color={palette.muted}/></Pressable>}
+      </View>
       {error ? <Text accessibilityRole="alert" className="text-xs font-semibold text-mr-danger">{error}</Text> : null}
     </View>
   );

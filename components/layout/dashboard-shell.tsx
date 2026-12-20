@@ -88,7 +88,8 @@ const adminNavItems: NavItem[] = [
   { href: "/admin/health", label: "Health", icon: Activity },
   { href: "/admin/backups", label: "Backups", icon: Archive },
   { href: "/admin/settings", label: "Settings", icon: Settings },
-  { href: "/admin/offers", label: "Home offers", icon: Sparkles }
+  { href: "/admin/offers", label: "Home offers", icon: Sparkles },
+  { href: "/admin/account-deletion", label: "Account deletion requests", icon: ShieldCheck }
 ];
 
 const adminSidebarGroups = [
@@ -364,7 +365,7 @@ export function DashboardShell({ children, user }: { children: React.ReactNode; 
       </aside>
 
       <div className={sidebarCollapsed ? "transition-[padding] lg:pl-20" : "transition-[padding] lg:pl-72"}>
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-3 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-20 rounded-b-2xl flex h-16 items-center justify-between gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-3 backdrop-blur sm:px-6">
           <MobilePageMenu workspaceItems={workspaceGroup.items} />
           <span className="pointer-events-none absolute left-1/2 max-w-[52%] -translate-x-1/2 truncate text-center text-base font-extrabold lg:hidden">{workspaceGroup.items.find((item) => item.href === pathname)?.label || workspaceGroup.title}</span>
           <div className="hidden min-w-0 lg:block">
