@@ -266,3 +266,10 @@ This report tracks the edited source and backend files for MR Creativist. The fu
 - Production wallet reset was explicitly authorized and completed: 138 ledger records deleted and 54 referral account balances reset; zero wallet transactions remained.
 - Created dedicated non-admin Play reviewer account, whose access depends on the updated backend activation. Private credentials are stored outside Git. Updated Android launch and splash icon artwork.
 - See [CODE_DIFF_BATCH_7.patch](CODE_DIFF_BATCH_7.patch) for exact text changes.
+
+### Final release
+
+- Signed Android AAB 1.0.4 (version code 5) built successfully with all four native architectures. Artifact signature verified. No automated application tests were run.
+- Updated Play Store icon, feature graphic and eight phone-sized React Native Web preview captures saved separately in the Play Console asset archive. Physical Android-device screenshots remain to be confirmed.
+- DirectAdmin production build succeeded and uploaded to /home/mrcreati/domains/mrcreativist.ca/releases/mrcreativist-mobile-1.0.4-20261220T183140Z. The production service did not reload under the available SSH permissions; the original active release was restored.
+- Play reviewer credentials and the full Play Console submission document are local private artifacts. Digital in-app purchases still require a policy-compliant billing implementation before production Play submission.
