@@ -30,6 +30,7 @@ import {
   User,
   Users
 } from "lucide-react";
+import { MobilePageMenu } from "@/components/layout/mobile-page-menu";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { LanguageCurrencySettings } from "@/components/layout/language-currency-settings";
 import { MarketingFooter } from "@/components/layout/marketing-footer";
@@ -561,38 +562,26 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
         }
       >
         <header className="sticky top-0 z-30 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-4 py-3 backdrop-blur-xl sm:px-6">
-          <div className="mx-auto flex w-full max-w-[120rem] items-center gap-3">
-            <Link
-              href="/"
-              className="relative flex size-11 shrink-0 overflow-hidden rounded-md bg-white p-1 lg:hidden"
-            >
-              <Image
-                src={brand.logo}
-                alt={brand.name}
-                fill
-                sizes="44px"
-                className="object-contain p-1"
-              />
-            </Link>
-
-            <span className="mobile-page-heading min-w-0 flex-1 truncate text-base font-black text-[hsl(var(--foreground))] lg:hidden">
+          <div className="relative mx-auto flex w-full max-w-[120rem] items-center gap-3">
+            <MobilePageMenu />
+            <span className="mobile-page-heading pointer-events-none absolute left-1/2 max-w-[46%] -translate-x-1/2 truncate text-center text-base font-extrabold text-[hsl(var(--foreground))] lg:hidden">
               {mobilePageName(pathname)}
             </span>
 
-            <ContextualSearch />
+            <div className="hidden min-w-0 flex-1 lg:block"><ContextualSearch /></div>
 
-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
               <Button
                 asChild
                 size="icon"
                 variant="outline"
-                className="mobile-header-search border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] sm:hidden"
+                className="mobile-header-search border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] lg:hidden"
               >
                 <Link href="/search" aria-label="Search">
                   <Search className="size-4" />
                 </Link>
               </Button>
-              <div className="relative hidden sm:block" ref={createMenuRef}>
+              <div className="relative hidden lg:block" ref={createMenuRef}>
                 <Button
                   type="button"
                   variant="outline"
@@ -612,7 +601,7 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
                 asChild
                 size="icon"
                 variant="outline"
-                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] sm:inline-flex"
+                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] lg:inline-flex"
               >
                 <Link href="/marketplace/cart" aria-label="Shopping cart">
                   <ShoppingCart className="size-4" />
@@ -627,7 +616,7 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
                 asChild
                 size="icon"
                 variant="outline"
-                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] sm:inline-flex"
+                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] lg:inline-flex"
               >
                 <Link href="/messages" aria-label="Messages">
                   <MessageSquare className="size-4" />
@@ -642,7 +631,7 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
                 asChild
                 size="icon"
                 variant="outline"
-                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] sm:inline-flex"
+                className="relative inline-flex border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]"
               >
                 <Link href="/notifications" aria-label="Notifications">
                   <Bell className="size-4" />
@@ -653,10 +642,10 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
                   ) : null}
                 </Link>
               </Button>
-              <ModeToggle className="hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] sm:inline-flex" />
+              <ModeToggle className="hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] lg:inline-flex" />
 
               {user ? (
-                <div className="relative" ref={profileMenuRef}>
+                <div className="relative hidden lg:block" ref={profileMenuRef}>
                   <button
                     type="button"
                     onClick={() => setProfileOpen((current) => !current)}
@@ -724,7 +713,7 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
                   ) : null}
                 </div>
               ) : (
-                <Button asChild>
+                <Button asChild className="hidden lg:inline-flex">
                   <Link href="/login">Sign in</Link>
                 </Button>
               )}

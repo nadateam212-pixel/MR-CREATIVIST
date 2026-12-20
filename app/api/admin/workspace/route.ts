@@ -1,6 +1,7 @@
 import { databaseState } from "@/lib/sql-db";
 import { isValidObjectId } from "@/lib/sql-model";
 import { auth } from "@/auth";
+import { mobileUserFromRequest } from "@/lib/mobile-auth";
 import { compileCoursePublicationPatch, coursePublicationValidationIssues } from "@/lib/course-publication";
 import connectMongoDB from "@/lib/mongodb";
 import Booking from "@/models/Booking";
@@ -92,8 +93,9 @@ function row(item: AnyDoc, input: Omit<AdminRow, "id" | "updatedAt"> & { id?: st
   };
 }
 
-async function requireAdmin() {
-  const session = await auth();
+async function requireAdmin(request: Request) {
+  const mobileUser = request.headers.has("authorization") ? await mobileUserFromRequest(request) : null;
+  const session = request.headers.has("authorization") ? (mobileUser ? { user: mobileUser } : null) : await auth();
   if (!session?.user) {
     return Response.json({ error: "Authentication required." }, { status: 401 });
   }
@@ -888,7 +890,7 @@ async function buildWorkspace(pathname: string, fallbackTitle: string) {
   if (pathname.includes("/email-campaigns")) return emailWorkspace();
   if (pathname.includes("/affiliate")) return affiliateWorkspace();
   if (pathname.includes("/developer-tools")) return developerWorkspace();
-  if (pathname.includes("/compliance")) return complianceWorkspace();
+  if (pathname.includes("/compliance") || pathname.includes("/users")) return complianceWorkspace();
   if (pathname.includes("/health")) return reportingWorkspace("health");
   if (pathname.includes("/settings")) return reportingWorkspace("settings");
   if (pathname.includes("/reports")) return reportingWorkspace("reports");
@@ -900,7 +902,7 @@ async function buildWorkspace(pathname: string, fallbackTitle: string) {
 }
 
 export async function GET(request: Request) {
-  const denied = await requireAdmin();
+  const denied = await requireAdmin(request);
   if (denied) return denied;
 
   try {
@@ -970,7 +972,7 @@ function modelForResource(resource: string) {
 }
 
 export async function PATCH(request: Request) {
-  const denied = await requireAdmin();
+  const denied = await requireAdmin(request);
   if (denied) return denied;
 
   try {

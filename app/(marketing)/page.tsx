@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/product-card";
 import { SafeImage } from "@/components/ui/safe-image";
 import { VerifiedMark } from "@/components/ui/verified-mark";
-import { ContentHeroCarousel } from "@/components/ui/content-hero-carousel";
+import { HomeOfferCarousel } from "@/components/ui/home-offer-carousel";
 import { accessBadgeClass } from "@/lib/access-styles";
 import { brand } from "@/lib/brand";
 import {
@@ -746,33 +746,9 @@ export default async function HomePage() {
   )
     .slice(0, HOME_SECTION_LIMITS.gigs)
     .map(gigRecord);
-  const heroRecords = [
-    courseRecords[0],
-    productRecords[0],
-    freelancerRecords[0],
-    jobRecords[0],
-    businessRecords[0]
-  ].filter(Boolean) as HomeRecord[];
   return (
     <div className="app-frame home-page-shell space-y-6 py-3 sm:py-5">
-      <ContentHeroCarousel
-        slides={heroRecords.map((record) => ({
-          eyebrow: "One platform. More opportunities.",
-          title: record.title,
-          accent:
-            record.brand === "Course"
-              ? "Learn. Grow."
-              : record.brand === "Product"
-                ? "Shop. Sell."
-                : "Work. Connect.",
-          description: `${record.subtitle} - ${record.meta}`,
-          image: record.image,
-          href: record.href,
-          cta: `Explore ${record.brand.toLowerCase()}`,
-          secondaryHref: "/studio",
-          secondaryLabel: "Start creating"
-        }))}
-      />
+      <HomeOfferCarousel />
       <div className="home-quick-actions">
         {mobileHomeActions.map((item) => {
           const Icon = item.icon;

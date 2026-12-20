@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { requireMobileUser } from "@/lib/mobile-auth";
 import { saveCourseEnrollment } from "@/lib/enrollment-service";
 import { jsonError, jsonOk, readJson, requireMongo } from "@/lib/mongo-api";
 import { enrollmentSchema } from "@/lib/mongo-validations";
@@ -9,7 +10,7 @@ export async function POST(
 ) {
   try {
     await requireMongo();
-    const session = await auth();
+    const session = request.headers.has("authorization") ? { user: await requireMobileUser(request) } : await auth();
     if (!session?.user?.email) {
       return jsonOk({ error: "Authentication required." }, 401);
     }

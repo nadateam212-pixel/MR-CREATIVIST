@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { auth } from "@/auth";
+import { requireAuthenticated } from "@/lib/mongo-api";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import connectMongoDB from "@/lib/mongodb";
 import User from "@/models/User";
@@ -80,9 +80,9 @@ function publicProfile(user: PublicProfileSource) {
   };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const session = await auth();
+    const session = await requireAuthenticated(request);
     if (!session?.user?.id) throw new ApiError("Unauthorized.", 401);
 
     await connectMongoDB();
@@ -101,7 +101,7 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const session = await auth();
+    const session = await requireAuthenticated(request);
     if (!session?.user?.id) throw new ApiError("Unauthorized.", 401);
 
     await connectMongoDB();

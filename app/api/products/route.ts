@@ -20,8 +20,14 @@ export async function GET(request: Request) {
     const { limit, skip, q } = parsePagination(request);
     const filter: Record<string, unknown> = { status: { $ne: "archived" } };
 
+    const category = new URL(request.url).searchParams.get("category");
+    if (category) {
+      const parts = slugify(category).split("-").filter(Boolean);
+      if (parts.length) filter.category = new RegExp("^" + parts.join("[^a-z0-9]+") + "$", "i");
+    }
+
     if (q) {
-      const term = new RegExp(q, "i");
+      const term = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
       filter.$or = [
         { name: term },
         { category: term },

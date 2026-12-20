@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { auth } from "@/auth";
+import { requireAuthenticated } from "@/lib/mongo-api";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import {
   accountRoles,
@@ -73,9 +73,9 @@ async function getAccountState(userId: string) {
   return { user, roles, validatedRoles, hasEnrollment: Boolean(hasEnrollment) };
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const session = await auth();
+    const session = await requireAuthenticated(request);
     if (!session?.user) throw new ApiError("Unauthorized.", 401);
 
     if (session.user.role === "admin") {
@@ -103,7 +103,7 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const session = await auth();
+    const session = await requireAuthenticated(request);
     if (!session?.user) throw new ApiError("Unauthorized.", 401);
 
     const body = switchSchema.parse(await request.json());

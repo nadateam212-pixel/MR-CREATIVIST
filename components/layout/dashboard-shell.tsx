@@ -35,6 +35,7 @@ import {
   Users,
   Wallet
 } from "lucide-react";
+import { MobilePageMenu } from "@/components/layout/mobile-page-menu";
 import { LogoutButton } from "@/components/auth/logout-button";
 import { Button } from "@/components/ui/button";
 import { ModeToggle } from "@/components/mode-toggle";
@@ -86,7 +87,8 @@ const adminNavItems: NavItem[] = [
   { href: "/admin/support", label: "Support", icon: Headphones },
   { href: "/admin/health", label: "Health", icon: Activity },
   { href: "/admin/backups", label: "Backups", icon: Archive },
-  { href: "/admin/settings", label: "Settings", icon: Settings }
+  { href: "/admin/settings", label: "Settings", icon: Settings },
+  { href: "/admin/offers", label: "Home offers", icon: Sparkles }
 ];
 
 const adminSidebarGroups = [
@@ -363,7 +365,9 @@ export function DashboardShell({ children, user }: { children: React.ReactNode; 
 
       <div className={sidebarCollapsed ? "transition-[padding] lg:pl-20" : "transition-[padding] lg:pl-72"}>
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-3 backdrop-blur sm:px-6">
-          <div className="hidden min-w-0 sm:block">
+          <MobilePageMenu workspaceItems={workspaceGroup.items} />
+          <span className="pointer-events-none absolute left-1/2 max-w-[52%] -translate-x-1/2 truncate text-center text-base font-extrabold lg:hidden">{workspaceGroup.items.find((item) => item.href === pathname)?.label || workspaceGroup.title}</span>
+          <div className="hidden min-w-0 lg:block">
             <p className="text-sm text-[hsl(var(--muted-foreground))]">{workspaceGroup.title}</p>
             <p className="truncate font-medium">{user.name ?? "Creative operator"}</p>
           </div>
@@ -374,7 +378,7 @@ export function DashboardShell({ children, user }: { children: React.ReactNode; 
                 <span className="sr-only">Home</span>
               </Link>
             </Button>
-            <Button asChild variant="outline" size="icon" className="relative hidden sm:inline-flex">
+            <Button asChild variant="outline" size="icon" className="relative hidden lg:inline-flex">
               <Link href="/messages" aria-label="Messages">
                 <MessageSquare className="size-4" />
                 {messageCount ? (
@@ -384,7 +388,7 @@ export function DashboardShell({ children, user }: { children: React.ReactNode; 
                 ) : null}
               </Link>
             </Button>
-            <Button asChild variant="outline" size="icon" className="relative hidden sm:inline-flex">
+            <Button asChild variant="outline" size="icon" className="relative hidden lg:inline-flex">
               <Link href="/notifications" aria-label="Notifications">
                 <Bell className="size-4" />
                 {notificationCount ? (
@@ -394,8 +398,8 @@ export function DashboardShell({ children, user }: { children: React.ReactNode; 
                 ) : null}
               </Link>
             </Button>
-            <ModeToggle className="hidden sm:inline-flex" />
-            <AccountProfileMenu user={user} />
+            <ModeToggle className="hidden lg:inline-flex" />
+            <div className="hidden lg:block"><AccountProfileMenu user={user} /></div>
           </div>
         </header>
         <main className="p-3 sm:p-6 xl:p-8">{children}</main>

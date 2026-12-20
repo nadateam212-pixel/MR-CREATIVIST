@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { requireMobileUser } from "@/lib/mobile-auth";
 import Enrollment from "@/models/Enrollment";
 import { saveCourseEnrollment } from "@/lib/enrollment-service";
 import { enrollmentSchema } from "@/lib/mongo-validations";
@@ -15,7 +16,7 @@ import { mongoIdOrSlug } from "@/lib/mongo-api";
 export async function GET(request: Request) {
   try {
     await requireMongo();
-    const session = await auth();
+    const session = request.headers.has("authorization") ? { user: await requireMobileUser(request) } : await auth();
     if (!session?.user?.email) {
       return jsonOk({ error: "Authentication required." }, 401);
     }
@@ -51,7 +52,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     await requireMongo();
-    const session = await auth();
+    const session = request.headers.has("authorization") ? { user: await requireMobileUser(request) } : await auth();
     if (!session?.user?.email) {
       return jsonOk({ error: "Authentication required." }, 401);
     }

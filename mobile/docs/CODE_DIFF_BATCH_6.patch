@@ -1,0 +1,833 @@
+﻿diff --git a/app/(admin)/admin/offers/page.tsx b/app/(admin)/admin/offers/page.tsx
+new file mode 100644
+index 0000000..a56b61e
+--- /dev/null
++++ b/app/(admin)/admin/offers/page.tsx
+@@ -0,0 +1,23 @@
++"use client";
++import { useEffect, useState } from "react";
++import { offerDestinations, type HomeOffer } from "@/lib/home-offers";
++
++export default function OffersPage() {
++  const [items, setItems] = useState<HomeOffer[]>([]);
++  const [message, setMessage] = useState("");
++  const [busy, setBusy] = useState<string | null>(null);
++  useEffect(() => { fetch("/api/home-offers?manage=1", { cache: "no-store" }).then(async (response) => { const data = await response.json(); if (!response.ok) throw Error(data.error); setItems(data.items); }).catch((error) => setMessage(error.message)); }, []);
++  function update(id: string, patch: Partial<HomeOffer>) { setItems((items) => items.map((item) => item.id === id ? { ...item, ...patch } : item)); }
++  async function save(item: HomeOffer) {
++    setBusy(item.id); setMessage("");
++    try { const response = await fetch("/api/home-offers", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(item) }); const data = await response.json(); if (!response.ok) throw Error(data.error); setMessage("Offer saved."); } catch (error) { setMessage(error instanceof Error ? error.message : "Save failed."); } finally { setBusy(null); }
++  }
++  return <div className="space-y-5 p-4"><h1 className="text-2xl font-black">Home offers</h1>{message && <p role="status">{message}</p>}<div className="grid gap-4 md:grid-cols-2">{items.map((item) => <div key={item.id} className="space-y-3 rounded-2xl border bg-[hsl(var(--card))] p-4">
++    {/* eslint-disable-next-line @next/next/no-img-element */}
++    <img src={item.image} alt={item.title} className="aspect-video w-full rounded-xl object-cover" />
++    <label className="block">Title<input className="w-full rounded-lg border bg-transparent p-2" value={item.title} onChange={(e) => update(item.id, { title: e.target.value })}/></label>
++    <label className="block">Button<input className="w-full rounded-lg border bg-transparent p-2" value={item.action} onChange={(e) => update(item.id, { action: e.target.value })}/></label>
++    <label className="block">Destination<select className="w-full rounded-lg border bg-[hsl(var(--card))] p-2" value={item.href} onChange={(e) => update(item.id, { href: e.target.value })}>{Array.from(new Set(offerDestinations.map((offer) => offer.href))).map((href) => <option key={href}>{href}</option>)}</select></label>
++    <label className="flex items-center gap-2"><input type="checkbox" checked={item.published} onChange={(e) => update(item.id, { published: e.target.checked })}/> Published</label><button disabled={busy !== null} onClick={() => void save(item)} className="w-full rounded-xl bg-blue-600 p-3 font-bold text-white">{busy === item.id ? "Saving?" : "Save offer"}</button>
++  </div>)}</div></div>;
++}
+diff --git a/app/(marketing)/page.tsx b/app/(marketing)/page.tsx
+index ffc0acc..76d5a5f 100644
+--- a/app/(marketing)/page.tsx
++++ b/app/(marketing)/page.tsx
+@@ -26,7 +26,7 @@ import {
+ } from "@/components/ui/product-card";
+ import { SafeImage } from "@/components/ui/safe-image";
+ import { VerifiedMark } from "@/components/ui/verified-mark";
+-import { ContentHeroCarousel } from "@/components/ui/content-hero-carousel";
++import { HomeOfferCarousel } from "@/components/ui/home-offer-carousel";
+ import { accessBadgeClass } from "@/lib/access-styles";
+ import { brand } from "@/lib/brand";
+ import {
+@@ -746,33 +746,9 @@ export default async function HomePage() {
+   )
+     .slice(0, HOME_SECTION_LIMITS.gigs)
+     .map(gigRecord);
+-  const heroRecords = [
+-    courseRecords[0],
+-    productRecords[0],
+-    freelancerRecords[0],
+-    jobRecords[0],
+-    businessRecords[0]
+-  ].filter(Boolean) as HomeRecord[];
+   return (
+     <div className="app-frame home-page-shell space-y-6 py-3 sm:py-5">
+-      <ContentHeroCarousel
+-        slides={heroRecords.map((record) => ({
+-          eyebrow: "One platform. More opportunities.",
+-          title: record.title,
+-          accent:
+-            record.brand === "Course"
+-              ? "Learn. Grow."
+-              : record.brand === "Product"
+-                ? "Shop. Sell."
+-                : "Work. Connect.",
+-          description: `${record.subtitle} - ${record.meta}`,
+-          image: record.image,
+-          href: record.href,
+-          cta: `Explore ${record.brand.toLowerCase()}`,
+-          secondaryHref: "/studio",
+-          secondaryLabel: "Start creating"
+-        }))}
+-      />
++      <HomeOfferCarousel />
+       <div className="home-quick-actions">
+         {mobileHomeActions.map((item) => {
+           const Icon = item.icon;
+diff --git a/app/api/home-offers/route.ts b/app/api/home-offers/route.ts
+new file mode 100644
+index 0000000..be16e15
+--- /dev/null
++++ b/app/api/home-offers/route.ts
+@@ -0,0 +1,37 @@
++import { z } from "zod";
++import { defaultHomeOffers, offerDestinations } from "@/lib/home-offers";
++import { jsonError, jsonOk, requireAuthenticated, requireMongo } from "@/lib/mongo-api";
++import HomeOffer from "@/models/HomeOffer";
++
++export const dynamic = "force-dynamic";
++
++async function readOffers() {
++  await requireMongo();
++  const records = await HomeOffer.find({}).lean();
++  return defaultHomeOffers.map((offer) => {
++    const record = records.find((item: { offerId: string; title: string; action: string; href: string; published: boolean }) => item.offerId === offer.id);
++    return record ? { ...offer, title: String(record.title), action: String(record.action), href: String(record.href), published: Boolean(record.published) } : offer;
++  });
++}
++async function admin(request: Request) {
++  const session = await requireAuthenticated(request);
++  if (session.user.role !== "admin") throw Object.assign(new Error("Admin access required."), { status: 403 });
++}
++export async function GET(request: Request) {
++  try {
++    const manage = new URL(request.url).searchParams.get("manage") === "1";
++    if (manage) await admin(request);
++    const items = await readOffers();
++    return jsonOk({ items: manage ? items : items.filter((item) => item.published) });
++  } catch (error) { return jsonError(error); }
++}
++const schema = z.object({ id: z.string().regex(/^[1-7]$/), title: z.string().trim().min(1).max(90), action: z.string().trim().min(1).max(40), href: z.string().refine((value) => offerDestinations.some((item) => item.href === value)), published: z.boolean() });
++export async function PUT(request: Request) {
++  try {
++    await admin(request);
++    await requireMongo();
++    const item = schema.parse(await request.json());
++    await HomeOffer.create({ _id: item.id.padStart(24, "0"), offerId: item.id, title: item.title, action: item.action, href: item.href, published: item.published });
++    return jsonOk({ ok: true });
++  } catch (error) { return jsonError(error); }
++}
+diff --git a/components/layout/dashboard-shell.tsx b/components/layout/dashboard-shell.tsx
+index dfc614d..3128da4 100644
+--- a/components/layout/dashboard-shell.tsx
++++ b/components/layout/dashboard-shell.tsx
+@@ -35,6 +35,7 @@ import {
+   Users,
+   Wallet
+ } from "lucide-react";
++import { MobilePageMenu } from "@/components/layout/mobile-page-menu";
+ import { LogoutButton } from "@/components/auth/logout-button";
+ import { Button } from "@/components/ui/button";
+ import { ModeToggle } from "@/components/mode-toggle";
+@@ -86,7 +87,8 @@ const adminNavItems: NavItem[] = [
+   { href: "/admin/support", label: "Support", icon: Headphones },
+   { href: "/admin/health", label: "Health", icon: Activity },
+   { href: "/admin/backups", label: "Backups", icon: Archive },
+-  { href: "/admin/settings", label: "Settings", icon: Settings }
++  { href: "/admin/settings", label: "Settings", icon: Settings },
++  { href: "/admin/offers", label: "Home offers", icon: Sparkles }
+ ];
+ 
+ const adminSidebarGroups = [
+@@ -363,7 +365,9 @@ export function DashboardShell({ children, user }: { children: React.ReactNode;
+ 
+       <div className={sidebarCollapsed ? "transition-[padding] lg:pl-20" : "transition-[padding] lg:pl-72"}>
+         <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-2 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-3 backdrop-blur sm:px-6">
+-          <div className="hidden min-w-0 sm:block">
++          <MobilePageMenu workspaceItems={workspaceGroup.items} />
++          <span className="pointer-events-none absolute left-1/2 max-w-[52%] -translate-x-1/2 truncate text-center text-base font-extrabold lg:hidden">{workspaceGroup.items.find((item) => item.href === pathname)?.label || workspaceGroup.title}</span>
++          <div className="hidden min-w-0 lg:block">
+             <p className="text-sm text-[hsl(var(--muted-foreground))]">{workspaceGroup.title}</p>
+             <p className="truncate font-medium">{user.name ?? "Creative operator"}</p>
+           </div>
+@@ -374,7 +378,7 @@ export function DashboardShell({ children, user }: { children: React.ReactNode;
+                 <span className="sr-only">Home</span>
+               </Link>
+             </Button>
+-            <Button asChild variant="outline" size="icon" className="relative hidden sm:inline-flex">
++            <Button asChild variant="outline" size="icon" className="relative hidden lg:inline-flex">
+               <Link href="/messages" aria-label="Messages">
+                 <MessageSquare className="size-4" />
+                 {messageCount ? (
+@@ -384,7 +388,7 @@ export function DashboardShell({ children, user }: { children: React.ReactNode;
+                 ) : null}
+               </Link>
+             </Button>
+-            <Button asChild variant="outline" size="icon" className="relative hidden sm:inline-flex">
++            <Button asChild variant="outline" size="icon" className="relative hidden lg:inline-flex">
+               <Link href="/notifications" aria-label="Notifications">
+                 <Bell className="size-4" />
+                 {notificationCount ? (
+@@ -394,8 +398,8 @@ export function DashboardShell({ children, user }: { children: React.ReactNode;
+                 ) : null}
+               </Link>
+             </Button>
+-            <ModeToggle className="hidden sm:inline-flex" />
+-            <AccountProfileMenu user={user} />
++            <ModeToggle className="hidden lg:inline-flex" />
++            <div className="hidden lg:block"><AccountProfileMenu user={user} /></div>
+           </div>
+         </header>
+         <main className="p-3 sm:p-6 xl:p-8">{children}</main>
+diff --git a/components/layout/mobile-page-menu.tsx b/components/layout/mobile-page-menu.tsx
+new file mode 100644
+index 0000000..4359f6f
+--- /dev/null
++++ b/components/layout/mobile-page-menu.tsx
+@@ -0,0 +1,66 @@
++"use client";
++
++import { useEffect, useState } from "react";
++import { createPortal } from "react-dom";
++import Link from "next/link";
++import { usePathname } from "next/navigation";
++import { useSession } from "next-auth/react";
++import { Award, Bell, BookOpen, BriefcaseBusiness, Building2, ChevronRight, Download, Gift, GraduationCap, Headphones, Home, Image, LayoutDashboard, Lock, Menu, MessageSquare, Newspaper, Palette, ReceiptText, Settings, ShoppingBag, ShoppingCart, Sparkles, UserRound, Users, Wallet, X } from "lucide-react";
++import { LogoutButton } from "@/components/auth/logout-button";
++
++type Entry = { href: string; label: string; icon?: React.ComponentType<{ className?: string }> };
++const publicLinks: Entry[] = [
++  { href: "/", label: "Home", icon: Home }, { href: "/courses", label: "Courses", icon: GraduationCap },
++  { href: "/marketplace", label: "Marketplace", icon: ShoppingBag }, { href: "/freelancers", label: "Freelancers", icon: Users },
++  { href: "/freelancers", label: "Creative services", icon: Palette }, { href: "/jobs", label: "Jobs", icon: BriefcaseBusiness },
++  { href: "/business-directory", label: "Businesses", icon: Building2 }, { href: "/consulting", label: "Consulting", icon: Users },
++  { href: "/ai-tools", label: "AI tools", icon: Sparkles }, { href: "/blog", label: "Articles", icon: Newspaper },
++];
++const accountLinks: Entry[] = [
++  { href: "/profile", label: "Profile", icon: UserRound }, { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
++  { href: "/dashboard/my-courses", label: "My learning", icon: BookOpen }, { href: "/dashboard/orders", label: "Orders", icon: ReceiptText },
++  { href: "/dashboard/certificates", label: "Certificates", icon: Award }, { href: "/dashboard/downloads", label: "Downloads", icon: Download },
++  { href: "/dashboard/wallet", label: "Wallet", icon: Wallet }, { href: "/dashboard/referrals", label: "Referrals", icon: Gift },
++  { href: "/studio", label: "Creator studio", icon: Sparkles }, { href: "/messages", label: "Messages", icon: MessageSquare },
++  { href: "/notifications", label: "Notifications", icon: Bell }, { href: "/settings", label: "Settings", icon: Settings },
++  { href: "/profile/settings", label: "Account security", icon: Lock },
++];
++
++export function MobilePageMenu({ workspaceItems = [] }: { workspaceItems?: Entry[] }) {
++  const { data: session } = useSession();
++  const user = session?.user;
++  const pathname = usePathname();
++  const [open, setOpen] = useState(false);
++  useEffect(() => setOpen(false), [pathname]);
++  useEffect(() => {
++    if (!open) return;
++    const previous = document.body.style.overflow;
++    document.body.style.overflow = "hidden";
++    const dismiss = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
++    window.addEventListener("keydown", dismiss);
++    return () => { document.body.style.overflow = previous; window.removeEventListener("keydown", dismiss); };
++  }, [open]);
++  function rows(entries: Entry[]) {
++    return entries.map(({ href, label, icon: Icon = Home }) => <Link key={label + href} href={href} onClick={() => setOpen(false)} aria-current={pathname === href ? "page" : undefined} className="flex min-h-14 items-center gap-4 border-b border-[hsl(var(--border))] py-3 text-sm font-semibold">
++      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[hsl(var(--muted))] text-[hsl(var(--primary))]"><Icon className="size-5"/></span><span className="flex-1">{label}</span><ChevronRight size={18} className="text-[hsl(var(--muted-foreground))]"/>
++    </Link>);
++  }
++  return <>
++    <button type="button" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)} className="grid size-11 shrink-0 place-items-center rounded-xl text-[hsl(var(--foreground))] lg:hidden"><Menu size={26}/></button>
++    {open && createPortal(<div className="fixed inset-0 z-[100] bg-black/45" onClick={() => setOpen(false)}>
++      <section role="dialog" aria-modal="true" aria-label="Navigation menu" onClick={(event) => event.stopPropagation()} className="relative flex h-[100dvh] w-full max-w-lg flex-col overflow-hidden bg-[hsl(var(--background))] text-[hsl(var(--foreground))] shadow-2xl">
++        <header className="relative flex h-16 shrink-0 items-center border-b border-[hsl(var(--border))] px-5"><button autoFocus type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="grid size-10 place-items-center"><X size={25}/></button><h2 className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-lg font-extrabold">Menu</h2></header>
++        <div className="flex-1 overflow-auto px-5 pb-8">
++          <Link href={user ? "/profile" : "/login"} onClick={() => setOpen(false)} className="my-5 flex items-center gap-4 rounded-2xl bg-[hsl(var(--primary))] p-5 text-[hsl(var(--primary-foreground))]"><span className="grid size-12 shrink-0 place-items-center rounded-full bg-white/20"><UserRound size={29}/></span><span className="min-w-0 flex-1"><span className="block truncate text-base font-bold">{user?.name ?? "MR Creativist"}</span><span className="block truncate text-xs">{user?.email ?? "Sign in or create an account"}</span></span><ChevronRight/></Link>
++          {rows(publicLinks)}
++          <p className="mb-1 mt-6 text-xs font-bold uppercase tracking-widest text-[hsl(var(--muted-foreground))]">Account</p>
++          {rows([{ href: "/marketplace/cart", label: "Cart", icon: ShoppingCart }, ...(user ? accountLinks : [{ href: "/login", label: "Sign in", icon: UserRound }, { href: "/register", label: "Register", icon: Users }])])}
++          {user?.role === "admin" && rows([{ href: "/admin/dashboard", label: "Admin dashboard", icon: LayoutDashboard }, { href: "/admin/offers", label: "Manage offers", icon: Image }])}
++          {workspaceItems.length > 0 && <><p className="mb-1 mt-6 text-xs font-bold uppercase tracking-widest text-[hsl(var(--muted-foreground))]">Workspace</p>{rows(workspaceItems)}</>}
++          {rows([{ href: "/support", label: "Help & support", icon: Headphones }, { href: "/contact", label: "Contact", icon: MessageSquare }])}
++          {user && <LogoutButton variant="ghost" onBeforeLogout={() => setOpen(false)} className="mt-3 w-full justify-start text-red-600">Log out</LogoutButton>}
++        </div>
++      </section>
++    </div>, document.body)}
++  </>;
++}
+diff --git a/components/layout/public-app-shell.tsx b/components/layout/public-app-shell.tsx
+index 005af32..ad721fe 100644
+--- a/components/layout/public-app-shell.tsx
++++ b/components/layout/public-app-shell.tsx
+@@ -30,6 +30,7 @@ import {
+   User,
+   Users
+ } from "lucide-react";
++import { MobilePageMenu } from "@/components/layout/mobile-page-menu";
+ import { LogoutButton } from "@/components/auth/logout-button";
+ import { LanguageCurrencySettings } from "@/components/layout/language-currency-settings";
+ import { MarketingFooter } from "@/components/layout/marketing-footer";
+@@ -561,38 +562,26 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
+         }
+       >
+         <header className="sticky top-0 z-30 border-b border-[hsl(var(--border))] bg-[hsl(var(--background))]/90 px-4 py-3 backdrop-blur-xl sm:px-6">
+-          <div className="mx-auto flex w-full max-w-[120rem] items-center gap-3">
+-            <Link
+-              href="/"
+-              className="relative flex size-11 shrink-0 overflow-hidden rounded-md bg-white p-1 lg:hidden"
+-            >
+-              <Image
+-                src={brand.logo}
+-                alt={brand.name}
+-                fill
+-                sizes="44px"
+-                className="object-contain p-1"
+-              />
+-            </Link>
+-
+-            <span className="mobile-page-heading min-w-0 flex-1 truncate text-base font-black text-[hsl(var(--foreground))] lg:hidden">
++          <div className="relative mx-auto flex w-full max-w-[120rem] items-center gap-3">
++            <MobilePageMenu />
++            <span className="mobile-page-heading pointer-events-none absolute left-1/2 max-w-[46%] -translate-x-1/2 truncate text-center text-base font-extrabold text-[hsl(var(--foreground))] lg:hidden">
+               {mobilePageName(pathname)}
+             </span>
+ 
+-            <ContextualSearch />
++            <div className="hidden min-w-0 flex-1 lg:block"><ContextualSearch /></div>
+ 
+-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
++            <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+               <Button
+                 asChild
+                 size="icon"
+                 variant="outline"
+-                className="mobile-header-search border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] sm:hidden"
++                className="mobile-header-search border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] lg:hidden"
+               >
+                 <Link href="/search" aria-label="Search">
+                   <Search className="size-4" />
+                 </Link>
+               </Button>
+-              <div className="relative hidden sm:block" ref={createMenuRef}>
++              <div className="relative hidden lg:block" ref={createMenuRef}>
+                 <Button
+                   type="button"
+                   variant="outline"
+@@ -612,7 +601,7 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
+                 asChild
+                 size="icon"
+                 variant="outline"
+-                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] sm:inline-flex"
++                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] lg:inline-flex"
+               >
+                 <Link href="/marketplace/cart" aria-label="Shopping cart">
+                   <ShoppingCart className="size-4" />
+@@ -627,7 +616,7 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
+                 asChild
+                 size="icon"
+                 variant="outline"
+-                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] sm:inline-flex"
++                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] lg:inline-flex"
+               >
+                 <Link href="/messages" aria-label="Messages">
+                   <MessageSquare className="size-4" />
+@@ -642,7 +631,7 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
+                 asChild
+                 size="icon"
+                 variant="outline"
+-                className="relative hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] sm:inline-flex"
++                className="relative inline-flex border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))]"
+               >
+                 <Link href="/notifications" aria-label="Notifications">
+                   <Bell className="size-4" />
+@@ -653,10 +642,10 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
+                   ) : null}
+                 </Link>
+               </Button>
+-              <ModeToggle className="hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] sm:inline-flex" />
++              <ModeToggle className="hidden border-[hsl(var(--border))] bg-[hsl(var(--card))] text-[hsl(var(--foreground))] hover:bg-[hsl(var(--muted))] lg:inline-flex" />
+ 
+               {user ? (
+-                <div className="relative" ref={profileMenuRef}>
++                <div className="relative hidden lg:block" ref={profileMenuRef}>
+                   <button
+                     type="button"
+                     onClick={() => setProfileOpen((current) => !current)}
+@@ -724,7 +713,7 @@ export function PublicAppShell({ children }: { children: React.ReactNode }) {
+                   ) : null}
+                 </div>
+               ) : (
+-                <Button asChild>
++                <Button asChild className="hidden lg:inline-flex">
+                   <Link href="/login">Sign in</Link>
+                 </Button>
+               )}
+diff --git a/components/ui/home-offer-carousel.tsx b/components/ui/home-offer-carousel.tsx
+new file mode 100644
+index 0000000..ce0d8ae
+--- /dev/null
++++ b/components/ui/home-offer-carousel.tsx
+@@ -0,0 +1,29 @@
++"use client";
++import { useEffect, useState } from "react";
++import Link from "next/link";
++import { ChevronLeft, ChevronRight, ArrowRight } from "lucide-react";
++import { defaultHomeOffers, type HomeOffer } from "@/lib/home-offers";
++
++export function HomeOfferCarousel() {
++  const [items, setItems] = useState<HomeOffer[]>(defaultHomeOffers);
++  const [index, setIndex] = useState(0);
++  const [paused, setPaused] = useState(false);
++  useEffect(() => { let active = true; fetch("/api/home-offers", { cache: "no-store" }).then((res) => res.ok ? res.json() : null).then((data) => { if (active && Array.isArray(data?.items)) { setItems(data.items); setIndex(0); } }).catch(() => undefined); return () => { active = false; }; }, []);
++  useEffect(() => { if (paused || items.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return; const timer = window.setInterval(() => setIndex((value) => (value + 1) % items.length), 6500); return () => window.clearInterval(timer); }, [items.length, paused]);
++  const offer = items[index];
++  if (!offer) return null;
++  const move = (delta: number) => setIndex((value) => (value + delta + items.length) % items.length);
++  return <section aria-label="Featured offers" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)} className="space-y-2">
++    <div className="relative overflow-hidden rounded-2xl bg-[#071a52] aspect-[1.85] sm:aspect-[2.5]">
++      {/* eslint-disable-next-line @next/next/no-img-element */}
++      <img src={offer.image} alt="" className="absolute inset-0 size-full object-cover" onError={(event) => { if (!event.currentTarget.src.endsWith("mr-creativist-mobile-hero-v2.png")) event.currentTarget.src="/images/mr-creativist-mobile-hero-v2.png"; }} />
++      <div className="absolute inset-0 bg-gradient-to-r from-[#071a52]/95 via-[#071a52]/45 to-transparent" />
++      <div className="relative flex h-full w-[72%] flex-col items-start justify-center gap-3 p-5 sm:p-8">
++        <h1 className="text-2xl font-black leading-tight text-white sm:text-4xl lg:text-5xl">{offer.title}</h1>
++        <Link href={offer.href} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-bold text-[#071a52]">{offer.action}<ArrowRight size={16}/></Link>
++      </div>
++      {items.length > 1 && <div className="absolute right-3 bottom-3 flex gap-2"><button aria-label="Previous offer" onClick={() => move(-1)} className="rounded-full bg-black/40 p-2 text-white"><ChevronLeft size={19}/></button><button aria-label="Next offer" onClick={() => move(1)} className="rounded-full bg-black/40 p-2 text-white"><ChevronRight size={19}/></button></div>}
++    </div>
++    <div className="flex justify-center gap-1.5">{items.map((item, i) => <button key={item.id} aria-label={"Offer "+(i+1)} aria-pressed={index === i} onClick={() => setIndex(i)} className={index === i ? "h-2 w-5 rounded-full bg-blue-600" : "size-2 rounded-full bg-slate-300"} />)}</div>
++  </section>;
++}
+diff --git a/lib/home-offers.ts b/lib/home-offers.ts
+new file mode 100644
+index 0000000..8a575c2
+--- /dev/null
++++ b/lib/home-offers.ts
+@@ -0,0 +1,11 @@
++export const offerDestinations = [
++  { title: "Learn something new", action: "Explore courses", href: "/courses" },
++  { title: "Your next creative find", action: "Shop marketplace", href: "/marketplace" },
++  { title: "Turn talent into work", action: "Find freelancers", href: "/freelancers" },
++  { title: "Create with AI", action: "Open AI Studio", href: "/ai-tools" },
++  { title: "Find your next opportunity", action: "Browse jobs", href: "/jobs" },
++  { title: "Discover local businesses", action: "Explore businesses", href: "/business-directory" },
++  { title: "Connect with experts", action: "Book consulting", href: "/consulting" },
++] as const;
++export type HomeOffer = { id: string; title: string; action: string; href: string; image: string; published: boolean };
++export const defaultHomeOffers: HomeOffer[] = offerDestinations.map((item, index) => ({ ...item, id: String(index + 1), image: "/images/offers/mrc-offer-" + String(index + 1).padStart(2, "0") + ".webp", published: true }));
+diff --git a/mobile/app.json b/mobile/app.json
+index c885eeb..0a93330 100644
+--- a/mobile/app.json
++++ b/mobile/app.json
+@@ -2,7 +2,7 @@
+   "expo": {
+     "name": "MR Creativist",
+     "slug": "mr-creativist",
+-    "version": "1.0.2",
++    "version": "1.0.3",
+     "orientation": "default",
+     "icon": "./assets/icon.png",
+     "scheme": "mrcreativist",
+@@ -13,7 +13,7 @@
+     },
+     "android": {
+       "package": "ca.mrcreativist.app",
+-      "versionCode": 3,
++      "versionCode": 4,
+       "adaptiveIcon": {
+         "backgroundColor": "#F5F7FB",
+         "foregroundImage": "./assets/android-icon-foreground.png",
+diff --git a/mobile/metro.config.js b/mobile/metro.config.js
+index d7f5bb1..32c98e2 100644
+--- a/mobile/metro.config.js
++++ b/mobile/metro.config.js
+@@ -12,7 +12,7 @@ const existingMiddleware = config.server?.enhanceMiddleware;
+ config.server = { ...config.server, enhanceMiddleware(middleware, server) {
+   const next = existingMiddleware ? existingMiddleware(middleware, server) : middleware;
+   return (req, res, done) => {
+-    if (!/^\/(api|uploads)(\/|\?|$)/.test(req.url || "")) return next(req, res, done);
++    if (!/^\/(api|uploads|images)(\/|\?|$)/.test(req.url || "")) return next(req, res, done);
+     const transport = upstream.protocol === "https:" ? require("node:https") : http;
+     const proxy = transport.request(new URL(req.url, upstream), {
+       method: req.method, headers: { ...req.headers, host: upstream.host }
+diff --git a/mobile/package-lock.json b/mobile/package-lock.json
+index 96b6e5b..07222b9 100644
+--- a/mobile/package-lock.json
++++ b/mobile/package-lock.json
+@@ -1,12 +1,12 @@
+ {
+   "name": "mobile",
+-  "version": "1.0.2",
++  "version": "1.0.3",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "mobile",
+-      "version": "1.0.2",
++      "version": "1.0.3",
+       "dependencies": {
+         "@expo/metro-runtime": "~57.0.19",
+         "@expo/vector-icons": "^15.1.1",
+diff --git a/mobile/package.json b/mobile/package.json
+index 675038a..e79ed34 100644
+--- a/mobile/package.json
++++ b/mobile/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "mobile",
+-  "version": "1.0.2",
++  "version": "1.0.3",
+   "main": "index.ts",
+   "dependencies": {
+     "@expo/metro-runtime": "~57.0.19",
+diff --git a/mobile/src/components/page-menu.tsx b/mobile/src/components/page-menu.tsx
+new file mode 100644
+index 0000000..4c282ec
+--- /dev/null
++++ b/mobile/src/components/page-menu.tsx
+@@ -0,0 +1,81 @@
++import { useState } from "react";
++import { Modal, Pressable, ScrollView, Text, View } from "react-native";
++import { SafeAreaView } from "react-native-safe-area-context";
++import { MaterialCommunityIcons } from "@expo/vector-icons";
++import { useNavigation } from "@react-navigation/native";
++import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
++import { vars } from "nativewind";
++import { useAuthStore } from "../auth/store";
++import { paletteVariables, usePalette } from "../theme";
++import type { RootStackParamList } from "../navigation/types";
++
++export function NativePageMenu() {
++  const [open, setOpen] = useState(false);
++  const nav = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
++  const palette = usePalette();
++  const { user, signOut } = useAuthStore();
++  type Icon = keyof typeof MaterialCommunityIcons.glyphMap;
++  const row = (title: string, icon: Icon, action: () => void, danger = false) => (
++    <Pressable key={title} accessibilityRole="button" onPress={() => { setOpen(false); action(); }} className="min-h-14 flex-row items-center gap-4 border-b border-mr-border py-3">
++      <View className="h-9 w-9 items-center justify-center rounded-xl bg-mr-surfaceSoft"><MaterialCommunityIcons name={icon} size={22} color={danger ? palette.danger : palette.primary}/></View>
++      <Text className={danger ? "flex-1 text-[15px] font-semibold text-mr-danger" : "flex-1 text-[15px] font-semibold text-mr-ink"}>{title}</Text>
++      <MaterialCommunityIcons name="chevron-right" size={20} color={palette.muted}/>
++    </Pressable>
++  );
++  const section = (title: string) => <Text className="mb-1 mt-6 text-xs font-bold uppercase tracking-widest text-mr-muted">{title}</Text>;
++  return <>
++    <Pressable accessibilityRole="button" accessibilityLabel="Open menu" onPress={() => setOpen(true)} className="h-11 w-11 items-center justify-center rounded-xl"><MaterialCommunityIcons name="menu" size={27} color={palette.ink}/></Pressable>
++    <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
++      <View className="flex-1 bg-mr-background" style={vars(paletteVariables(palette))}>
++        <SafeAreaView style={{ flex: 1 }}>
++          <View className="h-14 flex-row items-center justify-between border-b border-mr-border bg-mr-surface px-5">
++            <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPress={() => setOpen(false)}><MaterialCommunityIcons name="close" size={27} color={palette.ink}/></Pressable>
++            <Text className="text-lg font-extrabold text-mr-ink">Menu</Text><View className="w-7"/>
++          </View>
++          <ScrollView contentContainerClassName="w-full max-w-[650px] self-center px-5 pb-10" showsVerticalScrollIndicator={false}>
++            <View className="my-4 flex-row items-center gap-4 rounded-2xl bg-mr-primary p-5">
++              <View className="h-14 w-14 items-center justify-center rounded-full bg-white/20"><MaterialCommunityIcons name="account-circle" size={42} color="white"/></View>
++              <View className="flex-1"><Text className="text-lg font-bold text-white">{user?.name || "MR Creativist"}</Text>{user && <Text numberOfLines={1} className="text-sm text-white">{user.email}</Text>}</View>
++              <Pressable accessibilityLabel="Open profile" onPress={() => { setOpen(false); user ? nav.navigate("Tabs", { screen: "Profile" }) : nav.navigate("Auth", { mode: "login" }); }}><MaterialCommunityIcons name="chevron-right" size={27} color="white"/></Pressable>
++            </View>
++            {row("Home", "home-outline", () => nav.navigate("Tabs", { screen: "Home" }))}
++            {row("Courses", "book-open-page-variant-outline", () => nav.navigate("Courses"))}
++            {row("Marketplace", "shopping-outline", () => nav.navigate("Marketplace"))}
++            {row("Freelancers", "account-group-outline", () => nav.navigate("Freelancers"))}
++            {row("Creative services", "palette-outline", () => nav.navigate("Gigs"))}
++            {row("Jobs", "briefcase-outline", () => nav.navigate("Jobs"))}
++            {row("Business directory", "office-building-outline", () => nav.navigate("Businesses"))}
++            {row("Consulting", "account-tie-outline", () => nav.navigate("Services"))}
++            {row("AI Studio", "creation", () => nav.navigate("AIStudio"))}
++            {row("Articles", "newspaper-variant-outline", () => nav.navigate("Articles"))}
++            {row("Instructors", "school-outline", () => nav.navigate("People", { role: "instructor" }))}
++            {row("Sellers", "store-outline", () => nav.navigate("People", { role: "seller" }))}
++            {section("Account")}
++            {row("Cart", "cart-outline", () => nav.navigate("Cart"))}
++            {row("Messages", "message-outline", () => nav.navigate("Messages"))}
++            {row("Notifications", "bell-outline", () => nav.navigate("Notifications"))}
++            {user ? <>
++              {row("Edit profile", "account-edit-outline", () => nav.navigate("EditProfile"))}
++              {row("My learning", "book-education-outline", () => nav.navigate("AccountHistory", { kind: "enrollments" }))}
++              {row("Orders", "package-variant-closed", () => nav.navigate("AccountHistory", { kind: "orders" }))}
++              {row("Bookings", "calendar-outline", () => nav.navigate("AccountHistory", { kind: "bookings" }))}
++              {row("Certificates", "certificate-outline", () => nav.navigate("CertificatesWorkbench"))}
++              {row("Downloads", "download-outline", () => nav.navigate("Downloads"))}
++              {row("Wallet", "wallet-outline", () => nav.navigate("Wallet"))}
++              {row("Referrals", "gift-outline", () => nav.navigate("Referrals"))}
++              {row("Creator dashboard", "view-dashboard-outline", () => nav.navigate("CreatorDashboard"))}
++              {row("Workspaces", "briefcase-account-outline", () => nav.navigate("AccountModes"))}
++              {user.role === "admin" && row("Admin dashboard", "shield-crown-outline", () => nav.navigate("AdminDashboard"))}
++              {user.role === "admin" && row("Manage offers", "image-multiple-outline", () => nav.navigate("AdminOffers"))}
++              {row("Change password", "lock-outline", () => nav.navigate("Security"))}
++            </> : row("Sign in / Register", "login", () => nav.navigate("Auth", { mode: "login" }))}
++            {row("Settings", "cog-outline", () => nav.navigate("SupportSettings"))}
++            {row("Help & information", "help-circle-outline", () => nav.navigate("InformationDirectory"))}
++            {row("Contact support", "headset", () => nav.navigate("Contact"))}
++            {user && row("Log out", "logout", () => { void signOut().finally(() => nav.navigate("Tabs", { screen: "Home" })); }, true)}
++          </ScrollView>
++        </SafeAreaView>
++      </View>
++    </Modal>
++  </>;
++}
+diff --git a/mobile/src/components/ui.tsx b/mobile/src/components/ui.tsx
+index bf7551f..2e616f0 100644
+--- a/mobile/src/components/ui.tsx
++++ b/mobile/src/components/ui.tsx
+@@ -23,6 +23,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
+ import { Image } from "expo-image";
+ import * as Haptics from "expo-haptics";
+ import { vars } from "nativewind";
++import { NativePageMenu } from "./page-menu";
+ import { API_URL } from "../api/client";
+ import { paletteVariables, usePalette } from "../theme";
+ 
+@@ -91,26 +92,25 @@ export function Screen({ children, scroll = true, refreshControl, contentStyle,
+   );
+ }
+ 
+-export function AppHeader({ title, subtitle, onBack, onSearch, right }: {
++export function AppHeader({ title, onBack, onSearch, right }: {
+   title: string;
+   subtitle?: string;
+   onBack?: () => void;
+   onSearch?: () => void;
+   right?: ReactNode;
+ }) {
++  const palette = usePalette();
+   return (
+-    <View className="z-10 border-b border-mr-border bg-mr-surface px-4 py-3">
+-      <View className="mx-auto w-full max-w-[760px] flex-row items-center gap-3">
+-        {onBack ? <IconButton icon="arrow-left" label="Go back" onPress={onBack} /> : (
+-          <View className="h-11 w-11 overflow-hidden rounded-[14px] bg-mr-primary">
+-            <Image source={require("../../assets/icon.png")} style={styles.brandImage} contentFit="cover" accessibilityLabel="MR Creativist" />
+-          </View>
+-        )}
+-        <View className="min-w-0 flex-1">
+-          <Text accessibilityRole="header" numberOfLines={2} className="text-[22px] font-black tracking-tight text-mr-ink">{title}</Text>
+-          {subtitle ? <Text numberOfLines={1} className="mt-1 text-xs font-semibold text-mr-muted">{subtitle}</Text> : null}
++    <View className="z-10 border-b border-mr-border bg-mr-surface px-3 py-2">
++      <View className="relative mx-auto h-12 w-full max-w-[760px] flex-row items-center justify-between">
++        <View className="z-10 flex-row items-center gap-1">
++          <NativePageMenu />
++          {onBack ? <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} className="h-9 w-9 items-center justify-center"><MaterialCommunityIcons name="arrow-left" color={palette.ink} size={22} /></Pressable> : null}
++        </View>
++        <View pointerEvents="none" className="absolute inset-y-0 left-[94px] right-[94px] items-center justify-center">
++          <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit className="text-center text-[17px] font-extrabold text-mr-ink">{title}</Text>
+         </View>
+-        {right ?? (onSearch ? <IconButton icon="magnify" label="Search" onPress={onSearch} /> : null)}
++        <View className="z-10 flex-row items-center">{right ?? (onSearch ? <IconButton icon="magnify" label="Search" onPress={onSearch} /> : null)}</View>
+       </View>
+     </View>
+   );
+diff --git a/mobile/src/navigation/RootNavigator.tsx b/mobile/src/navigation/RootNavigator.tsx
+index c995201..7918e3c 100644
+--- a/mobile/src/navigation/RootNavigator.tsx
++++ b/mobile/src/navigation/RootNavigator.tsx
+@@ -26,6 +26,7 @@ import { WorkspaceScreen, WorkspaceDirectoryScreen } from "../screens/records";
+ import { RoleApplicationScreen } from "../screens/application";
+ import { PublicInformationScreen, CategoryScreen, CoursePreviewScreen } from "../screens/public";
+ import { AdminCatalogScreen, AdminUserScreen, AdminFinanceScreen, BlogEditorScreen } from "../screens/admin";
++import { AdminOffersScreen } from "../screens/offers";
+ import { CourseEditorScreen, ProductEditorScreen } from "../screens/editors";
+ 
+ const Stack = createNativeStackNavigator<RootStackParamList>();
+@@ -100,7 +101,7 @@ export function RootNavigator() {
+     <Stack.Screen name="Marketplace" component={MarketplaceScreen} /><Stack.Screen name="ProductDetail" component={ProductDetailScreen} /><Stack.Screen name="Checkout" component={CheckoutScreen} />
+     <Stack.Screen name="Jobs" component={JobsScreen} /><Stack.Screen name="JobDetail" component={JobDetailScreen} /><Stack.Screen name="Freelancers" component={FreelancersScreen} /><Stack.Screen name="FreelancerProfile" component={FreelancerProfileScreen} /><Stack.Screen name="Businesses" component={BusinessesScreen} /><Stack.Screen name="BusinessDetail" component={BusinessDetailScreen} />
+     <Stack.Screen name="AIStudio" component={AIStudioScreen} /><Stack.Screen name="Messages" component={MessagesScreen} /><Stack.Screen name="Wallet" component={WalletScreen} />
+-    <Stack.Screen name="CreatorDashboard" component={CreatorDashboardScreen} /><Stack.Screen name="SellerStudio" component={SellerStudioScreen} /><Stack.Screen name="InstructorStudio" component={InstructorStudioScreen} /><Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />
++    <Stack.Screen name="CreatorDashboard" component={CreatorDashboardScreen} /><Stack.Screen name="SellerStudio" component={SellerStudioScreen} /><Stack.Screen name="InstructorStudio" component={InstructorStudioScreen} /><Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} /><Stack.Screen name="AdminOffers" component={AdminOffersScreen} />
+     <Stack.Screen name="VerifyOtp" component={VerifyOtpScreen} />
+     <Stack.Screen name="SupportSettings" component={SupportSettingsScreen} /><Stack.Screen name="Auth" component={AuthScreen} options={{ presentation: "modal" }} />
+     <Stack.Screen name="AdminCatalog" component={AdminCatalogScreen} /><Stack.Screen name="AdminUser" component={AdminUserScreen} /><Stack.Screen name="AdminFinance" component={AdminFinanceScreen} /><Stack.Screen name="BlogEditor" component={BlogEditorScreen} />
+diff --git a/mobile/src/navigation/types.ts b/mobile/src/navigation/types.ts
+index 25bc49b..95a997e 100644
+--- a/mobile/src/navigation/types.ts
++++ b/mobile/src/navigation/types.ts
+@@ -8,7 +8,7 @@ export type RootStackParamList = {
+   Checkout: { id: string } | { items: { productId: string; quantity: number }[]; fromCart?: boolean }; Cart: undefined; OrderDetail: { id: string }; OrderResult: { id: string }; Jobs: undefined; JobDetail: { id: string }; Freelancers: undefined;
+   FreelancerProfile: { id: string }; People: { role: "seller" | "instructor" | "freelancer" | "consultant" }; PublicProfile: { id: string }; Connections: { id: string; kind: "followers" | "following" }; MediaViewer: { uri: string; title?: string }; Businesses: undefined; BusinessDetail: { id: string };
+   AIStudio: undefined; Messages: undefined; Conversation: { userId: string; name?: string }; Notifications: undefined; AccountModes: undefined; RoleApplication: { role: string }; Downloads: undefined; CertificatesWorkbench: undefined; SupportAgent: undefined; Security: undefined; Referrals: { earnings?: boolean } | undefined; ShopsStudio: undefined; ShopEditor: { id?: string }; CourseManage: { id: string; section: "students" | "analytics" | "quizzes" }; FreelancerStudio: undefined; Contracts: undefined; Uploads: undefined; CourseReviews: { id: string }; ConsultantStudio: undefined; ConsultantEditor: { id?: string }; FreelancerEditor: { id?: string } | undefined; GigEditor: { id?: string }; JobsStudio: undefined; JobEditor: { id?: string }; AccountHistory: { kind: "orders" | "enrollments" | "bookings" | "certificates" }; EditProfile: undefined; Welcome: undefined; Services: undefined; ServiceDetail: { id: string }; Articles: undefined; ArticleDetail: { id: string }; Gigs: undefined; GigDetail: { id: string }; Wallet: undefined; CreatorDashboard: undefined;
+-  SellerStudio: undefined; InstructorStudio: undefined; AdminDashboard: undefined; AdminCatalog: { resource: "courses" | "products" | "freelancers" | "jobs" | "shops" | "consulting" | "blogs" | "instructors" | "applications" | "certificates" | "users" }; AdminUser: { id: string }; AdminFinance: { earnings?: boolean } | undefined; BlogEditor: { id?: string };
++  SellerStudio: undefined; InstructorStudio: undefined; AdminDashboard: undefined; AdminOffers: undefined; AdminCatalog: { resource: "courses" | "products" | "freelancers" | "jobs" | "shops" | "consulting" | "blogs" | "instructors" | "applications" | "certificates" | "users" }; AdminUser: { id: string }; AdminFinance: { earnings?: boolean } | undefined; BlogEditor: { id?: string };
+   Workspace: { path: string }; WorkspaceDirectory: { role: string }; Information: { path: string }; InformationDirectory: undefined; Contact: undefined; CertificateVerify: { code?: string } | undefined; SupportSettings: undefined; RecoverPassword: undefined; ResetPassword: { token: string }; VerifyOtp: { email?: string; purpose?: "login" | "register" } | undefined; Auth: { mode?: "login" | "register"; referral?: string } | undefined;
+   ProductEditor: { id?: string }; CourseEditor: { id?: string };
+ };
+diff --git a/mobile/src/navigation/websiteRoutes.ts b/mobile/src/navigation/websiteRoutes.ts
+index 85ef69d..158e306 100644
+--- a/mobile/src/navigation/websiteRoutes.ts
++++ b/mobile/src/navigation/websiteRoutes.ts
+@@ -2,6 +2,7 @@ import type { RootStackParamList } from "./types";
+ 
+ type WebsiteTarget = { name: keyof RootStackParamList; params?: Record<string, unknown> };
+ const staticRoutes: Record<string, WebsiteTarget> = {
++  "/admin/offers": { name: "AdminOffers" },
+   "/admin/account-applications": {
+     "name": "AdminCatalog",
+     "params": {
+diff --git a/mobile/src/screens/main.tsx b/mobile/src/screens/main.tsx
+index f03751e..eb813c4 100644
+--- a/mobile/src/screens/main.tsx
++++ b/mobile/src/screens/main.tsx
+@@ -1,5 +1,5 @@
+ import { useEffect, useMemo, useRef, useState } from "react";
+-import { Alert, Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
++import { AccessibilityInfo, Alert, Linking, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+ import { LinearGradient } from "expo-linear-gradient";
+ import { Image } from "expo-image";
+ import { VideoView, useVideoPlayer } from "expo-video";
+@@ -7,6 +7,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
+ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+ import { useNavigation } from "@react-navigation/native";
+ import type { NativeStackNavigationProp, NativeStackScreenProps } from "@react-navigation/native-stack";
++import { defaultHomeOffers, type HomeOffer } from "../../../lib/home-offers";
+ import { apiFetch, catalogPrice, collection, type CatalogItem, type CourseLesson } from "../api/client";
+ import { AppHeader, Button, Card, Chip, Field, IconButton, RemoteImage, Screen, SectionHeader, StateView } from "../components/ui";
+ import { colors, usePalette, type Palette } from "../theme";
+@@ -64,21 +65,43 @@ function MiniItem({ item, onPress }: { item: CatalogItem; onPress: () => void })
+   );
+ }
+ 
+-function HomeHero({ onExplore }: { onExplore: () => void }) {
+-  const colors = usePalette();
+-  const s = makeStyles(colors);
+-  return (
+-    <View className="min-h-[254px] rounded-[28px] overflow-hidden bg-mr-navy">
+-      <Image source={require("../../assets/mr-creativist-mobile-hero-v2.png")} style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]} contentFit="cover" contentPosition="center" accessibilityLabel="Smiling MR Creativist creator" />
+-      <LinearGradient colors={["rgba(4,20,70,0.97)", "rgba(9,47,145,0.72)", "rgba(21,94,239,0.08)"]} locations={[0, 0.5, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+-      <View className="w-[64%] min-h-[254px] p-[20px] justify-center items-start gap-[9px]">
+-        <Text className="text-white text-[30px] leading-[33px] font-black tracking-[-0.6px]">Skills.{"\n"}Opportunities.{"\n"}Real Growth.</Text>
+-        <Pressable accessibilityRole="button" onPress={onExplore} style={({ pressed }) => [s.heroButton, pressed && s.pressed]}>
+-          <Text className="text-mr-ink font-black text-[12px]">Explore now</Text><MaterialCommunityIcons name="arrow-right" size={18} color={colors.ink} />
+-        </Pressable>
++const offerImages = [
++  require("../../assets/offers/mrc-offer-01.webp"),
++  require("../../assets/offers/mrc-offer-02.webp"),
++  require("../../assets/offers/mrc-offer-03.webp"),
++  require("../../assets/offers/mrc-offer-04.webp"),
++  require("../../assets/offers/mrc-offer-05.webp"),
++  require("../../assets/offers/mrc-offer-06.webp"),
++  require("../../assets/offers/mrc-offer-07.webp")
++];
++const offerRoutes = { "/courses": "Courses", "/marketplace": "Marketplace", "/freelancers": "Freelancers", "/ai-tools": "AIStudio", "/jobs": "Jobs", "/business-directory": "Businesses", "/consulting": "Services" } as const;
++
++function HomeHero() {
++  const nav = useNavigation<Nav>();
++  const palette = usePalette();
++  const [index, setIndex] = useState(0);
++  const [reduceMotion, setReduceMotion] = useState(false);
++  const query = useQuery({ queryKey: ["home-offers"], queryFn: () => apiFetch<{ items: HomeOffer[] }>("/api/home-offers"), staleTime: 60_000 });
++  const offers = query.data?.items ?? defaultHomeOffers;
++  const current = offers[index % Math.max(offers.length, 1)];
++  useEffect(() => { void AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => undefined); }, []);
++  useEffect(() => {
++    if (reduceMotion || offers.length < 2) return;
++    const timer = setInterval(() => setIndex((value) => (value + 1) % offers.length), 6500);
++    return () => clearInterval(timer);
++  }, [offers.length, reduceMotion]);
++  if (!current) return null;
++  return <View className="gap-2">
++    <Pressable accessibilityRole="button" accessibilityLabel={current.action} onPress={() => nav.navigate(offerRoutes[current.href as keyof typeof offerRoutes] ?? "Explore")} className="relative aspect-[1.85] overflow-hidden rounded-[20px] bg-mr-navy">
++      <Image source={offerImages[Number(current.id) - 1]} style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]} contentFit="cover" transition={reduceMotion ? 0 : 350} accessibilityLabel={current.title}/>
++      <LinearGradient colors={["rgba(3,13,43,0.9)", "rgba(4,19,60,0.25)", "transparent"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill}/>
++      <View className="h-full w-[59%] items-start justify-center gap-3 px-4">
++        <Text numberOfLines={3} adjustsFontSizeToFit className="text-[25px] font-black leading-[28px] text-white">{current.title}</Text>
++        <View className="flex-row items-center gap-2 rounded-full bg-white px-3 py-2"><Text numberOfLines={1} className="text-[11px] font-bold text-mr-navy">{current.action}</Text><MaterialCommunityIcons name="arrow-right" size={15} color={palette.primary}/></View>
+       </View>
+-    </View>
+-  );
++    </Pressable>
++    <View className="flex-row items-center justify-center gap-2">{offers.map((offer, i) => <Pressable key={offer.id} accessibilityLabel={offer.title} accessibilityRole="button" accessibilityState={{ selected: current.id === offer.id }} onPress={() => setIndex(i)} className="h-5 justify-center"><View className={current.id === offer.id ? "h-2 w-6 rounded-full bg-mr-primary" : "h-2 w-2 rounded-full bg-mr-border"}/></Pressable>)}</View>
++  </View>;
+ }
+ 
+ export function HomeScreen() {
+@@ -99,15 +122,16 @@ export function HomeScreen() {
+         title="MR Creativist"
+         right={<View className="flex-row gap-[7px]"><IconButton icon="magnify" label="Search" onPress={() => nav.navigate("Search")} /><IconButton icon="bell-outline" label="Notifications" onPress={() => nav.navigate("Notifications")} /></View>}
+       />
+-      <HomeHero onExplore={() => nav.navigate("Explore")} />
+-      <View className="flex-row flex-wrap gap-[9px]">
+-        {[hubs[3], hubs[7], hubs[2], hubs[0], hubs[4], hubs[5]].map((item) => (
+-          <Pressable key={item.title} accessibilityRole="button" accessibilityLabel={item.title} onPress={() => nav.navigate(item.route as "Courses")} style={({ pressed }) => [s.quickCard, pressed && s.pressed]}>
+-            <View style={[s.quickIcon, { backgroundColor: item.tint }]}><MaterialCommunityIcons name={item.icon} size={23} color={item.color} /></View>
+-            <Text numberOfLines={1} className="text-mr-ink text-[11px] font-extrabold text-center">{item.title}</Text>
++      <HomeHero />
++      <SectionHeader title="Categories" action="View all" onAction={() => nav.navigate("Explore")}/>
++      <ScrollView horizontal showsHorizontalScrollIndicator={false} className="rounded-2xl border border-mr-border bg-mr-surface" contentContainerStyle={{ padding: 12, gap: 13 }}>
++        {hubs.map((item) => (
++          <Pressable key={item.title} accessibilityRole="button" onPress={() => nav.navigate(item.route as "Courses")} className="w-[82px] items-center gap-2">
++            <View className="h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: item.tint }}><MaterialCommunityIcons name={item.icon} size={25} color={item.color}/></View>
++            <Text numberOfLines={2} className="text-center text-[11px] font-semibold text-mr-ink">{item.title}</Text>
+           </Pressable>
+         ))}
+-      </View>
++      </ScrollView>
+ 
+       <View className="flex-row gap-3"><View className="flex-1"><Button title="Instructors" tone="ghost" onPress={() => nav.navigate("People", { role: "instructor" })} /></View><View className="flex-1"><Button title="Sellers" tone="ghost" onPress={() => nav.navigate("People", { role: "seller" })} /></View></View>
+       <SectionHeader title="Featured learning" action="See all" onAction={() => nav.navigate("Courses")} />
+diff --git a/mobile/src/screens/offers.tsx b/mobile/src/screens/offers.tsx
+new file mode 100644
+index 0000000..0c2bad2
+--- /dev/null
++++ b/mobile/src/screens/offers.tsx
+@@ -0,0 +1,43 @@
++import { useEffect, useState } from "react";
++import { Pressable, Text, View } from "react-native";
++import { useQuery, useQueryClient } from "@tanstack/react-query";
++import { useNavigation } from "@react-navigation/native";
++import { apiFetch, API_URL } from "../api/client";
++import { AppHeader, Button, Card, Field, RemoteImage, Screen, StateView } from "../components/ui";
++import { useAuthStore } from "../auth/store";
++import { offerDestinations, type HomeOffer } from "../../../lib/home-offers";
++
++export function AdminOffersScreen() {
++  const nav = useNavigation();
++  const user = useAuthStore((state) => state.user);
++  const client = useQueryClient();
++  const query = useQuery({ queryKey: ["manage-offers"], queryFn: () => apiFetch<{ items: HomeOffer[] }>("/api/home-offers?manage=1", {}, true), enabled: user?.role === "admin" });
++  const [items, setItems] = useState<HomeOffer[]>([]);
++  const [busy, setBusy] = useState<string | null>(null);
++  const [message, setMessage] = useState("");
++  useEffect(() => { if (query.data) setItems(query.data.items); }, [query.data]);
++  const update = (id: string, patch: Partial<HomeOffer>) => setItems((all) => all.map((item) => item.id === id ? { ...item, ...patch } : item));
++  async function save(item: HomeOffer) {
++    setBusy(item.id); setMessage("");
++    try {
++      await apiFetch("/api/home-offers", { method: "PUT", body: JSON.stringify(item) }, true);
++      await client.invalidateQueries({ queryKey: ["home-offers"] });
++      setMessage("Offer saved.");
++    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to save offer."); }
++    finally { setBusy(null); }
++  }
++  return <Screen><AppHeader title="Manage offers" onBack={nav.goBack}/>
++    {user?.role !== "admin" ? <StateView error="Admin access required."/> : query.isLoading || query.error ? <StateView loading={query.isLoading} error={query.error?.message} onRetry={() => void query.refetch()}/> : <>
++      {message ? <Text accessibilityRole="alert" className="rounded-xl bg-mr-surfaceSoft p-3 text-mr-ink">{message}</Text> : null}
++      {items.map((item) => <Card key={item.id}>
++        <RemoteImage uri={API_URL + item.image} accessibilityLabel={item.title} style={{ width: "100%", aspectRatio: 1.8, borderRadius: 14 }}/>
++        <Field label="Offer title" value={item.title} onChangeText={(title) => update(item.id, { title })}/>
++        <Field label="Button label" value={item.action} onChangeText={(action) => update(item.id, { action })}/>
++        <Text className="font-bold text-mr-ink">Destination</Text>
++        <View className="flex-row flex-wrap gap-2">{offerDestinations.map((destination) => <Pressable key={destination.href} onPress={() => update(item.id, { href: destination.href })} className={item.href === destination.href ? "rounded-full bg-mr-primary px-3 py-2" : "rounded-full bg-mr-surfaceSoft px-3 py-2"}><Text className={item.href === destination.href ? "text-xs font-bold text-white" : "text-xs text-mr-ink"}>{destination.action}</Text></Pressable>)}</View>
++        <Pressable accessibilityRole="switch" accessibilityState={{ checked: item.published }} onPress={() => update(item.id, { published: !item.published })} className="flex-row items-center justify-between rounded-xl bg-mr-surfaceSoft p-3"><Text className="font-bold text-mr-ink">Published</Text><View className={item.published ? "h-6 w-11 rounded-full bg-mr-primary p-1 items-end" : "h-6 w-11 rounded-full bg-mr-border p-1"}><View className="h-4 w-4 rounded-full bg-white"/></View></Pressable>
++        <Button title="Save offer" loading={busy === item.id} disabled={busy !== null} onPress={() => void save(item)}/>
++      </Card>)}
++    </>}
++  </Screen>;
++}
+diff --git a/mobile/src/screens/profile.tsx b/mobile/src/screens/profile.tsx
+index ae0c4b9..65b44ec 100644
+--- a/mobile/src/screens/profile.tsx
++++ b/mobile/src/screens/profile.tsx
+@@ -338,7 +338,7 @@ function Dashboard({ admin = false }: { admin?: boolean }) {
+           <MenuRow title="Job postings" detail="Publish and manage opportunities" icon="briefcase-outline" onPress={() => nav.navigate("JobsStudio")} />
+           <MenuRow title="Seller Studio" detail="Listings, inventory, orders and payouts" icon="storefront-outline" color={colors.orange} tint="#FFF2E2" onPress={() => nav.navigate("SellerStudio")} />
+           <MenuRow title="Instructor Studio" detail="Courses, curriculum, students and certificates" icon="school-outline" color={colors.primary} tint="#EAF1FF" onPress={() => nav.navigate("InstructorStudio")} />
+-          {admin ? <>{(Object.keys(adminCatalogLabels) as (keyof typeof adminCatalogLabels)[]).map((resource) => <MenuRow key={resource} title={adminCatalogLabels[resource]} icon="view-list-outline" onPress={() => nav.navigate("AdminCatalog", { resource })} />)}<MenuRow title="Payments and finance" icon="wallet-outline" onPress={() => nav.navigate("AdminFinance")} /><MenuRow title="Platform earnings" icon="chart-line" onPress={() => nav.navigate("AdminFinance", { earnings: true })} /><MenuRow title="Messages" icon="message-outline" onPress={() => nav.navigate("Messages")} /><MenuRow title="Admin tools" icon="shield-outline" onPress={() => nav.navigate("WorkspaceDirectory", { role: "admin" })} /><MenuRow title="Moderation queue" detail={`${String(metrics.pendingReview ?? 0)} items waiting for review`} icon="clipboard-check-outline" color={colors.purple} tint="#F0EBFF" onPress={() => nav.navigate("Workspace", { path: "/admin/moderation" })} /><MenuRow title="Platform users" detail={`${String(metrics.users ?? 0)} registered accounts`} icon="account-group-outline" color={colors.success} tint="#E5F8F0" onPress={() => nav.navigate("Workspace", { path: "/admin/users" })} /></> : null}
++          {admin ? <><MenuRow title="Manage home offers" icon="image-multiple-outline" onPress={() => nav.navigate("AdminOffers")} />{(Object.keys(adminCatalogLabels) as (keyof typeof adminCatalogLabels)[]).map((resource) => <MenuRow key={resource} title={adminCatalogLabels[resource]} icon="view-list-outline" onPress={() => nav.navigate("AdminCatalog", { resource })} />)}<MenuRow title="Payments and finance" icon="wallet-outline" onPress={() => nav.navigate("AdminFinance")} /><MenuRow title="Platform earnings" icon="chart-line" onPress={() => nav.navigate("AdminFinance", { earnings: true })} /><MenuRow title="Messages" icon="message-outline" onPress={() => nav.navigate("Messages")} /><MenuRow title="Admin tools" icon="shield-outline" onPress={() => nav.navigate("WorkspaceDirectory", { role: "admin" })} /><MenuRow title="Moderation queue" detail={`${String(metrics.pendingReview ?? 0)} items waiting for review`} icon="clipboard-check-outline" color={colors.purple} tint="#F0EBFF" onPress={() => nav.navigate("Workspace", { path: "/admin/moderation" })} /><MenuRow title="Platform users" detail={`${String(metrics.users ?? 0)} registered accounts`} icon="account-group-outline" color={colors.success} tint="#E5F8F0" onPress={() => nav.navigate("Workspace", { path: "/admin/users" })} /></> : null}
+         </>
+       )}
+     </Screen>
+diff --git a/models/HomeOffer.js b/models/HomeOffer.js
+new file mode 100644
+index 0000000..f734c98
+--- /dev/null
++++ b/models/HomeOffer.js
+@@ -0,0 +1,2 @@
++import { createSqlModel } from "@/lib/sql-model";
++export default createSqlModel("HomeOffer", "homeoffers");

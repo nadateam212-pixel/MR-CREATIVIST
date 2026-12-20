@@ -1,5 +1,7 @@
 import { auth } from "@/auth";
+import { requireMobileUser } from "@/lib/mobile-auth";
 import Course from "@/models/Course";
+import { hasActiveCourseAccess } from "@/lib/course-access";
 import Enrollment from "@/models/Enrollment";
 import WorkspaceRecord from "@/models/WorkspaceRecord";
 import { buildCourseStructure } from "@/lib/learning-engine";
@@ -121,11 +123,14 @@ export async function GET(
       .lean();
     if (!course) return jsonOk({ error: "Course not found." }, 404);
 
-    return jsonOk({
-      courseTitle: course.title,
-      passingScore: PASSING_SCORE,
-      questions: buildQuestions(course, lessonKey)
-    });
+    const questions = buildQuestions(course, lessonKey);
+    if (request.headers.has("authorization")) {
+      const user = await requireMobileUser(request);
+      const enrollment = await Enrollment.findOne({ courseId: course._id, learnerEmail: user.email.toLowerCase() }).lean();
+      if (!hasActiveCourseAccess(enrollment)) return jsonOk({ error: "Enroll in this course before opening a quiz." }, 403);
+      return jsonOk({ courseTitle: course.title, passingScore: PASSING_SCORE, questions: questions.map(({ id, question, options }) => ({ id, question, options })) });
+    }
+    return jsonOk({ courseTitle: course.title, passingScore: PASSING_SCORE, questions });
   } catch (error) {
     return jsonError(error);
   }
@@ -137,7 +142,7 @@ export async function POST(
 ) {
   try {
     await requireMongo();
-    const session = await auth();
+    const session = request.headers.has("authorization") ? { user: await requireMobileUser(request) } : await auth();
     if (!session?.user)
       return jsonOk({ error: "Authentication required." }, 401);
     if (!session.user.email) {
@@ -179,6 +184,9 @@ export async function POST(
       courseId: course._id,
       learnerEmail
     }).lean();
+    if (request.headers.has("authorization") && !hasActiveCourseAccess(existingEnrollment)) {
+      return jsonOk({ error: "Enroll in this course before submitting a quiz." }, 403);
+    }
     const nextProgress = Math.max(
       Number(existingEnrollment?.progressPercent ?? 0),
       score >= PASSING_SCORE

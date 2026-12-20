@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { auth } from "@/auth";
+import { requireAuthenticated } from "@/lib/mongo-api";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import connectMongoDB from "@/lib/mongodb";
 import User from "@/models/User";
@@ -11,7 +11,7 @@ const followSchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
+    const session = await requireAuthenticated(request);
     if (!session?.user?.id) throw new ApiError("Unauthorized.", 401);
 
     const body = followSchema.parse(await request.json());

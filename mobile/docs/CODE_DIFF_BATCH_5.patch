@@ -1,0 +1,1411 @@
+--- /dev/null
++++ b/app/api/mobile/people/[id]/connections/route.ts
+@@ -0,0 +1,22 @@
++import { jsonError, jsonOk, requireMongo } from "@/lib/mongo-api";
++import User from "@/models/User";
++
++export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
++  try {
++    await requireMongo();
++    const { id } = await params;
++    const search = new URL(request.url).searchParams;
++    const kind = search.get("kind") === "following" ? "following" : "followers";
++    const page = Math.max(1, Math.min(1000, Number.parseInt(search.get("page") ?? "1", 10) || 1));
++    const target = await User.findOne({ _id: id, accountStatus: { $ne: "suspended" } }).select("followers following").lean();
++    if (!target) return jsonOk({ error: "Profile not found." }, 404);
++    const ids = Array.isArray(target[kind]) ? target[kind] : [];
++    if (!ids.length) return jsonOk({ items: [], total: 0 });
++    const filter = { _id: { $in: ids }, accountStatus: { $ne: "suspended" } };
++    const [items, total] = await Promise.all([
++      User.find(filter).select("name role profileImage isVerified").sort({ name: 1 }).skip((page - 1) * 24).limit(24).lean(),
++      User.countDocuments(filter)
++    ]);
++    return jsonOk({ items: items.map((item) => ({ id: String(item._id), name: item.name, role: item.role, image: item.profileImage, isVerified: Boolean(item.isVerified) })), total });
++  } catch (error) { return jsonError(error); }
++}
+--- a/mobile/app.json
++++ b/mobile/app.json
+@@ -2,7 +2,7 @@
+   "expo": {
+     "name": "MR Creativist",
+     "slug": "mr-creativist",
+-    "version": "1.0.1",
++    "version": "1.0.2",
+     "orientation": "default",
+     "icon": "./assets/icon.png",
+     "scheme": "mrcreativist",
+@@ -13,7 +13,7 @@
+     },
+     "android": {
+       "package": "ca.mrcreativist.app",
+-      "versionCode": 2,
++      "versionCode": 3,
+       "adaptiveIcon": {
+         "backgroundColor": "#F5F7FB",
+         "foregroundImage": "./assets/android-icon-foreground.png",
+--- a/mobile/docs/DEPLOYMENT_GUIDE.md
++++ b/mobile/docs/DEPLOYMENT_GUIDE.md
+@@ -7,3 +7,9 @@
+ 5. Validate the workflows and role boundaries described in TEST_REPORT.md, using test accounts and sandbox payment providers. Verify archive/delete prompts and privacy permissions. Release only when the screen inventory meets the applicable completion criteria.
+ 
+ Rollback: revert mobile source to the previously approved build and roll back the API changes together if needed. The new mobile endpoints and bearer adapters require no database migration.
++
++## Local React Native web preview
++
++Use the existing Next.js backend on port 3000 and Expo Metro web on port 5173. Metro proxies /api and /uploads to the local backend; MR_PREVIEW_BACKEND can override the upstream. Browser tokens are tab-scoped; native tokens remain in SecureStore. Expo web uses the same TSX routes as the native app.
++
++Release 1.0.2 uses Android versionCode 3 and the existing upload-key configuration.
+--- a/mobile/docs/DESIGN_SYSTEM.md
++++ b/mobile/docs/DESIGN_SYSTEM.md
+@@ -9,3 +9,11 @@
+ NativeWind 4.2.7 and Tailwind CSS 3.4.17 supply the TSX className styles in screen code and shared components. Brand tokens live in global.css and tailwind.config.js; palette variables adapt to the persistent light/dark appearance. Native image sizing, safe-area insets, gestures, video, animations and dynamic platform values use React Native styles and APIs.
+ 
+ Onboarding contains three full-height stages in a non-scrolling safe-area layout. Flexible illustrations shrink to available height, with the final stage presenting registration, sign-in and guest browsing. Account login, registration, email OTP, recovery and reset are separate native flows.
++
++## Reference-driven refinement (1.0.2)
++
++- EDCO: PwaShell, course screen, checkout and ProductRow inform compact navigation, measured product thumbnails, course progression and structured payment summary.
++- IRIZA TASTE JUNE: MessageThread, SupportChat and Checkout inform the persistent composer, assistant conversation history, avatars, compact bubbles and clearly visible payment action.
++- NYAMBA APP: tabs layout, account menu, settings and checkout inform the rounded active selection, grouped preferences, safe-area spacing and payment-selection cards.
++
++The MR Creativist implementation retains its own blue/navy palette. All registered routes use shared NativeWind components with accessible entrance motion, updated typography, expanded cards, responsive content, and consistent empty/loading/error states. Course and product details include media selection, content overview and contextual facts based on available API values. Learning uses previous/next lesson controls and real persisted progress. Chat and checkout use a fixed action/composer region within safe areas.
+--- a/mobile/metro.config.js
++++ b/mobile/metro.config.js
+@@ -5,4 +5,20 @@
+ const config = getDefaultConfig(__dirname);
+ // The wallet UI shares the authoritative pure fee helpers with the web backend.
+ config.watchFolders = [...(config.watchFolders ?? []), path.resolve(__dirname, "../lib")];
++// Keep local browser API requests same-origin while using the real Next.js backend.
++const http = require("node:http");
++const upstream = new URL(process.env.MR_PREVIEW_BACKEND || "http://127.0.0.1:3000");
++const existingMiddleware = config.server?.enhanceMiddleware;
++config.server = { ...config.server, enhanceMiddleware(middleware, server) {
++  const next = existingMiddleware ? existingMiddleware(middleware, server) : middleware;
++  return (req, res, done) => {
++    if (!/^\/(api|uploads)(\/|\?|$)/.test(req.url || "")) return next(req, res, done);
++    const transport = upstream.protocol === "https:" ? require("node:https") : http;
++    const proxy = transport.request(new URL(req.url, upstream), {
++      method: req.method, headers: { ...req.headers, host: upstream.host }
++    }, (reply) => { res.writeHead(reply.statusCode || 502, reply.headers); reply.pipe(res); });
++    proxy.on("error", () => { if (!res.headersSent) res.writeHead(502, { "Content-Type": "application/json" }); res.end(JSON.stringify({ error: "Backend unavailable. Try again shortly." })); });
++    req.pipe(proxy);
++  };
++} };
+ module.exports = withNativeWind(config, { input: "./global.css" });
+--- a/mobile/package-lock.json
++++ b/mobile/package-lock.json
+@@ -1,13 +1,14 @@
+ {
+   "name": "mobile",
+-  "version": "1.0.1",
++  "version": "1.0.2",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+       "name": "mobile",
+-      "version": "1.0.1",
+-      "dependencies": {
++      "version": "1.0.2",
++      "dependencies": {
++        "@expo/metro-runtime": "~57.0.19",
+         "@expo/vector-icons": "^15.1.1",
+         "@hookform/resolvers": "^5.9.1",
+         "@react-navigation/bottom-tabs": "^7.18.18",
+@@ -29,12 +30,14 @@
+         "expo-video": "~57.0.3",
+         "nativewind": "4.2.7",
+         "react": "19.2.3",
++        "react-dom": "19.2.3",
+         "react-hook-form": "^7.87.0",
+         "react-native": "0.86.3",
+         "react-native-css-interop": "0.2.7",
+         "react-native-reanimated": "4.5.1",
+         "react-native-safe-area-context": "~5.7.0",
+         "react-native-screens": "~4.26.0",
++        "react-native-web": "^0.21.2",
+         "react-native-worklets": "0.10.1",
+         "zod": "^4.5.4",
+         "zustand": "^5.0.15"
+@@ -1291,6 +1294,17 @@
+         }
+       }
+     },
++    "node_modules/@expo/dom-webview": {
++      "version": "57.0.1",
++      "resolved": "https://registry.npmjs.org/@expo/dom-webview/-/dom-webview-57.0.1.tgz",
++      "integrity": "sha512-lAKsME4SAq+8sf56oN0DX5TBYyruupoRxbWbD2xf9RnKY8y6x8eb9LCE5pxSN0qyWdqnp+0wmyWzDkKboThKAw==",
++      "license": "MIT",
++      "peerDependencies": {
++        "expo": "*",
++        "react": "*",
++        "react-native": "*"
++      }
++    },
+     "node_modules/@expo/env": {
+       "version": "2.4.3",
+       "resolved": "https://registry.npmjs.org/@expo/env/-/env-2.4.3.tgz",
+@@ -1375,6 +1389,23 @@
+       "dependencies": {
+         "@expo/config": "~57.0.9",
+         "chalk": "^4.1.2"
++      }
++    },
++    "node_modules/@expo/log-box": {
++      "version": "57.0.5",
++      "resolved": "https://registry.npmjs.org/@expo/log-box/-/log-box-57.0.5.tgz",
++      "integrity": "sha512-tXg/remL9gGMr7ZWVbvXBjNfif3rb2l2mNpU4j5XmDPKa9HRbontRGGOy32aErSKq2KLrDyKZkc2iKVVSWo0ow==",
++      "license": "MIT",
++      "dependencies": {
++        "@expo/dom-webview": "^57.0.1",
++        "anser": "^1.4.9",
++        "stacktrace-parser": "^0.1.10"
++      },
++      "peerDependencies": {
++        "@expo/dom-webview": "^57.0.1",
++        "expo": "*",
++        "react": "*",
++        "react-native": "*"
+       }
+     },
+     "node_modules/@expo/metro": {
+@@ -1411,6 +1442,31 @@
+         "jest-worker": "^29.7.0",
+         "micromatch": "^4.0.4",
+         "walker": "^1.0.8"
++      }
++    },
++    "node_modules/@expo/metro-runtime": {
++      "version": "57.0.19",
++      "resolved": "https://registry.npmjs.org/@expo/metro-runtime/-/metro-runtime-57.0.19.tgz",
++      "integrity": "sha512-Rewu9lOzFAb05GLd7kvaqKgywUbGNTkJa4XSm5o1LY59pIZjWw6uC1aiLVBBvogHfIZ5sqX/ThmZKZarwAzxHg==",
++      "license": "MIT",
++      "dependencies": {
++        "@expo/log-box": "^57.0.5",
++        "anser": "^1.4.9",
++        "pretty-format": "^29.7.0",
++        "stacktrace-parser": "^0.1.10",
++        "whatwg-fetch": "^3.0.0"
++      },
++      "peerDependencies": {
++        "@expo/log-box": "^57.0.5",
++        "expo": "*",
++        "react": "*",
++        "react-dom": "*",
++        "react-native": "*"
++      },
++      "peerDependenciesMeta": {
++        "react-dom": {
++          "optional": true
++        }
+       }
+     },
+     "node_modules/@expo/osascript": {
+@@ -3134,6 +3190,15 @@
+         "url": "https://opencollective.com/core-js"
+       }
+     },
++    "node_modules/cross-fetch": {
++      "version": "3.2.0",
++      "resolved": "https://registry.npmjs.org/cross-fetch/-/cross-fetch-3.2.0.tgz",
++      "integrity": "sha512-Q+xVJLoGOeIMXZmbUK4HYk+69cQH6LudR0Vu/pRm2YlU/hDV9CiS0gKUMaWY5f2NeUH9C1nV3bsTlCo0FsTV1Q==",
++      "license": "MIT",
++      "dependencies": {
++        "node-fetch": "^2.7.0"
++      }
++    },
+     "node_modules/cross-spawn": {
+       "version": "7.0.6",
+       "resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
+@@ -3146,6 +3211,15 @@
+       },
+       "engines": {
+         "node": ">= 8"
++      }
++    },
++    "node_modules/css-in-js-utils": {
++      "version": "3.1.0",
++      "resolved": "https://registry.npmjs.org/css-in-js-utils/-/css-in-js-utils-3.1.0.tgz",
++      "integrity": "sha512-fJAcud6B3rRu+KHYk+Bwf+WFL2MDCJJ1XG9x137tJQ0xYxor7XziQtuGFbWNdqrvF4Tk26O3H73nfVqXt/fW1A==",
++      "license": "MIT",
++      "dependencies": {
++        "hyphenate-style-name": "^1.0.3"
+       }
+     },
+     "node_modules/csstype": {
+@@ -3777,34 +3851,6 @@
+         }
+       }
+     },
+-    "node_modules/expo/node_modules/@expo/dom-webview": {
+-      "version": "57.0.1",
+-      "resolved": "https://registry.npmjs.org/@expo/dom-webview/-/dom-webview-57.0.1.tgz",
+-      "integrity": "sha512-lAKsME4SAq+8sf56oN0DX5TBYyruupoRxbWbD2xf9RnKY8y6x8eb9LCE5pxSN0qyWdqnp+0wmyWzDkKboThKAw==",
+-      "license": "MIT",
+-      "peerDependencies": {
+-        "expo": "*",
+-        "react": "*",
+-        "react-native": "*"
+-      }
+-    },
+-    "node_modules/expo/node_modules/@expo/log-box": {
+-      "version": "57.0.4",
+-      "resolved": "https://registry.npmjs.org/@expo/log-box/-/log-box-57.0.4.tgz",
+-      "integrity": "sha512-IxwS9s1L2muj8mj8AQSuiy7u8OFJdc02NRFo2me/Tj6DiaeG5SREqmpBE4rQpR2cadqSg5jl8Qab8Cjie616dg==",
+-      "license": "MIT",
+-      "dependencies": {
+-        "@expo/dom-webview": "^57.0.1",
+-        "anser": "^1.4.9",
+-        "stacktrace-parser": "^0.1.10"
+-      },
+-      "peerDependencies": {
+-        "@expo/dom-webview": "^57.0.1",
+-        "expo": "*",
+-        "react": "*",
+-        "react-native": "*"
+-      }
+-    },
+     "node_modules/expo/node_modules/@expo/metro-config": {
+       "version": "57.0.12",
+       "resolved": "https://registry.npmjs.org/@expo/metro-config/-/metro-config-57.0.12.tgz",
+@@ -4073,6 +4119,36 @@
+         "bser": "2.1.1"
+       }
+     },
++    "node_modules/fbjs": {
++      "version": "3.0.5",
++      "resolved": "https://registry.npmjs.org/fbjs/-/fbjs-3.0.5.tgz",
++      "integrity": "sha512-ztsSx77JBtkuMrEypfhgc3cI0+0h+svqeie7xHbh1k/IKdcydnvadp/mUaGgjAOXQmQSxsqgaRhS3q9fy+1kxg==",
++      "license": "MIT",
++      "dependencies": {
++        "cross-fetch": "^3.1.5",
++        "fbjs-css-vars": "^1.0.0",
++        "loose-envify": "^1.0.0",
++        "object-assign": "^4.1.0",
++        "promise": "^7.1.1",
++        "setimmediate": "^1.0.5",
++        "ua-parser-js": "^1.0.35"
++      }
++    },
++    "node_modules/fbjs-css-vars": {
++      "version": "1.0.2",
++      "resolved": "https://registry.npmjs.org/fbjs-css-vars/-/fbjs-css-vars-1.0.2.tgz",
++      "integrity": "sha512-b2XGFAFdWZWg0phtAWLHCk836A1Xann+I+Dgd3Gk64MHKZO44FfoD1KxyvbSh0qZsIoXQGGlVztIY+oitJPpRQ==",
++      "license": "MIT"
++    },
++    "node_modules/fbjs/node_modules/promise": {
++      "version": "7.3.1",
++      "resolved": "https://registry.npmjs.org/promise/-/promise-7.3.1.tgz",
++      "integrity": "sha512-nolQXZ/4L+bP/UGlkfaIujX9BKxGwmQ9OT4mOt5yvy8iK1h3wqTEJCijzGANTCCl9nWjY41juyAn2K3Q1hLLTg==",
++      "license": "MIT",
++      "dependencies": {
++        "asap": "~2.0.3"
++      }
++    },
+     "node_modules/fetch-nodeshim": {
+       "version": "0.4.10",
+       "resolved": "https://registry.npmjs.org/fetch-nodeshim/-/fetch-nodeshim-0.4.10.tgz",
+@@ -4341,6 +4417,12 @@
+         "node": ">= 14"
+       }
+     },
++    "node_modules/hyphenate-style-name": {
++      "version": "1.1.0",
++      "resolved": "https://registry.npmjs.org/hyphenate-style-name/-/hyphenate-style-name-1.1.0.tgz",
++      "integrity": "sha512-WDC/ui2VVRrz3jOVi+XtjqkDjiVjTtFaAGiW37k6b+ohyQ5wYDOGkvCZa8+H0nx3gyvv0+BST9xuOgIyGQ00gw==",
++      "license": "BSD-3-Clause"
++    },
+     "node_modules/ignore": {
+       "version": "5.3.2",
+       "resolved": "https://registry.npmjs.org/ignore/-/ignore-5.3.2.tgz",
+@@ -4355,6 +4437,15 @@
+       "resolved": "https://registry.npmjs.org/inherits/-/inherits-2.0.4.tgz",
+       "integrity": "sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ==",
+       "license": "ISC"
++    },
++    "node_modules/inline-style-prefixer": {
++      "version": "7.0.1",
++      "resolved": "https://registry.npmjs.org/inline-style-prefixer/-/inline-style-prefixer-7.0.1.tgz",
++      "integrity": "sha512-lhYo5qNTQp3EvSSp3sRvXMbVQTLrvGV6DycRMJ5dm2BLMiJ30wpXKdDdgX+GmJZ5uQMucwRKHamXSst3Sj/Giw==",
++      "license": "MIT",
++      "dependencies": {
++        "css-in-js-utils": "^3.1.0"
++      }
+     },
+     "node_modules/invariant": {
+       "version": "2.2.4",
+@@ -5550,6 +5641,26 @@
+         "url": "https://opencollective.com/express"
+       }
+     },
++    "node_modules/node-fetch": {
++      "version": "2.7.0",
++      "resolved": "https://registry.npmjs.org/node-fetch/-/node-fetch-2.7.0.tgz",
++      "integrity": "sha512-c4FRfUm/dbcWZ7U+1Wq0AwCyFL+3nt2bEw05wfxSz+DWpWsitgmSgYmy2dQdWyKC1694ELPqMs/YzUSNozLt8A==",
++      "license": "MIT",
++      "dependencies": {
++        "whatwg-url": "^5.0.0"
++      },
++      "engines": {
++        "node": "4.x || >=6.0.0"
++      },
++      "peerDependencies": {
++        "encoding": "^0.1.0"
++      },
++      "peerDependenciesMeta": {
++        "encoding": {
++          "optional": true
++        }
++      }
++    },
+     "node_modules/node-forge": {
+       "version": "1.4.0",
+       "resolved": "https://registry.npmjs.org/node-forge/-/node-forge-1.4.0.tgz",
+@@ -6190,6 +6301,18 @@
+       "dependencies": {
+         "shell-quote": "^1.6.1",
+         "ws": "^7"
++      }
++    },
++    "node_modules/react-dom": {
++      "version": "19.2.3",
++      "resolved": "https://registry.npmjs.org/react-dom/-/react-dom-19.2.3.tgz",
++      "integrity": "sha512-yELu4WmLPw5Mr/lmeEpox5rw3RETacE++JgHqQzd2dg+YbJuat3jH4ingc+WPZhxaoFzdv9y33G+F7Nl5O0GBg==",
++      "license": "MIT",
++      "dependencies": {
++        "scheduler": "^0.27.0"
++      },
++      "peerDependencies": {
++        "react": "^19.2.3"
+       }
+     },
+     "node_modules/react-freeze": {
+@@ -6617,6 +6740,38 @@
+         "react-native": "*"
+       }
+     },
++    "node_modules/react-native-web": {
++      "version": "0.21.4",
++      "resolved": "https://registry.npmjs.org/react-native-web/-/react-native-web-0.21.4.tgz",
++      "integrity": "sha512-77B6KlalB4osNIck91TNFixPkYPsTbuNEvw8P7IV+4v4/5wZSBRKZnw0Zhx6YjuauDTz71gc8IW+fVhcBMjr5A==",
++      "license": "MIT",
++      "dependencies": {
++        "@babel/runtime": "^7.18.6",
++        "@react-native/normalize-colors": "^0.74.1",
++        "fbjs": "^3.0.4",
++        "inline-style-prefixer": "^7.0.1",
++        "memoize-one": "^6.0.0",
++        "nullthrows": "^1.1.1",
++        "postcss-value-parser": "^4.2.0",
++        "styleq": "^0.1.3"
++      },
++      "peerDependencies": {
++        "react": "^18.0.0 || ^19.0.0",
++        "react-dom": "^18.0.0 || ^19.0.0"
++      }
++    },
++    "node_modules/react-native-web/node_modules/@react-native/normalize-colors": {
++      "version": "0.74.89",
++      "resolved": "https://registry.npmjs.org/@react-native/normalize-colors/-/normalize-colors-0.74.89.tgz",
++      "integrity": "sha512-qoMMXddVKVhZ8PA1AbUCk83trpd6N+1nF2A6k1i6LsQObyS92fELuk8kU/lQs6M7BsMHwqyLCpQJ1uFgNvIQXg==",
++      "license": "MIT"
++    },
++    "node_modules/react-native-web/node_modules/memoize-one": {
++      "version": "6.0.0",
++      "resolved": "https://registry.npmjs.org/memoize-one/-/memoize-one-6.0.0.tgz",
++      "integrity": "sha512-rkpe71W0N0c0Xz6QD0eJETuWAJGnJ9afsl1srmwPrI+yBCkge5EycXXbYRyvL29zZVUWQCY7InPRCv3GDXuZNw==",
++      "license": "MIT"
++    },
+     "node_modules/react-native-worklets": {
+       "version": "0.10.1",
+       "resolved": "https://registry.npmjs.org/react-native-worklets/-/react-native-worklets-0.10.1.tgz",
+@@ -6996,6 +7151,12 @@
+         "node": ">= 0.8"
+       }
+     },
++    "node_modules/setimmediate": {
++      "version": "1.0.5",
++      "resolved": "https://registry.npmjs.org/setimmediate/-/setimmediate-1.0.5.tgz",
++      "integrity": "sha512-MATJdZp8sLqDl/68LfQmbP8zKPLQNV6BIZoIgrscFDQ+RsvK/BxeDQOgyxKKoh0y/8h3BqVFnCqQ/gd+reiIXA==",
++      "license": "MIT"
++    },
+     "node_modules/setprototypeof": {
+       "version": "1.2.0",
+       "resolved": "https://registry.npmjs.org/setprototypeof/-/setprototypeof-1.2.0.tgz",
+@@ -7215,6 +7376,12 @@
+       "version": "0.4.1",
+       "resolved": "https://registry.npmjs.org/structured-headers/-/structured-headers-0.4.1.tgz",
+       "integrity": "sha512-0MP/Cxx5SzeeZ10p/bZI0S6MpgD+yxAhi1BOQ34jgnMXsCq3j1t6tQnZu+KdlL7dvJTLT3g9xN8tl10TqgFMcg==",
++      "license": "MIT"
++    },
++    "node_modules/styleq": {
++      "version": "0.1.3",
++      "resolved": "https://registry.npmjs.org/styleq/-/styleq-0.1.3.tgz",
++      "integrity": "sha512-3ZUifmCDCQanjeej1f6kyl/BeP/Vae5EYkQ9iJfUm/QwZvlgnZzyflqAsAWYURdtea8Vkvswu2GrC57h3qffcA==",
+       "license": "MIT"
+     },
+     "node_modules/sucrase": {
+@@ -7467,6 +7634,12 @@
+       "integrity": "sha512-FWAPzCIHZHnrE/5/w9MPk0kK25hSQSH2IKhYh9PyjS3SG/+IEMvlwIHbhz+oF7xl54I+ueZlVnMjyzdSwLmAwA==",
+       "license": "MIT"
+     },
++    "node_modules/tr46": {
++      "version": "0.0.3",
++      "resolved": "https://registry.npmjs.org/tr46/-/tr46-0.0.3.tgz",
++      "integrity": "sha512-N3WMsuqV66lT30CrXNbEjx4GEwlow3v6rr4mCcv6prnfwhS01rkgyFdjPNBYd9br7LpXV1+Emh01fHnq2Gdgrw==",
++      "license": "MIT"
++    },
+     "node_modules/ts-interface-checker": {
+       "version": "0.1.13",
+       "resolved": "https://registry.npmjs.org/ts-interface-checker/-/ts-interface-checker-0.1.13.tgz",
+@@ -7494,6 +7667,32 @@
+       },
+       "engines": {
+         "node": ">=14.17"
++      }
++    },
++    "node_modules/ua-parser-js": {
++      "version": "1.0.42",
++      "resolved": "https://registry.npmjs.org/ua-parser-js/-/ua-parser-js-1.0.42.tgz",
++      "integrity": "sha512-aJEnHmvqbgJ9BB5LNNApWxdALWqKVLqCJI5hYeDTO63gGhcHbS9dPcn77WoaFE6vkXTX/5P21yuM/G39p3r4Pg==",
++      "funding": [
++        {
++          "type": "opencollective",
++          "url": "https://opencollective.com/ua-parser-js"
++        },
++        {
++          "type": "paypal",
++          "url": "https://paypal.me/faisalman"
++        },
++        {
++          "type": "github",
++          "url": "https://github.com/sponsors/faisalman"
++        }
++      ],
++      "license": "MIT",
++      "bin": {
++        "ua-parser-js": "script/cli.js"
++      },
++      "engines": {
++        "node": "*"
+       }
+     },
+     "node_modules/undici-types": {
+@@ -7672,11 +7871,27 @@
+         "defaults": "^1.0.3"
+       }
+     },
++    "node_modules/webidl-conversions": {
++      "version": "3.0.1",
++      "resolved": "https://registry.npmjs.org/webidl-conversions/-/webidl-conversions-3.0.1.tgz",
++      "integrity": "sha512-2JAn3z8AR6rjK8Sm8orRC0h/bcl/DqL7tRPdGZ4I1CjdF+EaMLmYxBHyXuKL849eucPFhvBoxMsflfOb8kxaeQ==",
++      "license": "BSD-2-Clause"
++    },
+     "node_modules/whatwg-fetch": {
+       "version": "3.6.20",
+       "resolved": "https://registry.npmjs.org/whatwg-fetch/-/whatwg-fetch-3.6.20.tgz",
+       "integrity": "sha512-EqhiFU6daOA8kpjOWTL0olhVOF3i7OrFzSYiGsEMB8GcXS+RrzauAERX65xMeNWVqxA6HXH2m69Z9LaKKdisfg==",
+       "license": "MIT"
++    },
++    "node_modules/whatwg-url": {
++      "version": "5.0.0",
++      "resolved": "https://registry.npmjs.org/whatwg-url/-/whatwg-url-5.0.0.tgz",
++      "integrity": "sha512-saE57nupxk6v3HY35+jzBwYa0rKSy0XR8JSxZPwgLr7ys0IBzhGviA1/TUGJLmSVqs8pb9AnvICXEuOHLprYTw==",
++      "license": "MIT",
++      "dependencies": {
++        "tr46": "~0.0.3",
++        "webidl-conversions": "^3.0.0"
++      }
+     },
+     "node_modules/whatwg-url-minimum": {
+       "version": "0.1.2",
+--- a/mobile/package.json
++++ b/mobile/package.json
+@@ -1,8 +1,9 @@
+ {
+   "name": "mobile",
+-  "version": "1.0.1",
++  "version": "1.0.2",
+   "main": "index.ts",
+   "dependencies": {
++    "@expo/metro-runtime": "~57.0.19",
+     "@expo/vector-icons": "^15.1.1",
+     "@hookform/resolvers": "^5.9.1",
+     "@react-navigation/bottom-tabs": "^7.18.18",
+@@ -24,15 +25,17 @@
+     "expo-video": "~57.0.3",
+     "nativewind": "4.2.7",
+     "react": "19.2.3",
++    "react-dom": "19.2.3",
+     "react-hook-form": "^7.87.0",
+     "react-native": "0.86.3",
++    "react-native-css-interop": "0.2.7",
+     "react-native-reanimated": "4.5.1",
+     "react-native-safe-area-context": "~5.7.0",
+     "react-native-screens": "~4.26.0",
++    "react-native-web": "^0.21.2",
+     "react-native-worklets": "0.10.1",
+     "zod": "^4.5.4",
+-    "zustand": "^5.0.15",
+-    "react-native-css-interop": "0.2.7"
++    "zustand": "^5.0.15"
+   },
+   "devDependencies": {
+     "@types/react": "~19.2.2",
+--- a/mobile/src/api/client.ts
++++ b/mobile/src/api/client.ts
+@@ -1,7 +1,8 @@
+-import * as SecureStore from "expo-secure-store";
++import { Platform } from "react-native";
++import * as SecureStore from "../storage";
+ import { z } from "zod";
+ 
+-export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "https://mrcreativist.ca").replace(/\/$/, "");
++export const API_URL = Platform.OS === "web" && typeof window !== "undefined" && ["localhost", "127.0.0.1"].includes(window.location.hostname) ? window.location.origin : (process.env.EXPO_PUBLIC_API_URL ?? "https://mrcreativist.ca").replace(/\/$/, "");
+ const ACCESS_KEY = "mrcreativist.access-token";
+ const REFRESH_KEY = "mrcreativist.refresh-token";
+ let sessionGeneration = 0;
+--- a/mobile/src/cart.ts
++++ b/mobile/src/cart.ts
+@@ -1,5 +1,5 @@
+ import { create } from "zustand";
+-import * as SecureStore from "expo-secure-store";
++import * as SecureStore from "./storage";
+ 
+ export type CartItem = { productId: string; quantity: number };
+ const storageKey = "mrcreativist.cart";
+--- a/mobile/src/components/ui.tsx
++++ b/mobile/src/components/ui.tsx
+@@ -1,7 +1,10 @@
+-import { Children, isValidElement, useState, type ReactNode } from "react";
++import { Children, isValidElement, useState, useEffect, useRef, type ReactNode } from "react";
+ import {
+   ActivityIndicator,
++  AccessibilityInfo,
++  Animated,
+   KeyboardAvoidingView,
++  Modal,
+   Platform,
+   Pressable,
+   ScrollView,
+@@ -23,23 +26,40 @@
+ import { API_URL } from "../api/client";
+ import { paletteVariables, usePalette } from "../theme";
+ 
+-const screenBody = "w-full max-w-[760px] self-center px-4 pt-4 gap-4";
+-const cardBase = "rounded-card border border-mr-border bg-mr-surface p-4 gap-3";
++const screenBody = "w-full max-w-[760px] self-center px-4 pt-5 gap-5";
++const cardBase = "rounded-[23px] border border-mr-border bg-mr-surface p-4 gap-3";
+ const pressedStyle: ViewStyle = { opacity: 0.85, transform: [{ scale: 0.99 }] };
+ 
+ function classes(...values: Array<string | false | null | undefined>) {
+   return values.filter(Boolean).join(" ");
+ }
+ 
+-export function Screen({ children, scroll = true, refreshControl, contentStyle, contentClassName }: {
++export function Screen({ children, scroll = true, refreshControl, contentStyle, contentClassName, footer, followContent = false }: {
+   children: ReactNode;
+   scroll?: boolean;
+   refreshControl?: ScrollViewProps["refreshControl"];
+   contentStyle?: StyleProp<ViewStyle>;
+   contentClassName?: string;
++  footer?: ReactNode;
++  followContent?: boolean;
+ }) {
+   const palette = usePalette();
+   const insets = useSafeAreaInsets();
++  const scrollRef = useRef<ScrollView>(null);
++  const opacity = useRef(new Animated.Value(1)).current;
++  const offset = useRef(new Animated.Value(0)).current;
++  useEffect(() => {
++    let active = true;
++    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
++      if (!active || reduced) return;
++      opacity.setValue(0.85); offset.setValue(9);
++      Animated.parallel([
++        Animated.timing(opacity, { toValue: 1, duration: 230, useNativeDriver: Platform.OS !== "web" }),
++        Animated.timing(offset, { toValue: 0, duration: 250, useNativeDriver: Platform.OS !== "web" })
++      ]).start();
++    }).catch(() => undefined);
++    return () => { active = false; opacity.stopAnimation(); offset.stopAnimation(); };
++  }, [opacity, offset]);
+   const items = Children.toArray(children);
+   const header = isValidElement(items[0]) && items[0].type === AppHeader ? items.shift() : null;
+   return (
+@@ -47,8 +67,11 @@
+       <SafeAreaView edges={["top"]} style={styles.flex}>
+         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+           {header}
++          <Animated.View style={{ flex: 1, opacity, transform: [{ translateY: offset }] }}>
+           {scroll ? (
+             <ScrollView
++              ref={scrollRef}
++              onContentSizeChange={followContent ? () => scrollRef.current?.scrollToEnd({ animated: true }) : undefined}
+               keyboardShouldPersistTaps="handled"
+               refreshControl={refreshControl}
+               showsVerticalScrollIndicator={false}
+@@ -60,6 +83,8 @@
+           ) : (
+             <View className={classes(screenBody, "flex-1", contentClassName)} style={[{ paddingBottom: insets.bottom }, contentStyle]}>{items}</View>
+           )}
++          </Animated.View>
++          {footer ? <View className="border-t border-mr-border bg-mr-surface px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) }}><View className="w-full max-w-[760px] self-center">{footer}</View></View> : null}
+         </KeyboardAvoidingView>
+       </SafeAreaView>
+     </View>
+@@ -74,7 +99,7 @@
+   right?: ReactNode;
+ }) {
+   return (
+-    <View className="z-10 rounded-b-shell border-b border-mr-border bg-mr-surface px-5 py-3">
++    <View className="z-10 border-b border-mr-border bg-mr-surface px-4 py-3">
+       <View className="mx-auto w-full max-w-[760px] flex-row items-center gap-3">
+         {onBack ? <IconButton icon="arrow-left" label="Go back" onPress={onBack} /> : (
+           <View className="h-11 w-11 overflow-hidden rounded-[14px] bg-mr-primary">
+@@ -82,8 +107,8 @@
+           </View>
+         )}
+         <View className="min-w-0 flex-1">
+-          <Text accessibilityRole="header" numberOfLines={2} className="text-xl font-extrabold tracking-tight text-mr-ink">{title}</Text>
+-          {subtitle ? <Text numberOfLines={1} className="mt-1 text-xs font-medium text-mr-muted">{subtitle}</Text> : null}
++          <Text accessibilityRole="header" numberOfLines={2} className="text-[22px] font-black tracking-tight text-mr-ink">{title}</Text>
++          {subtitle ? <Text numberOfLines={1} className="mt-1 text-xs font-semibold text-mr-muted">{subtitle}</Text> : null}
+         </View>
+         {right ?? (onSearch ? <IconButton icon="magnify" label="Search" onPress={onSearch} /> : null)}
+       </View>
+@@ -173,7 +198,7 @@
+ }) {
+   const palette = usePalette();
+   return (
+-    <View className="min-h-[48px] flex-row items-center gap-3 rounded-control border border-mr-border bg-mr-surface px-4">
++    <View className="min-h-[52px] flex-row items-center gap-3 rounded-[18px] border border-mr-border bg-mr-surfaceSoft px-4">
+       <MaterialCommunityIcons name="magnify" size={21} color={palette.muted} />
+       <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={palette.muted} autoFocus={autoFocus}
+         returnKeyType="search" className="min-h-[46px] flex-1 py-0 text-[15px] text-mr-text" accessibilityLabel={placeholder} />
+@@ -196,7 +221,7 @@
+ export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+   return (
+     <View className="mt-1 flex-row items-center justify-between gap-3">
+-      <Text accessibilityRole="header" className="flex-shrink text-[21px] font-extrabold tracking-tight text-mr-ink">{title}</Text>
++      <Text accessibilityRole="header" className="flex-shrink text-[22px] font-black tracking-tight text-mr-ink">{title}</Text>
+       {action && onAction ? <Pressable accessibilityRole="button" onPress={onAction} hitSlop={8} className="min-h-11 justify-center"><Text className="text-sm font-bold text-mr-primary">{action}</Text></Pressable> : null}
+     </View>
+   );
+@@ -209,7 +234,7 @@
+       <Text className="text-sm font-bold text-mr-ink">{label}</Text>
+       <TextInput
+         placeholderTextColor={palette.muted}
+-        className={classes("min-h-[50px] rounded-control border bg-mr-surface px-4 text-base text-mr-text", error ? "border-mr-danger" : "border-mr-border", multiline && "min-h-[116px] pt-3", className)}
++        className={classes("min-h-[50px] rounded-[17px] border bg-mr-surfaceSoft px-4 text-base text-mr-text", error ? "border-mr-danger" : "border-mr-border", multiline && "min-h-[116px] pt-3", className)}
+         multiline={multiline}
+         textAlignVertical={multiline ? "top" : "center"}
+         accessibilityLabel={label}
+@@ -259,7 +284,7 @@
+     <Card className="min-w-[120px] flex-1 gap-2 p-3">
+       <View className="h-9 w-9 items-center justify-center rounded-control bg-mr-surfaceSoft"><MaterialCommunityIcons name={icon} size={20} color={palette.primary} /></View>
+       <Text className="text-[23px] font-extrabold tracking-tight text-mr-ink">{value}</Text>
+-      <Text className="text-xs font-medium text-mr-muted">{label}</Text>
++      <Text className="text-xs font-semibold text-mr-muted">{label}</Text>
+     </Card>
+   );
+ }
+@@ -268,3 +293,20 @@
+   flex: { flex: 1 },
+   brandImage: { width: "100%", height: "100%" }
+ });
++
++export function FeedbackDialog({ visible, tone = "info", title, message, primaryLabel, onPrimary, onClose, secondaryLabel }: {
++  visible: boolean; tone?: "success" | "error" | "info"; title: string; message?: string; primaryLabel: string; onPrimary: () => void; onClose: () => void; secondaryLabel?: string;
++}) {
++  const palette = usePalette();
++  const color = tone === "success" ? palette.success : tone === "error" ? palette.danger : palette.primary;
++  return <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
++    <View className="flex-1 items-center justify-center px-6" style={[vars(paletteVariables(palette)), { backgroundColor: "rgba(7,17,31,0.55)" }]}>
++      <View className="w-full max-w-[400px] rounded-[28px] bg-mr-surface p-6 items-center gap-4">
++        <View className="h-20 w-20 rounded-full items-center justify-center" style={{ backgroundColor: color }}><MaterialCommunityIcons name={tone === "success" ? "check" : tone === "error" ? "close" : "shield-check-outline"} color="white" size={42} /></View>
++        <Text className="text-2xl text-center text-mr-ink font-black">{title}</Text>
++        {message ? <Text className="text-sm text-center leading-5 text-mr-muted">{message}</Text> : null}
++        <View className="w-full gap-2"><Button title={primaryLabel} onPress={onPrimary} />{secondaryLabel ? <Button title={secondaryLabel} tone="ghost" onPress={onClose} /> : null}</View>
++      </View>
++    </View>
++  </Modal>;
++}
+--- a/mobile/src/localization.ts
++++ b/mobile/src/localization.ts
+@@ -1,5 +1,5 @@
+ import { useEffect } from "react";
+-import * as SecureStore from "expo-secure-store";
++import * as SecureStore from "./storage";
+ import { getLocales } from "expo-localization";
+ import { create } from "zustand";
+ 
+--- a/mobile/src/navigation/RootNavigator.tsx
++++ b/mobile/src/navigation/RootNavigator.tsx
+@@ -1,12 +1,15 @@
+ import { useEffect, useState } from "react";
+-import { ActivityIndicator, StyleSheet, View } from "react-native";
++import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+ import { MaterialCommunityIcons } from "@expo/vector-icons";
+-import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
++import { createBottomTabNavigator, type BottomTabBarProps } from "@react-navigation/bottom-tabs";
+ import { createNativeStackNavigator } from "@react-navigation/native-stack";
++import { useSafeAreaInsets } from "react-native-safe-area-context";
++import { vars } from "nativewind";
++import * as Haptics from "expo-haptics";
+ import { useCopy } from "../localization";
+ import { useAuthStore } from "../auth/store";
+-import { colors, usePalette } from "../theme";
+-import * as SecureStore from "expo-secure-store";
++import { colors, paletteVariables, usePalette } from "../theme";
++import * as SecureStore from "../storage";
+ import { ConversationScreen, MediaViewerScreen, AccountModesScreen, AccountHistoryScreen, NotificationsScreen, EditProfileScreen, GigsScreen, GigDetailScreen, ServicesScreen, ServiceDetailScreen, ArticlesScreen, ArticleDetailScreen, WelcomeScreen, onboardingKey } from "../screens/workspace";
+ 
+ import type { RootStackParamList, TabParamList } from "./types";
+@@ -17,8 +20,8 @@
+ import { InformationScreen, InformationDirectoryScreen, RecoverPasswordScreen, ResetPasswordScreen, ContactScreen, CertificateVerifyScreen, SupportAgentScreen } from "../screens/information";
+ import { ShopsStudioScreen, ShopEditorScreen, CourseManageScreen } from "../screens/studio-management";
+ import { DownloadsScreen, ReferralsScreen, CertificatesWorkbenchScreen, SecurityScreen } from "../screens/account-tools";
+-import { PeopleScreen, PublicProfileScreen } from "../screens/people";
+-import { CartScreen, CourseCheckoutScreen, CheckoutScreen, OrderDetailScreen } from "../screens/commerce";
++import { PeopleScreen, PublicProfileScreen, ConnectionsScreen } from "../screens/people";
++import { CartScreen, CourseCheckoutScreen, CheckoutScreen, OrderDetailScreen, OrderResultScreen } from "../screens/commerce";
+ import { WorkspaceScreen, WorkspaceDirectoryScreen } from "../screens/records";
+ import { RoleApplicationScreen } from "../screens/application";
+ import { PublicInformationScreen, CategoryScreen, CoursePreviewScreen } from "../screens/public";
+@@ -35,11 +38,33 @@
+   Profile: { active: "account", inactive: "account-outline" }
+ };
+ 
++function ModernTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
++  const palette = usePalette();
++  const insets = useSafeAreaInsets();
++  return <View className="border-t border-mr-border bg-mr-surface px-3 pt-2" style={[vars(paletteVariables(palette)), { paddingBottom: Math.max(insets.bottom, 8), elevation: 8, shadowColor: palette.navy, shadowOpacity: 0.08, shadowRadius: 14, shadowOffset: { width: 0, height: -3 } }]}>
++    <View className="mx-auto w-full max-w-[760px] flex-row items-center justify-around gap-1">
++      {state.routes.map((route, index) => {
++        const focused = state.index === index;
++        const label = String(descriptors[route.key].options.tabBarLabel ?? route.name);
++        const icons = tabIcons[route.name as keyof TabParamList];
++        return <Pressable key={route.key} accessibilityRole="tab" accessibilityState={{ selected: focused }} accessibilityLabel={label}
++          onPress={() => { const event = navigation.emit({ type: "tabPress", target: route.key, canPreventDefault: true }); if (!focused && !event.defaultPrevented) { void Haptics.selectionAsync().catch(() => undefined); navigation.navigate(route.name, route.params); } }}
++          onLongPress={() => navigation.emit({ type: "tabLongPress", target: route.key })}
++          className="min-w-0 flex-1 items-center justify-center gap-1 py-1" style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
++          <View className={focused ? "h-9 w-14 rounded-[17px] bg-mr-primary items-center justify-center" : "h-9 w-14 items-center justify-center"}>
++            <MaterialCommunityIcons name={focused ? icons.active : icons.inactive} color={focused ? "white" : palette.muted} size={24} />
++          </View>
++          <Text numberOfLines={1} className={focused ? "text-[11px] font-extrabold text-mr-primary" : "text-[11px] font-semibold text-mr-muted"}>{label}</Text>
++        </Pressable>;
++      })}
++    </View>
++  </View>;
++}
++
+ function MainTabs() {
+-  const colors = usePalette();
+   const copy = useCopy();
+   const labels = { Home: copy.home, Learn: copy.learn, Market: copy.market, Work: copy.work, Profile: copy.profile };
+-  return <Tabs.Navigator screenOptions={({ route }) => ({ headerShown: false, tabBarLabel: labels[route.name], tabBarActiveTintColor: colors.primary, tabBarInactiveTintColor: colors.muted, tabBarLabelStyle: { fontWeight: "800", fontSize: 10, marginTop: 1 }, tabBarItemStyle: { paddingTop: 5 }, tabBarStyle: [styles.tabBar, {backgroundColor: colors.surface, borderTopColor: colors.border}], tabBarIcon: ({ color, size, focused }) => <View style={[styles.tabIcon, focused && { backgroundColor: colors.surfaceSoft }]}><MaterialCommunityIcons name={focused ? tabIcons[route.name].active : tabIcons[route.name].inactive} size={size + 1} color={color} /></View> })}>
++  return <Tabs.Navigator tabBar={(props) => <ModernTabBar {...props} />} screenOptions={({ route }) => ({ headerShown: false, tabBarLabel: labels[route.name] })}>
+     <Tabs.Screen name="Home" component={HomeScreen} /><Tabs.Screen name="Learn" component={LearnTabScreen} /><Tabs.Screen name="Market" component={MarketTabScreen} /><Tabs.Screen name="Work" component={WorkTabScreen} /><Tabs.Screen name="Profile" component={ProfileScreen} />
+   </Tabs.Navigator>;
+ }
+@@ -70,8 +95,8 @@
+     <Stack.Screen name="ShopsStudio" component={ShopsStudioScreen} /><Stack.Screen name="ShopEditor" component={ShopEditorScreen} /><Stack.Screen name="CourseManage" component={CourseManageScreen} />
+     <Stack.Screen name="CertificatesWorkbench" component={CertificatesWorkbenchScreen} /><Stack.Screen name="Security" component={SecurityScreen} /><Stack.Screen name="SupportAgent" component={SupportAgentScreen} />
+     <Stack.Screen name="Downloads" component={DownloadsScreen} /><Stack.Screen name="Referrals" component={ReferralsScreen} />
+-    <Stack.Screen name="People" component={PeopleScreen} /><Stack.Screen name="PublicProfile" component={PublicProfileScreen} />
+-    <Stack.Screen name="Cart" component={CartScreen} /><Stack.Screen name="OrderDetail" component={OrderDetailScreen} />
++    <Stack.Screen name="People" component={PeopleScreen} /><Stack.Screen name="Connections" component={ConnectionsScreen} /><Stack.Screen name="PublicProfile" component={PublicProfileScreen} />
++    <Stack.Screen name="Cart" component={CartScreen} /><Stack.Screen name="OrderResult" component={OrderResultScreen} /><Stack.Screen name="OrderDetail" component={OrderDetailScreen} />
+     <Stack.Screen name="Marketplace" component={MarketplaceScreen} /><Stack.Screen name="ProductDetail" component={ProductDetailScreen} /><Stack.Screen name="Checkout" component={CheckoutScreen} />
+     <Stack.Screen name="Jobs" component={JobsScreen} /><Stack.Screen name="JobDetail" component={JobDetailScreen} /><Stack.Screen name="Freelancers" component={FreelancersScreen} /><Stack.Screen name="FreelancerProfile" component={FreelancerProfileScreen} /><Stack.Screen name="Businesses" component={BusinessesScreen} /><Stack.Screen name="BusinessDetail" component={BusinessDetailScreen} />
+     <Stack.Screen name="AIStudio" component={AIStudioScreen} /><Stack.Screen name="Messages" component={MessagesScreen} /><Stack.Screen name="Wallet" component={WalletScreen} />
+--- a/mobile/src/navigation/types.ts
++++ b/mobile/src/navigation/types.ts
+@@ -5,8 +5,8 @@
+   Tabs: NavigatorScreenParams<TabParamList> | undefined;
+   PublicInformation: { page: "pricing" | "about" | "career-opportunities" | "help-article"; slug?: string }; Category: { kind: "course" | "product" | "blog"; slug: string }; Explore: undefined; Search: undefined; Courses: undefined; CourseDetail: { id: string };
+   CoursePreview: { id: string }; CourseCheckout: { id: string }; CoursePlayer: { id: string; lesson?: number }; Marketplace: undefined; ProductDetail: { id: string };
+-  Checkout: { id: string } | { items: { productId: string; quantity: number }[]; fromCart?: boolean }; Cart: undefined; OrderDetail: { id: string }; Jobs: undefined; JobDetail: { id: string }; Freelancers: undefined;
+-  FreelancerProfile: { id: string }; People: { role: "seller" | "instructor" | "freelancer" | "consultant" }; PublicProfile: { id: string }; MediaViewer: { uri: string; title?: string }; Businesses: undefined; BusinessDetail: { id: string };
++  Checkout: { id: string } | { items: { productId: string; quantity: number }[]; fromCart?: boolean }; Cart: undefined; OrderDetail: { id: string }; OrderResult: { id: string }; Jobs: undefined; JobDetail: { id: string }; Freelancers: undefined;
++  FreelancerProfile: { id: string }; People: { role: "seller" | "instructor" | "freelancer" | "consultant" }; PublicProfile: { id: string }; Connections: { id: string; kind: "followers" | "following" }; MediaViewer: { uri: string; title?: string }; Businesses: undefined; BusinessDetail: { id: string };
+   AIStudio: undefined; Messages: undefined; Conversation: { userId: string; name?: string }; Notifications: undefined; AccountModes: undefined; RoleApplication: { role: string }; Downloads: undefined; CertificatesWorkbench: undefined; SupportAgent: undefined; Security: undefined; Referrals: { earnings?: boolean } | undefined; ShopsStudio: undefined; ShopEditor: { id?: string }; CourseManage: { id: string; section: "students" | "analytics" | "quizzes" }; FreelancerStudio: undefined; Contracts: undefined; Uploads: undefined; CourseReviews: { id: string }; ConsultantStudio: undefined; ConsultantEditor: { id?: string }; FreelancerEditor: { id?: string } | undefined; GigEditor: { id?: string }; JobsStudio: undefined; JobEditor: { id?: string }; AccountHistory: { kind: "orders" | "enrollments" | "bookings" | "certificates" }; EditProfile: undefined; Welcome: undefined; Services: undefined; ServiceDetail: { id: string }; Articles: undefined; ArticleDetail: { id: string }; Gigs: undefined; GigDetail: { id: string }; Wallet: undefined; CreatorDashboard: undefined;
+   SellerStudio: undefined; InstructorStudio: undefined; AdminDashboard: undefined; AdminCatalog: { resource: "courses" | "products" | "freelancers" | "jobs" | "shops" | "consulting" | "blogs" | "instructors" | "applications" | "certificates" | "users" }; AdminUser: { id: string }; AdminFinance: { earnings?: boolean } | undefined; BlogEditor: { id?: string };
+   Workspace: { path: string }; WorkspaceDirectory: { role: string }; Information: { path: string }; InformationDirectory: undefined; Contact: undefined; CertificateVerify: { code?: string } | undefined; SupportSettings: undefined; RecoverPassword: undefined; ResetPassword: { token: string }; VerifyOtp: { email?: string; purpose?: "login" | "register" } | undefined; Auth: { mode?: "login" | "register"; referral?: string } | undefined;
+--- a/mobile/src/screens/catalog.tsx
++++ b/mobile/src/screens/catalog.tsx
+@@ -40,19 +40,19 @@
+   const colors = usePalette();
+   const s = makeStyles(colors);
+   return (
+-    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="flex-row min-h-[118px] p-[9px] gap-[11px]">
+-      <View className="relative w-[112px]">
++    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="flex-row min-h-[132px] p-3 gap-4">
++      <View className="relative w-[116px]">
+         <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={s.courseThumb} />
+         <View className="absolute left-[8px] bottom-[8px] w-[30px] h-[30px] rounded-[15px] items-center justify-center bg-mr-primary"><MaterialCommunityIcons name="play" size={16} color="white" /></View>
+       </View>
+       <View className="flex-1 justify-center gap-[4px]">
+-        <Text numberOfLines={2} className="text-mr-ink text-[14px] leading-[18px] font-black">{itemTitle(item)}</Text>
+-        <Text numberOfLines={1} className="text-mr-muted text-[10.5px] leading-[15px] font-semibold">{String(item.instructorName ?? item.instructor ?? item.category ?? "MR Creativist")}</Text>
++        <Text numberOfLines={2} className="text-mr-ink text-[16px] leading-[21px] font-black">{itemTitle(item)}</Text>
++        <Text numberOfLines={1} className="text-mr-muted text-xs leading-4 font-semibold">{String(item.instructorName ?? item.instructor ?? item.category ?? "MR Creativist")}</Text>
+         <View className="flex-row flex-wrap items-center gap-[7px]">
+           <Text className="text-mr-warning text-[11px] font-black">★ {item.rating === undefined ? "?" : Number(item.rating).toFixed(1)}</Text>
+-          <Text className="text-mr-muted text-[10.5px] leading-[15px] font-semibold">{String(item.duration ?? `${item.lessonsCount ?? 0} lessons`)}</Text>
++          <Text className="text-mr-muted text-xs leading-4 font-semibold">{String(item.duration ?? `${item.lessonsCount ?? 0} lessons`)}</Text>
+         </View>
+-        <Text className="text-mr-ink font-black text-[12px]">{priceLabel(item) || "Free"}</Text>
++        <Text className="text-mr-primary font-black text-[15px]">{priceLabel(item) || "Free"}</Text>
+       </View>
+     </Card>
+   );
+@@ -62,14 +62,14 @@
+   const colors = usePalette();
+   const s = makeStyles(colors);
+   return (
+-    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="w-[48.5%] p-[8px] gap-[5px]">
++    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="w-[48%] p-2.5 gap-2">
+       <View className="relative">
+         <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={s.productThumb} />
+ 
+       </View>
+-      <Text numberOfLines={2} className="text-mr-ink text-[12.5px] leading-[16px] font-black">{itemTitle(item)}</Text>
+-      <Text className="text-mr-ink font-black text-[12px]">{priceLabel(item) || "View price"}</Text>
+-      <Text numberOfLines={1} className="text-mr-muted text-[10.5px] leading-[15px] font-semibold">★ {item.rating === undefined ? "?" : Number(item.rating).toFixed(1)} · {String(item.location ?? item.category ?? "Online")}</Text>
++      <Text numberOfLines={2} className="text-mr-ink text-[14px] leading-[19px] font-black">{itemTitle(item)}</Text>
++      <Text className="text-mr-primary font-black text-[15px]">{priceLabel(item) || "View price"}</Text>
++      <Text numberOfLines={1} className="text-mr-muted text-xs leading-4 font-semibold">★ {item.rating === undefined ? "?" : Number(item.rating).toFixed(1)} · {String(item.location ?? item.category ?? "Online")}</Text>
+     </Card>
+   );
+ }
+@@ -82,9 +82,9 @@
+     <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="min-h-[122px] flex-row items-start p-[13px] gap-[11px]">
+       <View className="w-[42px] h-[42px] rounded-[12px] items-center justify-center bg-mr-surfaceSoft"><MaterialCommunityIcons name="briefcase" size={22} color={colors.primary} /></View>
+       <View className="flex-1 gap-[4px]">
+-        <Text numberOfLines={1} className="text-mr-ink text-[14px] leading-[18px] font-black">{itemTitle(item)}</Text>
+-        <Text numberOfLines={1} className="text-mr-muted text-[10.5px] leading-[15px] font-semibold">{String(item.company ?? "Hiring company")}</Text>
+-        <View className="flex-row flex-wrap items-center gap-[7px]"><Text className="text-mr-muted text-[10.5px] leading-[15px] font-semibold">⌖ {String(item.location ?? "Remote")}</Text><Text className="text-mr-muted text-[10.5px] leading-[15px] font-semibold">{String(item.type ?? "Full-time")}</Text></View>
++        <Text numberOfLines={1} className="text-mr-ink text-[16px] leading-[21px] font-black">{itemTitle(item)}</Text>
++        <Text numberOfLines={1} className="text-mr-muted text-xs leading-4 font-semibold">{String(item.company ?? "Hiring company")}</Text>
++        <View className="flex-row flex-wrap items-center gap-[7px]"><Text className="text-mr-muted text-xs leading-4 font-semibold">⌖ {String(item.location ?? "Remote")}</Text><Text className="text-mr-muted text-xs leading-4 font-semibold">{String(item.type ?? "Full-time")}</Text></View>
+         <Text numberOfLines={1} style={[s.salary, closed && s.closed]}>{closed ? "Applications closed" : String(item.salary ?? "Competitive pay")}</Text>
+       </View>
+       <MaterialCommunityIcons name="chevron-right" size={21} color={colors.muted} />
+@@ -99,8 +99,8 @@
+     <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="min-h-[90px] flex-row items-center p-[11px]">
+       <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={s.personImage} />
+       <View className="flex-1 gap-[4px]">
+-        <Text numberOfLines={1} className="text-mr-ink text-[14px] leading-[18px] font-black">{itemTitle(item)}</Text>
+-        <Text numberOfLines={2} className="text-mr-muted text-[10.5px] leading-[15px] font-semibold">{String(item.shortDescription ?? item.category ?? item.location ?? "View profile")}</Text>
++        <Text numberOfLines={1} className="text-mr-ink text-[16px] leading-[21px] font-black">{itemTitle(item)}</Text>
++        <Text numberOfLines={2} className="text-mr-muted text-xs leading-4 font-semibold">{String(item.shortDescription ?? item.category ?? item.location ?? "View profile")}</Text>
+         <Text className="text-mr-primary text-[12px] font-black">{kind === "freelancer" ? String(item.rate ?? item.hourlyRate ?? "View profile") : String(item.location ?? "Open for business")}</Text>
+       </View>
+       <MaterialCommunityIcons name="chevron-right" size={22} color={colors.muted} />
+@@ -190,11 +190,21 @@
+ function DetailLayout({ item, kind, onPrimary }: { item: CatalogItem; kind: CatalogKind; onPrimary: () => void }) {
+   const colors = usePalette();
+   const s = makeStyles(colors);
++  const [activeImage, setActiveImage] = useState(0);
++  const images = Array.from(new Set([itemImage(item), ...(item.images ?? [])].filter(Boolean)));
+   return (
+     <>
+-      <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={s.heroImage} />
+-      <View className="gap-[7px]"><Chip label={String(item.status ?? item.category ?? kind)} selected /><Text className="text-mr-ink text-[26px] leading-[31px] font-black tracking-[-0.5px]">{itemTitle(item)}</Text><Text className="text-mr-muted text-[14px] font-semibold">{String(item.instructorName ?? item.instructor ?? item.sellerName ?? item.seller ?? item.company ?? item.location ?? "MR Creativist")}</Text>{priceLabel(item) ? <Text className="text-mr-primary text-[23px] font-black">{priceLabel(item)}</Text> : null}</View>
+-      <Text className="text-mr-text text-[14px] leading-[22px]">{String(item.description ?? item.shortDescription ?? "Details will be available soon.")}</Text>
++      <RemoteImage uri={images[activeImage] ?? itemImage(item)} accessibilityLabel={itemTitle(item)} style={s.heroImage} />
++      {images.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 9 }}>
++        {images.map((uri, index) => <Card key={uri} onPress={() => setActiveImage(index)} className={activeImage === index ? "p-1 border-mr-primary" : "p-1"}><RemoteImage uri={uri} accessibilityLabel={`Image ${index + 1}`} style={{ width: 70, height: 58, borderRadius: 12 }} /></Card>)}
++      </ScrollView> : null}
++      <View className="gap-3"><Chip label={String(item.status ?? item.category ?? kind)} selected /><Text className="text-mr-ink text-[30px] leading-[36px] font-black tracking-[-0.5px]">{itemTitle(item)}</Text><Text className="text-mr-muted text-[14px] font-semibold">{String(item.instructorName ?? item.instructor ?? item.sellerName ?? item.seller ?? item.company ?? item.location ?? "MR Creativist")}</Text>{priceLabel(item) ? <Text className="text-mr-primary text-[23px] font-black">{priceLabel(item)}</Text> : null}</View>
++      {(kind === "course" || kind === "product") ? <View className="flex-row gap-2">
++        <View className="flex-1 rounded-[18px] border border-mr-border bg-mr-surface items-center p-3 gap-1"><MaterialCommunityIcons name={kind === "course" ? "book-open-page-variant-outline" : "package-variant-closed"} size={24} color={colors.primary} /><Text className="text-mr-ink font-bold text-xs">{kind === "course" ? String(item.lessonsCount ?? item.modules?.length ?? 0) + " lessons" : String(item.type ?? "Product")}</Text></View>
++        {item.rating !== undefined ? <View className="flex-1 rounded-[18px] border border-mr-border bg-mr-surface items-center p-3 gap-1"><MaterialCommunityIcons name="star-outline" size={24} color={colors.warning} /><Text className="text-mr-ink font-bold text-xs">{Number(item.rating).toFixed(1)} rating</Text></View> : null}
++        <View className="flex-1 rounded-[18px] border border-mr-border bg-mr-surface items-center p-3 gap-1"><MaterialCommunityIcons name={kind === "course" ? "clock-outline" : "shield-check-outline"} size={24} color={colors.primary} /><Text className="text-mr-ink font-bold text-xs text-center">{kind === "course" ? String(item.duration ?? "Self-paced") : "Checkout"}</Text></View>
++      </View> : null}
++      <Card><SectionHeader title={kind === "course" ? "About this course" : "Overview"} /><Text className="text-mr-text text-[15px] leading-[24px]">{String(item.description ?? item.shortDescription ?? "Details will be available soon.")}</Text></Card>
+       <Button title={kind === "course" ? "Start learning" : kind === "product" ? "Buy now" : kind === "job" ? (String(item.status).toLowerCase() === "closed" ? "Applications closed" : "Apply now") : kind === "freelancer" ? "Message freelancer" : "Contact business"} onPress={onPrimary} disabled={kind === "job" && String(item.status).toLowerCase() === "closed"} />
+       <Button title="Share" icon="share-variant-outline" tone="ghost" onPress={() => void Share.share({ message: `${itemTitle(item)} — ${shareUrl(kind, item)}` })} />
+     </>
+@@ -211,7 +221,7 @@
+   const colors = usePalette();
+   const s = makeStyles(colors);
+   const result = useQuery({ queryKey: ["course", route.params.id], queryFn: () => apiFetch<CatalogItem>(`/api/courses/${encodeURIComponent(route.params.id)}`) });
+-  return <Screen><AppHeader title="Course details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={result.data} kind="course" onPrimary={() => navigation.navigate("CoursePlayer", { id: route.params.id })} /><Button title="Watch course preview" tone="ghost" icon="play-circle-outline" onPress={() => navigation.navigate("CoursePreview", { id: route.params.id })} /><Button title="Reviews and ratings" tone="ghost" onPress={() => navigation.navigate("CourseReviews", { id: route.params.id })} /><SectionHeader title="Curriculum" />{(result.data.modules ?? []).map((module, index) => <Card key={`${module.title}-${index}`}><Text className="text-mr-ink text-[15px] font-black">Module {index + 1}: {module.title}</Text><Text className="text-mr-muted text-[10.5px] leading-[15px] font-semibold">{module.description}</Text>{(module.lessons ?? []).map((lesson, lessonIndex) => <View key={`${lesson.title}-${lessonIndex}`} style={s.lesson}><View className="w-[30px] h-[30px] rounded-[10px] items-center justify-center bg-mr-surfaceSoft"><MaterialCommunityIcons name={lesson.videoUrl ? "play" : "file-document-outline"} size={16} color={colors.primary} /></View><Text className="flex-1 text-mr-text font-bold text-[12px]">{lesson.title}</Text><Text className="text-mr-muted text-[10.5px] leading-[15px] font-semibold">{lesson.durationMinutes ?? 0}m</Text></View>)}</Card>)}</>}</Screen>;
++  return <Screen><AppHeader title="Course details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={result.data} kind="course" onPrimary={() => navigation.navigate("CoursePlayer", { id: route.params.id })} /><Button title="Watch course preview" tone="ghost" icon="play-circle-outline" onPress={() => navigation.navigate("CoursePreview", { id: route.params.id })} /><Button title="Reviews and ratings" tone="ghost" onPress={() => navigation.navigate("CourseReviews", { id: route.params.id })} /><SectionHeader title="Curriculum" />{(result.data.modules ?? []).map((module, index) => <Card key={`${module.title}-${index}`}><Text className="text-mr-ink text-[15px] font-black">Module {index + 1}: {module.title}</Text><Text className="text-mr-muted text-xs leading-4 font-semibold">{module.description}</Text>{(module.lessons ?? []).map((lesson, lessonIndex) => <View key={`${lesson.title}-${lessonIndex}`} style={s.lesson}><View className="w-[30px] h-[30px] rounded-[10px] items-center justify-center bg-mr-surfaceSoft"><MaterialCommunityIcons name={lesson.videoUrl ? "play" : "file-document-outline"} size={16} color={colors.primary} /></View><Text className="flex-1 text-mr-text font-bold text-[12px]">{lesson.title}</Text><Text className="text-mr-muted text-xs leading-4 font-semibold">{lesson.durationMinutes ?? 0}m</Text></View>)}</Card>)}</>}</Screen>;
+ }
+ 
+ export function ProductDetailScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "ProductDetail">) {
+@@ -233,7 +243,7 @@
+   const colors = usePalette();
+   const s = makeStyles(colors);
+   const result = useQuery({ queryKey: ["freelancer", route.params.id], queryFn: () => apiFetch<CatalogItem>(`/api/freelancers/${encodeURIComponent(route.params.id)}`) });
+-  return <Screen><AppHeader title="Freelancer" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={{ ...result.data, description: String(result.data.bio ?? ""), title: result.data.name }} kind="freelancer" onPrimary={() => { const owner = result.data?.userId ?? result.data?.ownerId ?? result.data?.id; if (typeof owner === "string" && owner) navigation.navigate("Conversation", { userId: owner, name: String(result.data?.name ?? "Freelancer") }); else navigation.navigate("Messages"); }} />{Array.isArray(result.data.portfolioItems) && result.data.portfolioItems.length ? <><SectionHeader title="Portfolio" />{(result.data.portfolioItems as { title: string; url: string; image?: string }[]).map((item, index) => <Card key={index} onPress={() => item.image ? navigation.navigate("MediaViewer", { uri: item.image, title: item.title }) : void Linking.openURL(item.url)}>{item.image ? <RemoteImage uri={item.image} style={s.heroImage} accessibilityLabel={item.title} /> : null}<Text className="text-mr-ink text-[14px] leading-[18px] font-black">{item.title}</Text><Button title="Open project" tone="ghost" onPress={() => void Linking.openURL(item.url)} /></Card>)}</> : null}</>}</Screen>;
++  return <Screen><AppHeader title="Freelancer" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={{ ...result.data, description: String(result.data.bio ?? ""), title: result.data.name }} kind="freelancer" onPrimary={() => { const owner = result.data?.userId ?? result.data?.ownerId ?? result.data?.id; if (typeof owner === "string" && owner) navigation.navigate("Conversation", { userId: owner, name: String(result.data?.name ?? "Freelancer") }); else navigation.navigate("Messages"); }} />{Array.isArray(result.data.portfolioItems) && result.data.portfolioItems.length ? <><SectionHeader title="Portfolio" />{(result.data.portfolioItems as { title: string; url: string; image?: string }[]).map((item, index) => <Card key={index} onPress={() => item.image ? navigation.navigate("MediaViewer", { uri: item.image, title: item.title }) : void Linking.openURL(item.url)}>{item.image ? <RemoteImage uri={item.image} style={s.heroImage} accessibilityLabel={item.title} /> : null}<Text className="text-mr-ink text-[16px] leading-[21px] font-black">{item.title}</Text><Button title="Open project" tone="ghost" onPress={() => void Linking.openURL(item.url)} /></Card>)}</> : null}</>}</Screen>;
+ }
+ 
+ export function BusinessDetailScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "BusinessDetail">) {
+@@ -255,7 +265,7 @@
+   return <Screen><AppHeader title="Course reviews" onBack={navigation.goBack} />
+     {result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error?.message} onRetry={() => void result.refetch()} /> : <Card>
+       <Text className="text-mr-primary text-[23px] font-black">{result.data.rating.toFixed(1)} / 5</Text>
+-      <Text className="text-mr-muted text-[10.5px] leading-[15px] font-semibold">{result.data.ratingCount} ratings ? {result.data.likes} likes</Text>
++      <Text className="text-mr-muted text-xs leading-4 font-semibold">{result.data.ratingCount} ratings ? {result.data.likes} likes</Text>
+       {user ? <>
+         <SectionHeader title="Your rating" />
+         <View className="flex-row flex-wrap items-center gap-[7px]">{[1, 2, 3, 4, 5].map((value) => <Chip key={value} label={`${value} ?`} selected={value === (rating || result.data?.userRating)} onPress={() => setRating(value)} />)}</View>
+@@ -270,11 +280,11 @@
+   chips: { gap: 7, paddingRight: 14 },
+   list: { gap: 10 },
+   productGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+-  courseThumb: { width: 112, height: "100%", minHeight: 98, borderRadius: 12, backgroundColor: colors.surfaceSoft },
+-  productThumb: { width: "100%", aspectRatio: 1.18, borderRadius: 12, backgroundColor: colors.surfaceSoft },
++  courseThumb: { width: 116, height: "100%", minHeight: 108, borderRadius: 16, backgroundColor: colors.surfaceSoft },
++  productThumb: { width: "100%", aspectRatio: 1.1, borderRadius: 17, backgroundColor: colors.surfaceSoft },
+   salary: { color: colors.primary, fontSize: 12, fontWeight: "900" },
+   closed: { color: colors.danger },
+   personImage: { width: 62, height: 62, borderRadius: 16, backgroundColor: colors.surfaceSoft },
+-  heroImage: { width: "100%", aspectRatio: 16 / 10, borderRadius: 20, backgroundColor: colors.surfaceSoft },
++  heroImage: { width: "100%", aspectRatio: 16 / 10, borderRadius: 24, backgroundColor: colors.surfaceSoft },
+   lesson: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 9, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+ });
+--- a/mobile/src/screens/commerce.tsx
++++ b/mobile/src/screens/commerce.tsx
+@@ -1,8 +1,10 @@
+ import { useEffect, useMemo, useState } from "react";
+-import { Alert, Linking, Text, View } from "react-native";
++import { Alert, Linking, Pressable, Text, View } from "react-native";
++import { MaterialCommunityIcons } from "@expo/vector-icons";
++import { usePalette } from "../theme";
+ import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
+ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+-import { AppHeader, Button, Card, Chip, Field, IconButton, RemoteImage, Screen, SectionHeader, StateView } from "../components/ui";
++import { AppHeader, Button, Card, Chip, FeedbackDialog, Field, IconButton, RemoteImage, Screen, SectionHeader, StateView } from "../components/ui";
+ import { apiFetch, catalogPrice, type CatalogItem } from "../api/client";
+ import { useAuthStore } from "../auth/store";
+ import { useCart, type CartItem } from "../cart";
+@@ -67,10 +69,13 @@
+ }
+ 
+ export function CheckoutScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "Checkout">) {
++  const palette = usePalette();
+   const user = useAuthStore((state) => state.user);
+   const items: CartItem[] = useMemo(() => "items" in route.params ? route.params.items : [{ productId: route.params.id, quantity: 1 }], [route.params]);
+   const fromCart = "fromCart" in route.params && route.params.fromCart;
+   const clearPurchased = useCart((state) => state.clearPurchased);
++  const [confirm, setConfirm] = useState(false);
++  const [feedback, setFeedback] = useState<string | null>(null);
+   const [provider, setProvider] = useState("Mobile Money");
+   const [phone, setPhone] = useState("");
+   const [addressLine1, setAddressLine1] = useState("");
+@@ -86,17 +91,21 @@
+       const orderId = result.item?.id ?? result.item?._id;
+       if (fromCart && orderId) clearPurchased(items);
+       if (result.approvalUrl) void Linking.openURL(result.approvalUrl);
+-      if (orderId) navigation.replace("OrderDetail", { id: orderId });
+-      else Alert.alert("Payment submitted", result.message ?? "Review your payment status in your orders.");
+-    }
++      if (orderId) navigation.replace("OrderResult", { id: orderId });
++      else setFeedback(result.message ?? "Review your payment status in your orders.");
++    },
++    onError: (error) => setFeedback(error.message)
+   });
+ 
+   const addressComplete = Boolean(addressLine1.trim() && city.trim() && country.trim());
+   const canPay = Boolean(quote.data && !quote.error && addressComplete && (provider !== "Mobile Money" || phone.trim()));
+-  return <Screen>
++  return <Screen footer={quote.data && !quote.error ? <View className="gap-2"><View className="flex-row items-center justify-between"><Text className="text-mr-muted text-sm">Order total</Text><Text className="text-xl font-black text-mr-ink">{formatFrw(quote.data.total)}</Text></View><Button title={user ? `Pay ${formatFrw(quote.data.total)}` : "Sign in to pay"} icon="shield-check-outline" loading={payment.isPending} disabled={Boolean(user && !canPay)} onPress={() => {
++        if (!user) { navigation.navigate("Auth", { mode: "login" }); return; }
++        setConfirm(true);
++      }} /></View> : undefined}>
+     <AppHeader title="Checkout" subtitle="Review your order and payment" onBack={navigation.goBack} />
+     {quote.isLoading || quote.error || !quote.data ? <StateView loading={quote.isLoading} error={quote.error?.message} onRetry={() => void quote.refetch()} /> : <>
+-      <Card className="gap-4">
++      <Card className="gap-4"><View className="flex-row items-center gap-2"><MaterialCommunityIcons name="shield-check-outline" size={23} color={palette.success} /><Text className="font-bold text-mr-ink">Secure checkout</Text></View>
+         <SectionHeader title="Order summary" />
+         {quote.data.orderItems.map((item) => <View key={String(item.productId)} className="flex-row items-center justify-between gap-3 border-b border-mr-border py-3">
+           <View className="flex-1"><Text className="font-bold text-mr-ink">{item.name}</Text><Text className="text-sm text-mr-muted">Quantity {item.quantity}</Text></View><Text className="font-extrabold text-mr-ink">{formatFrw(item.unitPrice * item.quantity)}</Text>
+@@ -105,7 +114,7 @@
+       </Card>
+       <Card>
+         <SectionHeader title="Payment method" />
+-        <View className="flex-row flex-wrap gap-2">{["Mobile Money", "PayPal", "Wallet"].map((item) => <Chip key={item} label={item} selected={item === provider} onPress={() => setProvider(item)} />)}</View>
++        <View className="gap-2">{(["Mobile Money", "PayPal", "Wallet"] as const).map((item) => <Pressable key={item} accessibilityRole="radio" accessibilityState={{ checked: item === provider }} onPress={() => setProvider(item)} className={item === provider ? "rounded-[18px] border border-mr-primary bg-mr-surfaceSoft px-4 py-4 flex-row items-center gap-3" : "rounded-[18px] border border-mr-border bg-mr-surface px-4 py-4 flex-row items-center gap-3"}><MaterialCommunityIcons name={item === "Mobile Money" ? "cellphone-check" : item === "PayPal" ? "credit-card-outline" : "wallet-outline"} color={palette.primary} size={24} /><Text className="flex-1 text-mr-ink font-bold">{item}</Text><MaterialCommunityIcons name={item === provider ? "radiobox-marked" : "radiobox-blank"} size={22} color={item === provider ? palette.primary : palette.muted} /></Pressable>)}</View>
+         {provider === "Mobile Money" ? <Field label="Mobile Money number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" /> : null}
+       </Card>
+       <Card>
+@@ -115,11 +124,10 @@
+         <Field label="Country" value={country} onChangeText={setCountry} />
+       </Card>
+       {payment.error ? <Text accessibilityRole="alert" className="text-sm text-mr-danger">{payment.error.message}</Text> : null}
+-      <Button title={user ? `Pay ${formatFrw(quote.data.total)}` : "Sign in to pay"} icon="shield-check-outline" loading={payment.isPending} disabled={Boolean(user && !canPay)} onPress={() => {
+-        if (!user) { navigation.navigate("Auth", { mode: "login" }); return; }
+-        Alert.alert("Confirm payment", `${formatFrw(quote.data!.total)} via ${provider}`, [{ text: "Cancel", style: "cancel" }, { text: "Confirm", onPress: () => payment.mutate() }]);
+-      }} />
++
+     </>}
++    <FeedbackDialog visible={confirm} title="Confirm payment" message={quote.data ? formatFrw(quote.data.total) + " via " + provider : undefined} primaryLabel="Confirm" secondaryLabel="Cancel" onClose={() => setConfirm(false)} onPrimary={() => { setConfirm(false); payment.mutate(); }} />
++    <FeedbackDialog visible={feedback !== null} tone={payment.isError ? "error" : "info"} title={payment.isError ? "Payment not confirmed" : "Payment submitted"} message={feedback ?? undefined} primaryLabel="Continue" onPrimary={() => setFeedback(null)} onClose={() => setFeedback(null)} />
+   </Screen>;
+ }
+ 
+@@ -178,3 +186,31 @@
+     </>}
+   </Screen>;
+ }
++
++
++export function OrderResultScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "OrderResult">) {
++  const palette = usePalette();
++  const user = useAuthStore((state) => state.user);
++  const result = useQuery({
++    queryKey: ["order", user?.id, route.params.id],
++    enabled: Boolean(user),
++    queryFn: () => apiFetch<Order>(`/api/mobile/orders/${encodeURIComponent(route.params.id)}`, {}, true),
++    refetchInterval: (query) => ["paid", "fulfilled", "failed", "cancelled", "canceled", "refunded"].includes(query.state.data?.status ?? "") ? false : 8000
++  });
++  const order = result.data;
++  const success = ["paid", "fulfilled"].includes(order?.status ?? "");
++  const failed = ["failed", "cancelled", "canceled", "refunded"].includes(order?.status ?? "");
++  const color = success ? palette.success : failed ? palette.danger : palette.warning;
++  return <Screen><AppHeader title="Order status" onBack={navigation.goBack} />
++    {!user ? <Button title="Sign in" onPress={() => navigation.navigate("Auth", { mode: "login" })} /> : !order ? <StateView loading={result.isLoading} error={result.error?.message} onRetry={() => void result.refetch()} /> : <Card className="items-center py-10 gap-4">
++      <View className="h-24 w-24 rounded-full items-center justify-center" style={{ backgroundColor: color }}><MaterialCommunityIcons name={success ? "check" : failed ? "close" : "clock-outline"} size={52} color="white" /></View>
++      <Text className="text-3xl font-black text-mr-ink text-center">{success ? "Order successful" : failed ? "Order unsuccessful" : "Payment pending"}</Text>
++      <Text className="text-2xl font-black text-mr-primary">{formatFrw(order.total)}</Text><Chip label={order.status} selected={success} />
++      {!success && !failed ? <Button title="Refresh payment" tone="ghost" loading={result.isRefetching} onPress={() => void result.refetch()} /> : null}
++      <View className="w-full gap-2">
++        <Button title="Order details" onPress={() => navigation.replace("OrderDetail", { id: route.params.id })} />
++        <Button title="Marketplace" tone="ghost" onPress={() => navigation.navigate("Marketplace")} />
++      </View>
++    </Card>}
++  </Screen>;
++}
+--- a/mobile/src/screens/editors.tsx
++++ b/mobile/src/screens/editors.tsx
+@@ -5,7 +5,7 @@
+ import { useQuery } from "@tanstack/react-query";
+ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+ import { apiFetch, priceInput, type CatalogItem, type CourseLesson, type CourseModule } from "../api/client";
+-import { AppHeader, Button, Card, Chip, Field, RemoteImage, Screen, SectionHeader, StateView } from "../components/ui";
++import { AppHeader, Button, Card, Chip, FeedbackDialog, Field, RemoteImage, Screen, SectionHeader, StateView } from "../components/ui";
+ import { colors, usePalette, type Palette } from "../theme";
+ import type { RootStackParamList } from "../navigation/types";
+ 
+@@ -29,11 +29,12 @@
+   const s = makeStyles(colors);
+   const id = route.params?.id; const record = useQuery({ queryKey: ["edit-product", id], enabled: Boolean(id), queryFn: () => apiFetch<CatalogItem>(`/api/products/${encodeURIComponent(id!)}`, {}, true) });
+   const [form, setForm] = useState<ProductDraft>(emptyProduct); const [hydrated, setHydrated] = useState(!id); const [busy, setBusy] = useState("");
++  const [feedback, setFeedback] = useState<{ tone: "success" | "error"; title: string; message: string; savedId?: string } | null>(null);
+   useEffect(() => { if (!record.data || hydrated) return; const item = record.data; setForm({ name: String(item.name ?? ""), type: String(item.type ?? "Digital"), category: String(item.category ?? ""), description: String(item.description ?? ""), price: priceInput(item.priceAmount ?? item.price), compareAtPrice: priceInput(item.compareAtPrice ?? item.compareAt), currency: String(item.currency ?? "FRW"), stock: String(item.stock ?? ""), delivery: String(item.delivery ?? ""), location: String(item.location ?? ""), tools: (item.tools ?? []).join("\n"), tags: (item.tags ?? []).join(", "), images: item.images ?? (item.image ? [String(item.image)] : []), status: String(item.status ?? "draft") }); setHydrated(true); }, [hydrated, record.data]);
+   function update<K extends keyof ProductDraft>(key: K, value: ProductDraft[K]) { setForm((current) => ({ ...current, [key]: value })); }
+-  async function save(status: string) { const missing = [form.name, form.category, form.description, form.price, form.delivery, form.images[0]].some((value) => !String(value ?? "").trim()); if (missing) return Alert.alert("Complete required fields", "Name, category, description, price, delivery and a cover image are required."); setBusy(status); try { const payload = { ...form, price: Number(form.price), compareAtPrice: form.compareAtPrice ? Number(form.compareAtPrice) : undefined, stock: Number(form.stock), tools: form.tools.split("\n").map((item) => item.trim()).filter(Boolean), tags: form.tags.split(",").map((item) => item.trim()).filter(Boolean), status }; const result = await apiFetch<CatalogItem>(id ? `/api/products/${encodeURIComponent(id)}` : "/api/products", { method: id ? "PUT" : "POST", body: JSON.stringify(payload) }, true); update("status", String(result.status ?? status)); Alert.alert("Saved", status === "submitted" ? "Product submitted for review." : "Product changes saved."); if (!id) navigation.replace("ProductEditor", { id: String(result.id ?? result._id ?? result.slug) }); } catch (error) { Alert.alert("Couldn’t save product", error instanceof Error ? error.message : "Try again."); } finally { setBusy(""); } }
++  async function save(status: string) { const missing = [form.name, form.category, form.description, form.price, form.delivery, form.images[0]].some((value) => !String(value ?? "").trim()); if (missing) return Alert.alert("Complete required fields", "Name, category, description, price, delivery and a cover image are required."); setBusy(status); try { const payload = { ...form, price: Number(form.price), compareAtPrice: form.compareAtPrice ? Number(form.compareAtPrice) : undefined, stock: Number(form.stock), tools: form.tools.split("\n").map((item) => item.trim()).filter(Boolean), tags: form.tags.split(",").map((item) => item.trim()).filter(Boolean), status }; const result = await apiFetch<CatalogItem>(id ? `/api/products/${encodeURIComponent(id)}` : "/api/products", { method: id ? "PUT" : "POST", body: JSON.stringify(payload) }, true); update("status", String(result.status ?? status)); setFeedback({ tone: "success", title: "Saved", message: status === "submitted" ? "Submitted for review." : "Changes saved.", savedId: !id ? String(result.id ?? result._id ?? result.slug) : undefined }); } catch (error) { setFeedback({ tone: "error", title: "Could not save product", message: error instanceof Error ? error.message : "Try again." }); } finally { setBusy(""); } }
+   if (id && (record.isLoading || record.error || !hydrated)) return <Screen><AppHeader title="Edit product" onBack={navigation.goBack} /><StateView loading={record.isLoading && !record.error} error={record.error instanceof Error ? record.error.message : null} onRetry={() => void record.refetch()} /></Screen>;
+-  return <Screen><AppHeader title={id ? "Edit product" : "Create product"} subtitle="Listing, delivery, media and publish" onBack={navigation.goBack} /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>{["Listing", "Price & delivery", "Media & publish"].map((item, index) => <Chip key={item} label={`${index + 1}. ${item}`} selected />)}</ScrollView><Card><SectionHeader title="Product information" /><Field label="Product name *" value={form.name} onChangeText={(value) => update("name", value)} /><Field label="Category *" value={form.category} onChangeText={(value) => update("category", value)} /><Text className="text-mr-text font-extrabold text-[15px]">Product type</Text><View className="flex-row flex-wrap gap-[8px]">{["Digital", "Physical", "Service", "Software", "Creator assets"].map((item) => <Chip key={item} label={item} selected={form.type === item} onPress={() => update("type", item)} />)}</View><Field label="Description *" value={form.description} onChangeText={(value) => update("description", value)} multiline /><Field label="Included items (one per line)" value={form.tools} onChangeText={(value) => update("tools", value)} multiline /><Field label="Search tags (comma separated)" value={form.tags} onChangeText={(value) => update("tags", value)} /></Card><Card><SectionHeader title="Price & delivery" /><View className="flex-row gap-[10px]"><View className="flex-1"><Field label="Price *" value={form.price} onChangeText={(value) => update("price", value)} keyboardType="decimal-pad" /></View><View className="flex-1"><Field label="Compare price" value={form.compareAtPrice} onChangeText={(value) => update("compareAtPrice", value)} keyboardType="decimal-pad" /></View></View><Text className="text-mr-text font-extrabold text-[15px]">Currency</Text><View className="flex-row flex-wrap gap-[8px]">{["FRW", "USD"].map((item) => <Chip key={item} label={item} selected={form.currency === item} onPress={() => update("currency", item)} />)}</View><Field label="Stock" value={form.stock} onChangeText={(value) => update("stock", value)} keyboardType="number-pad" /><Field label="Delivery *" value={form.delivery} onChangeText={(value) => update("delivery", value)} /><Field label="Location" value={form.location} onChangeText={(value) => update("location", value)} /></Card><Card><SectionHeader title="Product gallery" /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.gallery}>{form.images.map((image, index) => <View key={`${image}-${index}`}><RemoteImage uri={image} accessibilityLabel={`Product image ${index + 1}`} style={s.galleryImage} /><Button title="Remove" tone="ghost" compact onPress={() => update("images", form.images.filter((_, inner) => inner !== index))} /></View>)}</ScrollView><Button title="Add image" icon="image-plus-outline" tone="ghost" onPress={() => void pickAndUpload("product", id).then((url) => url && update("images", [...form.images, url])).catch((error: Error) => Alert.alert("Image upload failed", error.message))} /><Text className="text-mr-muted text-[12px] leading-[17px]">Previously uploaded images stay in the gallery until you remove them and save.</Text></Card><Card><SectionHeader title="Publish controls" /><View className="flex-row flex-wrap gap-[8px]"><Chip label={form.status.replaceAll("_", " ")} selected /></View><Button title="Save changes" icon="content-save-outline" onPress={() => void save(form.status === "archived" ? "draft" : form.status)} loading={Boolean(busy) && busy !== "submitted"} /><Button title="Submit for review" icon="send-outline" tone="secondary" onPress={() => void save("submitted")} loading={busy === "submitted"} /><Button title="Save draft" icon="file-outline" tone="ghost" onPress={() => void save("draft")} disabled={Boolean(busy)} /></Card></Screen>;
++  return <Screen><AppHeader title={id ? "Edit product" : "Create product"} subtitle="Listing, delivery, media and publish" onBack={navigation.goBack} /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>{["Listing", "Price & delivery", "Media & publish"].map((item, index) => <Chip key={item} label={`${index + 1}. ${item}`} selected />)}</ScrollView><Card><SectionHeader title="Product information" /><Field label="Product name *" value={form.name} onChangeText={(value) => update("name", value)} /><Field label="Category *" value={form.category} onChangeText={(value) => update("category", value)} /><Text className="text-mr-text font-extrabold text-[15px]">Product type</Text><View className="flex-row flex-wrap gap-[8px]">{["Digital", "Physical", "Service", "Software", "Creator assets"].map((item) => <Chip key={item} label={item} selected={form.type === item} onPress={() => update("type", item)} />)}</View><Field label="Description *" value={form.description} onChangeText={(value) => update("description", value)} multiline /><Field label="Included items (one per line)" value={form.tools} onChangeText={(value) => update("tools", value)} multiline /><Field label="Search tags (comma separated)" value={form.tags} onChangeText={(value) => update("tags", value)} /></Card><Card><SectionHeader title="Price & delivery" /><View className="flex-row gap-[10px]"><View className="flex-1"><Field label="Price *" value={form.price} onChangeText={(value) => update("price", value)} keyboardType="decimal-pad" /></View><View className="flex-1"><Field label="Compare price" value={form.compareAtPrice} onChangeText={(value) => update("compareAtPrice", value)} keyboardType="decimal-pad" /></View></View><Text className="text-mr-text font-extrabold text-[15px]">Currency</Text><View className="flex-row flex-wrap gap-[8px]">{["FRW", "USD"].map((item) => <Chip key={item} label={item} selected={form.currency === item} onPress={() => update("currency", item)} />)}</View><Field label="Stock" value={form.stock} onChangeText={(value) => update("stock", value)} keyboardType="number-pad" /><Field label="Delivery *" value={form.delivery} onChangeText={(value) => update("delivery", value)} /><Field label="Location" value={form.location} onChangeText={(value) => update("location", value)} /></Card><Card><SectionHeader title="Product gallery" /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.gallery}>{form.images.map((image, index) => <View key={`${image}-${index}`}><RemoteImage uri={image} accessibilityLabel={`Product image ${index + 1}`} style={s.galleryImage} /><Button title="Remove" tone="ghost" compact onPress={() => update("images", form.images.filter((_, inner) => inner !== index))} /></View>)}</ScrollView><Button title="Add image" icon="image-plus-outline" tone="ghost" onPress={() => void pickAndUpload("product", id).then((url) => url && update("images", [...form.images, url])).catch((error: Error) => Alert.alert("Image upload failed", error.message))} /><Text className="text-mr-muted text-[12px] leading-[17px]">Previously uploaded images stay in the gallery until you remove them and save.</Text></Card><Card><SectionHeader title="Publish controls" /><View className="flex-row flex-wrap gap-[8px]"><Chip label={form.status.replaceAll("_", " ")} selected /></View><Button title="Save changes" icon="content-save-outline" onPress={() => void save(form.status === "archived" ? "draft" : form.status)} loading={Boolean(busy) && busy !== "submitted"} /><Button title="Submit for review" icon="send-outline" tone="secondary" onPress={() => void save("submitted")} loading={busy === "submitted"} /><Button title="Save draft" icon="file-outline" tone="ghost" onPress={() => void save("draft")} disabled={Boolean(busy)} /></Card><FeedbackDialog visible={Boolean(feedback)} tone={feedback?.tone} title={feedback?.title ?? ""} message={feedback?.message} primaryLabel="Done" onClose={() => { const savedId = feedback?.savedId; setFeedback(null); if (savedId) navigation.replace("ProductEditor", { id: savedId }); }} onPrimary={() => { const savedId = feedback?.savedId; setFeedback(null); if (savedId) navigation.replace("ProductEditor", { id: savedId }); }} /></Screen>;
+ }
+ 
+ type LessonDraft = { title: string; summary: string; videoUrl: string; durationMinutes: string; freePreview: boolean; type?: string; raw?: CourseLesson };
+@@ -48,12 +49,13 @@
+   const s = makeStyles(colors);
+   const id = route.params?.id; const record = useQuery({ queryKey: ["edit-course", id], enabled: Boolean(id), queryFn: () => apiFetch<CatalogItem>(`/api/courses/${encodeURIComponent(id!)}`, {}, true) });
+   const [form, setForm] = useState<CourseDraft>(emptyCourse); const [step, setStep] = useState(0); const [hydrated, setHydrated] = useState(!id); const [busy, setBusy] = useState("");
++  const [feedback, setFeedback] = useState<{ tone: "success" | "error"; title: string; message: string; savedId?: string } | null>(null);
+   useEffect(() => { if (!record.data || hydrated) return; const item = record.data; setForm({ title: String(item.title ?? ""), shortDescription: String(item.shortDescription ?? ""), description: String(item.description ?? ""), category: String(item.category ?? ""), level: String(item.level ?? "Beginner"), language: String(item.language ?? "English"), image: String(item.image ?? ""), outcomes: Array.isArray(item.outcomes) ? item.outcomes.join("\n") : "", audience: String(item.targetAudience ?? ""), tags: Array.isArray(item.tags) ? item.tags.join(", ") : "", modules: (item.modules ?? []).map((module: CourseModule) => ({ raw: module, title: String(module.title ?? ""), description: String(module.description ?? ""), lessons: (module.lessons ?? []).map((lesson: CourseLesson) => ({ raw: lesson, type: String((lesson as CourseLesson & { type?: string }).type ?? (lesson.videoUrl ? "video" : "article")), title: String(lesson.title ?? ""), summary: String(lesson.summary ?? ""), videoUrl: String(lesson.videoUrl ?? ""), durationMinutes: String(lesson.durationMinutes ?? (Math.ceil(Number(lesson.durationSeconds ?? 0) / 60) || 10)), freePreview: Boolean(lesson.freePreview ?? lesson.isPreview) })) })), previewType: String(item.previewType ?? "smart"), previewDuration: String(item.defaultPreviewDuration ?? 90), paywallMessage: String(item.paywallMessage ?? "Enroll to continue watching the full course."), priceType: String(item.pricingType ?? (Number(item.price ?? 0) === 0 ? "free" : "paid")), price: priceInput(item.priceAmount ?? item.price), compareAtPrice: priceInput(item.compareAtPrice ?? item.compareAt), currency: String(item.currency ?? "USD"), resources: Array.isArray(item.resources) ? (item.resources as Array<Record<string, unknown>>).map((resource) => ({ raw: resource, title: String(resource.title ?? resource.label ?? ""), type: String(resource.type ?? "PDF"), url: String(resource.url ?? ""), downloadable: Boolean(resource.downloadable ?? true) })) : [], status: String(item.status ?? "draft") }); setHydrated(true); }, [hydrated, record.data]);
+   const lessons = useMemo(() => form.modules.flatMap((module) => module.lessons), [form.modules]);
+   function update<K extends keyof CourseDraft>(key: K, value: CourseDraft[K]) { setForm((current) => ({ ...current, [key]: value })); }
+   function updateModule(index: number, patch: Partial<ModuleDraft>) { update("modules", form.modules.map((module, inner) => inner === index ? { ...module, ...patch } : module)); }
+   function updateLesson(moduleIndex: number, lessonIndex: number, patch: Partial<LessonDraft>) { updateModule(moduleIndex, { lessons: form.modules[moduleIndex].lessons.map((lesson, inner) => inner === lessonIndex ? { ...lesson, ...patch } : lesson) }); }
+-  async function save(status: string) { if (status !== "draft" && (!form.title.trim() || !form.category.trim() || !form.image || !lessons.length || lessons.some((lesson) => !lesson.title.trim()))) { Alert.alert("Course isn’t ready", "Add a title, category, cover image, and at least one titled lesson."); return; } setBusy(status); try { const modules = form.modules.map((module, moduleIndex) => ({ ...module.raw, title: module.title, description: module.description, orderIndex: moduleIndex, lessons: module.lessons.map((lesson) => ({ ...lesson.raw, title: lesson.title, summary: lesson.summary, type: lesson.type ?? (lesson.videoUrl ? "video" : "article"), sourceType: lesson.raw?.videoUrl === lesson.videoUrl ? (lesson.raw as CourseLesson & {sourceType?: string})?.sourceType ?? (lesson.videoUrl ? "external-link" : "text") : (lesson.videoUrl ? "external-link" : "text"), videoUrl: lesson.videoUrl || undefined, durationMinutes: Number(lesson.durationMinutes) || 0, durationSeconds: (Number(lesson.durationMinutes) || 0) * 60, freePreview: lesson.freePreview, isPreview: lesson.freePreview, previewStartSeconds: (lesson.raw as CourseLesson & {previewStartSeconds?: number})?.previewStartSeconds ?? 0, previewEndSeconds: (lesson.raw as CourseLesson & {previewEndSeconds?: number})?.previewEndSeconds ?? (Number(form.previewDuration) || 90), resources: lesson.raw?.resources ?? [] })) })); const payload = { title: form.title, shortDescription: form.shortDescription, description: form.description, category: form.category, level: form.level, language: form.language, image: form.image, outcomes: form.outcomes.split("\n").map((x) => x.trim()).filter(Boolean), targetAudience: form.audience, tags: form.tags.split(",").map((x) => x.trim()).filter(Boolean), modules, lessonsCount: lessons.length, previewType: form.previewType, defaultPreviewDuration: Number(form.previewDuration), paywallMessage: form.paywallMessage, pricingType: form.priceType, price: form.priceType === "free" ? 0 : Number(form.price), compareAtPrice: form.compareAtPrice ? Number(form.compareAtPrice) : undefined, currency: form.currency, resources: form.resources.map((resource) => ({ ...resource.raw, title: resource.title, type: resource.type, url: resource.url, downloadable: resource.downloadable, label: resource.title, accessRule: resource.raw?.accessRule ?? "enrolled", attachLevel: resource.raw?.attachLevel ?? "course" })), status }; const result = await apiFetch<CatalogItem>(id ? `/api/courses/${encodeURIComponent(id)}` : "/api/courses", { method: id ? "PUT" : "POST", body: JSON.stringify(payload) }, true); update("status", String(result.status ?? status)); Alert.alert("Course saved", status === "submitted" ? "Course submitted for review." : "Every course section was saved."); if (!id) navigation.replace("CourseEditor", { id: String(result.id ?? result._id ?? result.slug) }); } catch (error) { Alert.alert("Couldn’t save course", error instanceof Error ? error.message : "Try again."); } finally { setBusy(""); } }
++  async function save(status: string) { if (status !== "draft" && (!form.title.trim() || !form.category.trim() || !form.image || !lessons.length || lessons.some((lesson) => !lesson.title.trim()))) { Alert.alert("Course isn’t ready", "Add a title, category, cover image, and at least one titled lesson."); return; } setBusy(status); try { const modules = form.modules.map((module, moduleIndex) => ({ ...module.raw, title: module.title, description: module.description, orderIndex: moduleIndex, lessons: module.lessons.map((lesson) => ({ ...lesson.raw, title: lesson.title, summary: lesson.summary, type: lesson.type ?? (lesson.videoUrl ? "video" : "article"), sourceType: lesson.raw?.videoUrl === lesson.videoUrl ? (lesson.raw as CourseLesson & {sourceType?: string})?.sourceType ?? (lesson.videoUrl ? "external-link" : "text") : (lesson.videoUrl ? "external-link" : "text"), videoUrl: lesson.videoUrl || undefined, durationMinutes: Number(lesson.durationMinutes) || 0, durationSeconds: (Number(lesson.durationMinutes) || 0) * 60, freePreview: lesson.freePreview, isPreview: lesson.freePreview, previewStartSeconds: (lesson.raw as CourseLesson & {previewStartSeconds?: number})?.previewStartSeconds ?? 0, previewEndSeconds: (lesson.raw as CourseLesson & {previewEndSeconds?: number})?.previewEndSeconds ?? (Number(form.previewDuration) || 90), resources: lesson.raw?.resources ?? [] })) })); const payload = { title: form.title, shortDescription: form.shortDescription, description: form.description, category: form.category, level: form.level, language: form.language, image: form.image, outcomes: form.outcomes.split("\n").map((x) => x.trim()).filter(Boolean), targetAudience: form.audience, tags: form.tags.split(",").map((x) => x.trim()).filter(Boolean), modules, lessonsCount: lessons.length, previewType: form.previewType, defaultPreviewDuration: Number(form.previewDuration), paywallMessage: form.paywallMessage, pricingType: form.priceType, price: form.priceType === "free" ? 0 : Number(form.price), compareAtPrice: form.compareAtPrice ? Number(form.compareAtPrice) : undefined, currency: form.currency, resources: form.resources.map((resource) => ({ ...resource.raw, title: resource.title, type: resource.type, url: resource.url, downloadable: resource.downloadable, label: resource.title, accessRule: resource.raw?.accessRule ?? "enrolled", attachLevel: resource.raw?.attachLevel ?? "course" })), status }; const result = await apiFetch<CatalogItem>(id ? `/api/courses/${encodeURIComponent(id)}` : "/api/courses", { method: id ? "PUT" : "POST", body: JSON.stringify(payload) }, true); update("status", String(result.status ?? status)); setFeedback({ tone: "success", title: "Saved", message: status === "submitted" ? "Submitted for review." : "Changes saved.", savedId: !id ? String(result.id ?? result._id ?? result.slug) : undefined }); } catch (error) { setFeedback({ tone: "error", title: "Could not save course", message: error instanceof Error ? error.message : "Try again." }); } finally { setBusy(""); } }
+   if (id && (record.isLoading || record.error || !hydrated)) return <Screen><AppHeader title="Edit course" onBack={navigation.goBack} /><StateView loading={record.isLoading && !record.error} error={record.error instanceof Error ? record.error.message : null} onRetry={() => void record.refetch()} /></Screen>;
+   return <Screen><AppHeader title={id ? "Edit course" : "Create course"} subtitle="Everything is editable in one guided studio" onBack={navigation.goBack} />{id ? <Button title="Students, analytics and quizzes" tone="ghost" onPress={() => navigation.navigate("CourseManage", { id, section: "students" })} /> : null}<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>{courseSteps.map((item, index) => <Chip key={item} label={`${index + 1}. ${item}`} selected={step === index} onPress={() => setStep(index)} />)}</ScrollView>
+     {step === 0 ? <Card><SectionHeader title="Basic information" /><Field label="Course title *" value={form.title} onChangeText={(value) => update("title", value)} /><Field label="Short description" value={form.shortDescription} onChangeText={(value) => update("shortDescription", value)} /><Field label="Full description" value={form.description} onChangeText={(value) => update("description", value)} multiline /><Field label="Category *" value={form.category} onChangeText={(value) => update("category", value)} /><Text className="text-mr-text font-extrabold text-[15px]">Level</Text><View className="flex-row flex-wrap gap-[8px]">{["Beginner", "Intermediate", "Advanced", "All levels"].map((item) => <Chip key={item} label={item} selected={form.level === item} onPress={() => update("level", item)} />)}</View><Field label="Language" value={form.language} onChangeText={(value) => update("language", value)} />{form.image ? <RemoteImage uri={form.image} accessibilityLabel="Course cover" style={s.courseImage} /> : null}<Button title={form.image ? "Replace cover" : "Add cover"} icon="image-plus-outline" tone="ghost" onPress={() => void pickAndUpload("course", id).then((url) => url && update("image", url)).catch((error: Error) => Alert.alert("Image upload failed", error.message))} /><Field label="Learning outcomes (one per line)" value={form.outcomes} onChangeText={(value) => update("outcomes", value)} multiline /><Field label="Target audience" value={form.audience} onChangeText={(value) => update("audience", value)} multiline /><Field label="Tags" value={form.tags} onChangeText={(value) => update("tags", value)} /></Card> : null}
+@@ -63,7 +65,7 @@
+     {step === 4 ? <View className="gap-[14px]"><SectionHeader title="Resources" action="Add resource" onAction={() => update("resources", [...form.resources, { title: "", type: "PDF", url: "", downloadable: true }])} />{form.resources.length ? form.resources.map((resource, index) => <Card key={index}><Field label="Resource title" value={resource.title} onChangeText={(value) => update("resources", form.resources.map((item, inner) => inner === index ? { ...item, title: value } : item))} /><Field label="Resource type" value={resource.type} onChangeText={(value) => update("resources", form.resources.map((item, inner) => inner === index ? { ...item, type: value } : item))} /><Field label="Resource URL" value={resource.url} onChangeText={(value) => update("resources", form.resources.map((item, inner) => inner === index ? { ...item, url: value } : item))} autoCapitalize="none" /><Button title="Remove resource" tone="ghost" onPress={() => update("resources", form.resources.filter((_, inner) => inner !== index))} /></Card>) : <StateView empty="Resources are optional." />}</View> : null}
+     {step === 5 ? <Card><SectionHeader title="Review" /><ReviewRow label="Course title" ok={Boolean(form.title.trim())} /><ReviewRow label={`${form.modules.length} sections`} ok={form.modules.length > 0} /><ReviewRow label={`${lessons.length} lessons`} ok={lessons.length > 0} /><ReviewRow label="Cover image" ok={Boolean(form.image)} /><ReviewRow label="Pricing configured" ok={form.priceType === "free" || Number(form.price) > 0} /><ReviewRow label={`${form.resources.length} resources`} ok /></Card> : null}
+     <View className="flex-row justify-between gap-[10px]"><Button title="Previous" tone="ghost" onPress={() => setStep(Math.max(0, step - 1))} disabled={step === 0} /><Button title={step === courseSteps.length - 1 ? "Submit review" : "Next"} onPress={() => step === courseSteps.length - 1 ? void save("submitted") : setStep(step + 1)} loading={busy === "submitted"} /></View><Button title="Save draft" icon="content-save-outline" tone="ghost" onPress={() => void save("draft")} disabled={Boolean(busy)} />{id && form.status === "published" ? <Button title="Save published changes" icon="publish" onPress={() => void save("published")} disabled={Boolean(busy)} /> : null}
+-  </Screen>;
++  <FeedbackDialog visible={Boolean(feedback)} tone={feedback?.tone} title={feedback?.title ?? ""} message={feedback?.message} primaryLabel="Done" onClose={() => { const savedId = feedback?.savedId; setFeedback(null); if (savedId) navigation.replace("CourseEditor", { id: savedId }); }} onPrimary={() => { const savedId = feedback?.savedId; setFeedback(null); if (savedId) navigation.replace("CourseEditor", { id: savedId }); }} /></Screen>;
+ }
+ function ReviewRow({ label, ok }: { label: string; ok: boolean }) {
+   const colors = usePalette();
+--- a/mobile/src/screens/main.tsx
++++ b/mobile/src/screens/main.tsx
+@@ -68,12 +68,12 @@
+   const colors = usePalette();
+   const s = makeStyles(colors);
+   return (
+-    <View className="min-h-[222px] rounded-[24px] overflow-hidden bg-mr-navy">
++    <View className="min-h-[254px] rounded-[28px] overflow-hidden bg-mr-navy">
+       <Image source={require("../../assets/mr-creativist-mobile-hero-v2.png")} style={StyleSheet.absoluteFill} contentFit="cover" contentPosition="center" accessibilityLabel="Smiling MR Creativist creator" />
+       <LinearGradient colors={["rgba(4,20,70,0.97)", "rgba(9,47,145,0.72)", "rgba(21,94,239,0.08)"]} locations={[0, 0.5, 1]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+-      <View className="w-[64%] min-h-[222px] p-[18px] justify-center items-start gap-[9px]">
++      <View className="w-[64%] min-h-[254px] p-[20px] justify-center items-start gap-[9px]">
+         <View className="flex-row items-center gap-[7px]"><Image source={require("../../assets/icon.png")} style={s.heroLogo} contentFit="cover" /><Text className="text-white text-[10px] font-black tracking-[0.7px]">MR CREATIVIST</Text></View>
+-        <Text className="text-white text-[26px] leading-[28px] font-black tracking-[-0.6px]">Skills.{"\n"}Opportunities.{"\n"}Real Growth.</Text>
++        <Text className="text-white text-[30px] leading-[33px] font-black tracking-[-0.6px]">Skills.{"\n"}Opportunities.{"\n"}Real Growth.</Text>
+         <Text className="text-[#E9F2FF] text-[12px] leading-[17px] font-semibold">Learn, work, sell and grow in one place.</Text>
+         <Pressable accessibilityRole="button" onPress={onExplore} style={({ pressed }) => [s.heroButton, pressed && s.pressed]}>
+           <Text className="text-mr-ink font-black text-[12px]">Explore now</Text><MaterialCommunityIcons name="arrow-right" size={18} color={colors.ink} />
+@@ -263,7 +263,10 @@
+     await client.invalidateQueries({ queryKey: key });
+   }
+   const saveProgress = useMutation({ mutationFn: updateProgress });
+-  return <Screen contentStyle={s.playerScreen}>
++  return <Screen contentStyle={s.playerScreen} footer={enrolled && lesson ? <View className="flex-row items-center gap-3">
++    <View className="flex-1"><Button title="Previous" icon="chevron-left" tone="ghost" disabled={lessonIndex === 0} onPress={() => { setWatch({ seconds: 0, duration: 0 }); setLessonIndex(lessonIndex - 1); }} /></View>
++    <View className="flex-1"><Button title="Next lesson" icon="chevron-right" disabled={lessonIndex >= lessons.length - 1} onPress={() => { setWatch({ seconds: 0, duration: 0 }); setLessonIndex(lessonIndex + 1); }} /></View>
++  </View> : undefined}>
+     <AppHeader title="Learn" subtitle={snapshot?.course.title} onBack={navigation.goBack} />
+     {!user ? <Card><SectionHeader title="Sign in to learn" /><Button title="Sign in" onPress={() => navigation.navigate("Auth", { mode: "login" })} /></Card> :
+       result.isLoading || result.error || !snapshot ? <StateView loading={result.isLoading} error={result.error?.message} onRetry={() => void result.refetch()} /> :
+@@ -272,8 +275,8 @@
+         {enroll.error ? <Text style={{ color: colors.danger }}>{enroll.error.message}</Text> : null}
+       </Card> : !lesson ? <StateView empty="The curriculum is not available yet." /> : <>
+         {lesson.videoUrl ? <LessonVideo key={lesson.key} uri={lesson.videoUrl} title={lesson.title ?? snapshot.course.title} onWatch={(seconds, duration) => setWatch({ seconds, duration })} /> : null}
+-        <Text className="text-mr-ink text-[20px] leading-[25px] font-black tracking-[-0.35px]">{lesson.title}</Text><Text className="text-mr-muted text-[12px] font-semibold">{snapshot.course.instructor} ? Lesson {lessonIndex + 1} of {lessons.length}</Text>
+-        <Card><Text className="text-mr-ink text-[12px] font-black">{progress}% complete</Text><View className="h-[5px] rounded-[5px] bg-[#DEE6F3] overflow-hidden"><View style={[s.progressFill, { width: `${progress}%` }]} /></View><Text selectable className="text-mr-text text-[13px] leading-[19px]">{lesson.summary}</Text></Card>
++        <Text className="text-mr-ink text-[26px] leading-[32px] font-black tracking-[-0.35px]">{lesson.title}</Text><Text className="text-mr-muted text-[12px] font-semibold">{snapshot.course.instructor} ? Lesson {lessonIndex + 1} of {lessons.length}</Text>
++        <Card><Text className="text-mr-ink text-[12px] font-black">{progress}% complete</Text><View className="h-2 rounded-full bg-mr-surfaceSoft overflow-hidden"><View style={[s.progressFill, { width: `${progress}%` }]} /></View><Text selectable className="text-mr-text text-[13px] leading-[19px]">{lesson.summary}</Text></Card>
+         {lesson.type === "quiz" || lesson.type === "assignment" ? <LessonAssessment key={lesson.key} courseId={id} lesson={lesson} onCompleted={updateProgress} /> :
+           <Button title={completed.includes(lesson.key) ? "Completed" : "Mark lesson complete"} disabled={completed.includes(lesson.key)} loading={saveProgress.isPending} onPress={() => saveProgress.mutate(lesson.videoUrl ? "watched" : "read")} />}
+         {saveProgress.error ? <Text accessibilityRole="alert" style={{ color: colors.danger }}>{saveProgress.error.message}</Text> : null}
+--- a/mobile/src/screens/people.tsx
++++ b/mobile/src/screens/people.tsx
+@@ -1,5 +1,5 @@
+ import { useState } from "react";
+-import { Text, View } from "react-native";
++import { Pressable, Text, View } from "react-native";
+ import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+ import { MaterialCommunityIcons } from "@expo/vector-icons";
+ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+@@ -67,8 +67,8 @@
+           {data.location ? <Text className="text-sm text-mr-muted">{data.location}</Text> : null}
+         </View>
+         <View className="w-full flex-row justify-around border-y border-mr-border py-4">
+-          <View className="items-center gap-1"><Text className="text-xl font-extrabold text-mr-ink">{data.followerCount}</Text><Text className="text-xs text-mr-muted">Followers</Text></View>
+-          <View className="items-center gap-1"><Text className="text-xl font-extrabold text-mr-ink">{data.followingCount}</Text><Text className="text-xs text-mr-muted">Following</Text></View>
++          <Pressable accessibilityRole="button" onPress={() => navigation.navigate("Connections", { id, kind: "followers" })} className="items-center gap-1"><Text className="text-xl font-extrabold text-mr-ink">{data.followerCount}</Text><Text className="text-xs text-mr-primary font-bold">Followers</Text></Pressable>
++          <Pressable accessibilityRole="button" onPress={() => navigation.navigate("Connections", { id, kind: "following" })} className="items-center gap-1"><Text className="text-xl font-extrabold text-mr-ink">{data.followingCount}</Text><Text className="text-xs text-mr-primary font-bold">Following</Text></Pressable>
+           <View className="items-center gap-1"><Text className="text-xl font-extrabold text-mr-ink">{data.posts.length}</Text><Text className="text-xs text-mr-muted">Listings</Text></View>
+         </View>
+         {data.bio ? <Text selectable className="text-center text-[15px] leading-6 text-mr-text">{data.bio}</Text> : null}
+@@ -86,3 +86,20 @@
+     </>}
+   </Screen>;
+ }
++
++
++export function ConnectionsScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "Connections">) {
++  const palette = usePalette();
++  const [kind, setKind] = useState(route.params.kind);
++  const result = useInfiniteQuery({
++    queryKey: ["connections", route.params.id, kind], initialPageParam: 1,
++    queryFn: ({ pageParam }) => apiFetch<{ items: Person[]; total: number }>(`/api/mobile/people/${encodeURIComponent(route.params.id)}/connections?kind=${kind}&page=${pageParam}`),
++    getNextPageParam: (last, pages) => pages.reduce((count, page) => count + page.items.length, 0) < last.total ? pages.length + 1 : undefined
++  });
++  const items = result.data?.pages.flatMap((page) => page.items) ?? [];
++  return <Screen><AppHeader title="Connections" onBack={navigation.goBack} />
++    <View className="flex-row gap-2">{(["followers", "following"] as const).map((item) => <View className="flex-1" key={item}><Button title={item === "followers" ? "Followers" : "Following"} tone={kind === item ? "primary" : "ghost"} onPress={() => setKind(item)} /></View>)}</View>
++    {result.isLoading || result.error || !items.length ? <StateView loading={result.isLoading} error={result.error?.message} empty={kind === "followers" ? "No followers yet" : "No following yet"} onRetry={() => void result.refetch()} /> : items.map((person) => <Card key={person.id} className="flex-row items-center gap-3" onPress={() => navigation.push("PublicProfile", { id: person.id })}><RemoteImage uri={person.image} accessibilityLabel={person.name} style={{ width: 54, height: 54, borderRadius: 27 }} /><View className="flex-1"><Text className="text-mr-ink text-base font-extrabold">{person.name}{person.isVerified ? " ?" : ""}</Text><Text className="text-mr-muted capitalize text-sm">{person.role}</Text></View><MaterialCommunityIcons name="chevron-right" color={palette.muted} size={22} /></Card>)}
++    {result.hasNextPage ? <Button title="Load more" tone="ghost" loading={result.isFetchingNextPage} onPress={() => void result.fetchNextPage()} /> : null}
++  </Screen>;
++}
+--- a/mobile/src/screens/profile.tsx
++++ b/mobile/src/screens/profile.tsx
+@@ -39,7 +39,7 @@
+   return (
+     <Card onPress={onPress} label={title} style={s.menuCard}>
+       <View style={[s.menuIcon, { backgroundColor: tint }]}><MaterialCommunityIcons name={icon} size={21} color={color} /></View>
+-      <View className="flex-1 gap-[3px]"><Text className="text-mr-ink text-[14px] font-black">{title}</Text>{detail ? <Text numberOfLines={1} className="text-mr-muted text-[11px] leading-[15px] font-semibold">{detail}</Text> : null}</View>
++      <View className="flex-1 gap-[3px]"><Text className="text-mr-ink text-[16px] font-black">{title}</Text>{detail ? <Text numberOfLines={1} className="text-mr-muted text-[11px] leading-[15px] font-semibold">{detail}</Text> : null}</View>
+       {badge ? <View className="min-w-[23px] h-[23px] px-[6px] rounded-[12px] items-center justify-center bg-mr-danger"><Text className="text-white text-[10px] font-black">{badge}</Text></View> : null}
+       <MaterialCommunityIcons name="chevron-right" size={21} color={colors.muted} />
+     </Card>
+@@ -193,32 +193,45 @@
+ 
+ export function AIStudioScreen() {
+   const colors = usePalette();
+-  const s = makeStyles(colors);
+   const nav = useNavigation<Nav>();
+   const [selected, setSelected] = useState(aiTools[0]);
+   const [prompt, setPrompt] = useState("");
+-  const [output, setOutput] = useState("");
++  const [conversationId, setConversationId] = useState<string>();
++  const [clientId, setClientId] = useState(() => "mobile-ai-" + Date.now() + "-" + Math.random().toString(36).slice(2));
++  const [messages, setMessages] = useState<{ role: "user" | "assistant"; text: string; image?: string }[]>([]);
+   const generation = useMutation({
+-    mutationFn: () => apiFetch<Record<string, unknown>>(`/api/ai-tools/${selected.path}`, { method: "POST", body: JSON.stringify({ prompt, topic: prompt, content: prompt, description: prompt, productName: prompt, purpose: prompt }) }, true),
+-    onSuccess: (data) => setOutput(String(data.result ?? data.content ?? data.description ?? data.script ?? data.code ?? JSON.stringify(data, null, 2)))
++    mutationFn: (text: string) => apiFetch<Record<string, unknown>>(`/api/ai-tools/${selected.path}`, { method: "POST", body: JSON.stringify({ prompt: text, topic: text, content: text, description: text, productName: text, purpose: text, clientId, conversationId }) }, true),
++    onSuccess: (data) => {
++      if (typeof data.conversationId === "string") setConversationId(data.conversationId);
++      const output = data.output ?? data.result ?? data.content ?? data.description ?? data.script ?? data.code;
++      const image = typeof data.imageUrl === "string" ? data.imageUrl : undefined;
++      setMessages((current) => [...current, { role: "assistant", text: typeof output === "string" ? output : image ? "Generated image" : JSON.stringify(output ?? data, null, 2), image }]);
++    }
+   });
+-
+-  return (
+-    <Screen>
+-      <AppHeader title="MR Creativist AI" subtitle="Create. Assist. Analyze." onBack={nav.goBack} />
+-      <Text className="text-mr-muted text-[13px] leading-[19px] text-center px-[20px]">Powerful AI tools for your creativity, productivity and business.</Text>
+-      <View className="gap-[9px]">
+-        {aiTools.map((item) => <MenuRow key={item.title} title={item.title} detail={item.detail} icon={item.icon} color={item.color} tint={item.tint} onPress={() => { setSelected(item); setOutput(""); }} />)}
+-      </View>
+-      <Card className="gap-[14px]">
+-        <View className="flex-row items-center gap-[11px]"><View style={[s.aiPromptIcon, { backgroundColor: selected.color }]}><MaterialCommunityIcons name={selected.icon} size={24} color="white" /></View><View className="flex-1 gap-[3px]"><Text className="text-mr-ink text-[21px] font-black tracking-[-0.35px]">{selected.title}</Text><Text className="text-mr-muted text-[11px] leading-[15px] font-semibold">{selected.detail}</Text></View></View>
+-        <Field label="What should AI create?" value={prompt} onChangeText={setPrompt} multiline placeholder="Describe the result you want…" />
+-        <Button title="Generate" icon="creation-outline" onPress={() => generation.mutate()} loading={generation.isPending} disabled={prompt.trim().length < 3} />
+-        {generation.error ? <Text className="text-mr-danger font-semibold leading-[19px]">{generation.error.message}</Text> : null}
+-      </Card>
+-      {output ? <Card><SectionHeader title="Result" /><Text selectable className="text-mr-text text-[14px] leading-[22px]">{output}</Text><Button title="Create another" tone="ghost" onPress={() => setOutput("")} /></Card> : null}
+-    </Screen>
+-  );
++  function send(text: string) {
++    if (text.trim().length < 3 || generation.isPending) return;
++    setMessages((current) => [...current, { role: "user", text: text.trim() }]);
++    setPrompt(""); generation.mutate(text.trim());
++  }
++  function newChat() {
++    setMessages([]); setConversationId(undefined); setClientId("mobile-ai-" + Date.now() + "-" + Math.random().toString(36).slice(2)); generation.reset();
++  }
++  return <Screen followContent={messages.length > 0} footer={<View className="gap-2">
++    {generation.error ? <Text className="text-mr-danger text-sm">{generation.error.message}</Text> : null}
++    <Field label={selected.title} placeholder="Ask or describe what you want to create" value={prompt} onChangeText={setPrompt} maxLength={selected.path === "image" ? 1000 : 2000} />
++    <Button title={selected.path === "text" ? "Send" : "Generate"} icon="send-outline" onPress={() => send(prompt)} disabled={prompt.trim().length < 3} loading={generation.isPending} />
++  </View>}>
++    <AppHeader title="MR Creativist AI" onBack={nav.goBack} right={<Button compact title="New chat" tone="ghost" disabled={generation.isPending} onPress={newChat} />} />
++    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{aiTools.map((tool) => <Chip key={tool.path} label={tool.title} selected={selected.path === tool.path} onPress={() => { if (!generation.isPending) { setSelected(tool); newChat(); } }} />)}</ScrollView>
++    {messages.length === 0 ? <Card className="items-center gap-4 py-7"><View className="h-20 w-20 rounded-[28px] bg-mr-primary items-center justify-center"><MaterialCommunityIcons name={selected.icon} size={38} color="white" /></View><Text className="text-2xl text-center font-black text-mr-ink">{selected.title}</Text><Text className="text-center text-mr-muted">{selected.detail}</Text>
++      {selected.path === "text" ? <View className="w-full gap-2">{["Help me plan a creative project", "Write a professional email", "Explain a topic simply"].map((idea) => <Button key={idea} title={idea} tone="ghost" onPress={() => send(idea)} />)}</View> : null}
++    </Card> : messages.map((message, index) => <View key={index} className={message.role === "user" ? "self-end max-w-[86%] rounded-[22px] rounded-br-md bg-mr-primary px-4 py-3" : "self-start w-full max-w-[95%] rounded-[22px] rounded-bl-md border border-mr-border bg-mr-surface p-4 gap-2"}>
++      {message.role === "assistant" ? <View className="flex-row items-center gap-2"><MaterialCommunityIcons name="creation" color={colors.primary} size={19} /><Text className="text-xs font-bold text-mr-primary">MR Creativist AI</Text></View> : null}
++      {message.image ? <RemoteImage uri={message.image} accessibilityLabel="Generated image" style={{ width: "100%", aspectRatio: 1, borderRadius: 15 }} /> : null}
++      <Text selectable className={message.role === "user" ? "text-white text-[15px] leading-6" : "text-mr-text text-[15px] leading-6"}>{message.text}</Text>
++    </View>)}
++    {generation.isPending ? <View className="self-start rounded-2xl bg-mr-surfaceSoft p-3"><Text className="text-mr-primary font-semibold">Generating...</Text></View> : null}
++  </Screen>;
+ }
+ 
+ type MessageThread = { id: string; name: string; role?: string; profileImage?: string; lastMessage?: { content?: string }; unreadCount?: number };
+@@ -239,7 +252,11 @@
+       {!user ? <ProtectedCard nav={nav} /> : <>
+         <SearchBar value={search} onChangeText={setSearch} placeholder="Find people or messages" />
+         {result.isLoading || result.error || !result.data?.contacts?.length ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} empty="No contacts found." onRetry={() => void result.refetch()} /> :
+-          result.data.contacts.map((contact) => <MenuRow key={contact.id} title={contact.name} detail={contact.lastMessage?.content ?? contact.role ?? "Start a conversation"} icon="message-text-outline" onPress={() => nav.navigate("Conversation", { userId: contact.id, name: contact.name })} badge={contact.unreadCount ? String(contact.unreadCount) : undefined} />)}
++          result.data.contacts.map((contact) => <Card key={contact.id} onPress={() => nav.navigate("Conversation", { userId: contact.id, name: contact.name })} className="flex-row items-center gap-3 p-3">
++            {contact.profileImage ? <RemoteImage uri={contact.profileImage} accessibilityLabel={contact.name} style={{ width: 52, height: 52, borderRadius: 26 }} /> : <View className="h-[52px] w-[52px] rounded-full bg-mr-surfaceSoft items-center justify-center"><Text className="text-xl font-black text-mr-primary">{contact.name?.slice(0,1).toUpperCase()}</Text></View>}
++            <View className="flex-1 gap-1"><Text className="text-[16px] font-extrabold text-mr-ink" numberOfLines={1}>{contact.name}</Text><Text className="text-sm text-mr-muted" numberOfLines={1}>{contact.lastMessage?.content ?? contact.role ?? "Start a conversation"}</Text></View>
++            {contact.unreadCount ? <View className="rounded-full bg-mr-primary min-w-6 h-6 px-1 items-center justify-center"><Text className="text-white text-xs font-black">{contact.unreadCount}</Text></View> : <MaterialCommunityIcons name="chevron-right" size={22} color={colors.muted} />}
++          </Card>)}
+       </>}
+     </Screen>
+   );
+@@ -370,6 +387,7 @@
+   return (
+     <Screen>
+       <AppHeader title={copy.settings} subtitle="Support, privacy and preferences" onBack={nav.goBack} />
++      <Card className="bg-mr-surfaceSoft"><View className="flex-row items-center gap-4"><View className="h-14 w-14 items-center justify-center rounded-[18px] bg-mr-primary"><MaterialCommunityIcons name="cog-outline" size={28} color="white" /></View><View className="flex-1"><Text className="text-lg font-black text-mr-ink">Your preferences</Text><Text className="text-sm text-mr-muted mt-1">Personalize your MR Creativist experience.</Text></View></View></Card>
+       <SectionHeader title="Help" />
+       <MenuRow title="AI support assistant" icon="robot-outline" onPress={() => nav.navigate("SupportAgent")} />
+       <MenuRow title="Help center & FAQ" icon="help-circle-outline" onPress={() => nav.navigate("InformationDirectory")} />
+--- a/mobile/src/screens/workspace.tsx
++++ b/mobile/src/screens/workspace.tsx
+@@ -5,7 +5,7 @@
+ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+ import { MaterialCommunityIcons } from "@expo/vector-icons";
+ import { Image } from "expo-image";
+-import * as SecureStore from "expo-secure-store";
++import * as SecureStore from "../storage";
+ import { API_URL, apiFetch, collection, type CatalogItem, type MobileUser } from "../api/client";
+ import { useCopy, useLocale, localeLabels, type Locale } from "../localization";
+ import { useAuthStore } from "../auth/store";
+@@ -45,18 +45,17 @@
+       void client.invalidateQueries({ queryKey: ["mobile-messages"] });
+     }
+   });
+-  return <Screen refreshControl={<RefreshControl refreshing={thread.isRefetching} onRefresh={() => void thread.refetch()} />}>
++  return <Screen followContent footer={user ? <View className="gap-2"><Field label="Message" value={draft} onChangeText={setDraft} maxLength={5000} editable={!send.isPending} />
++      {send.error ? <Text accessibilityRole="alert" className="text-mr-danger text-[14px]">{send.error.message}</Text> : null}
++      <Button title="Send message" icon="send-outline" disabled={!draft.trim() || user.id === userId} loading={send.isPending} onPress={() => send.mutate(draft.trim())} /></View> : undefined} refreshControl={<RefreshControl refreshing={thread.isRefetching} onRefresh={() => void thread.refetch()} />}>
+     <AppHeader title={name || "Conversation"} subtitle="Private messages" onBack={navigation.goBack} right={<Button title="Profile" compact tone="ghost" onPress={() => navigation.navigate("PublicProfile", { id: userId })} />} />
+     {!user ? <SignInRequired /> : <>
+       {thread.isLoading || thread.error ? <StateView loading={thread.isLoading} error={thread.error?.message} onRetry={() => void thread.refetch()} /> :
+         thread.data?.items.length ? thread.data.items.map((message) => <View key={message.id} style={[s.bubble, message.senderId === user.id && s.ownBubble]}>
+-          <Text selectable className="text-[15px] leading-[22px] text-mr-text">{message.content}</Text>
++          <Text selectable className={message.senderId === user.id ? "text-[15px] leading-[22px] text-white" : "text-[15px] leading-[22px] text-mr-text"}>{message.content}</Text>
+           {message.attachments?.map((attachment) => <Button key={attachment.url} title={attachment.label} tone="ghost" onPress={() => void Linking.openURL(attachment.url)} />)}
+-          {message.createdAt ? <Text className="text-[12px] text-mr-muted">{new Date(message.createdAt).toLocaleString()}</Text> : null}
++          {message.createdAt ? <Text className={message.senderId === user.id ? "text-[11px] text-[#E0EBFF]" : "text-[11px] text-mr-muted"}>{new Date(message.createdAt).toLocaleString()}</Text> : null}
+         </View>) : <StateView empty="Start the conversation." />}
+-      <Card><Field label="Message" value={draft} onChangeText={setDraft} multiline maxLength={5000} editable={!send.isPending} />
+-      {send.error ? <Text accessibilityRole="alert" className="text-mr-danger text-[14px]">{send.error.message}</Text> : null}
+-      <Button title="Send message" icon="send-outline" disabled={!draft.trim() || user.id === userId} loading={send.isPending} onPress={() => send.mutate(draft.trim())} /></Card>
+     </>}
+   </Screen>;
+ }
+@@ -298,7 +297,7 @@
+ }
+ const styles = (colors: Palette) => StyleSheet.create({
+   bubble: { alignSelf: "flex-start", maxWidth: "88%", borderRadius: 18, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, padding: 13, gap: 6 },
+-  ownBubble: { alignSelf: "flex-end", backgroundColor: colors.surfaceSoft },
++  ownBubble: { alignSelf: "flex-end", backgroundColor: colors.primary, borderColor: colors.primary, borderBottomRightRadius: 5 },
+   avatar: { width: 82, height: 82, alignSelf: "center", borderRadius: 41 },
+   thumb: { width: 84, height: 84, borderRadius: 12 },
+   cover: { width: "100%", aspectRatio: 1.65, borderRadius: 22, backgroundColor: colors.surfaceSoft },
+--- /dev/null
++++ b/mobile/src/storage.ts
+@@ -0,0 +1,18 @@
++import { Platform } from "react-native";
++import * as NativeStore from "expo-secure-store";
++
++// Browser preview keeps session credentials in tab-scoped storage.
++function browserStorage(key: string) {
++  return key.includes("token") ? window.sessionStorage : window.localStorage;
++}
++export async function getItemAsync(key: string): Promise<string | null> {
++  return Platform.OS === "web" ? browserStorage(key).getItem(key) : NativeStore.getItemAsync(key);
++}
++export async function setItemAsync(key: string, value: string): Promise<void> {
++  if (Platform.OS === "web") browserStorage(key).setItem(key, value);
++  else await NativeStore.setItemAsync(key, value);
++}
++export async function deleteItemAsync(key: string): Promise<void> {
++  if (Platform.OS === "web") browserStorage(key).removeItem(key);
++  else await NativeStore.deleteItemAsync(key);
++}
+--- a/mobile/src/theme.ts
++++ b/mobile/src/theme.ts
+@@ -1,7 +1,7 @@
+ import { useEffect } from "react";
+ import { useColorScheme } from "react-native";
+ import { create } from "zustand";
+-import * as SecureStore from "expo-secure-store";
++import * as SecureStore from "./storage";
+ import { DarkTheme, DefaultTheme, type Theme } from "@react-navigation/native";
+ 
+ export const colors = {
+--- a/tsconfig.json
++++ b/tsconfig.json
+@@ -37,6 +37,16 @@
+     ".next/dev/types/**/*.ts"
+   ],
+   "exclude": [
+-    "node_modules"
++    "node_modules",
++    "mobile",
++    "compact-nav-fix",
++    "nav-fix",
++    "persistent-pwa-nav",
++    "pwa-shell-fix",
++    "surface-fix",
++    "artifacts",
++    "output",
++    "tmp",
++    "dist"
+   ]
+ }

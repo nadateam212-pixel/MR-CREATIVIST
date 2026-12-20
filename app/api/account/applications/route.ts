@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { auth } from "@/auth";
+import { requireAuthenticated } from "@/lib/mongo-api";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import { isElevatedAccountRole, roleApplicationProfiles, roleApplicationRequirements } from "@/lib/account-roles";
 import connectMongoDB from "@/lib/mongodb";
@@ -69,15 +69,15 @@ function validateRoleDetails(requestedRole: keyof typeof roleApplicationProfiles
   return normalized;
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const session = await auth();
+    const session = await requireAuthenticated(request);
     if (!session?.user) throw new ApiError("Unauthorized.", 401);
 
     await connectMongoDB();
 
     const items = await AccountApplication.find({ userId: session.user.id }).sort({ updatedAt: -1 }).lean();
-    return apiOk({ items: items.map((item) => ({ ...item, id: String(item._id) })) });
+    return apiOk({ items: items.map((item) => ({ ...item, id: String(item._id) })), profiles: roleApplicationProfiles });
   } catch (error) {
     return apiError(error);
   }
@@ -85,7 +85,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
+    const session = await requireAuthenticated(request);
     if (!session?.user) throw new ApiError("Unauthorized.", 401);
     if (session.user.role === "admin") throw new ApiError("Admin accounts do not apply for account modes.", 403);
 

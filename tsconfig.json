@@ -37,6 +37,16 @@
     ".next/dev/types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "mobile",
+    "compact-nav-fix",
+    "nav-fix",
+    "persistent-pwa-nav",
+    "pwa-shell-fix",
+    "surface-fix",
+    "artifacts",
+    "output",
+    "tmp",
+    "dist"
   ]
 }

@@ -1,8 +1,10 @@
 import { auth } from "@/auth";
+import { mobileUserFromRequest } from "@/lib/mobile-auth";
 import { getAdminIntouchBalance } from "@/lib/platform-ledger";
 
-export async function GET() {
-  const session = await auth();
+export async function GET(request: Request) {
+  const mobileUser = request.headers.has("authorization") ? await mobileUserFromRequest(request) : null;
+  const session = request.headers.has("authorization") ? (mobileUser ? { user: mobileUser } : null) : await auth();
   if (session?.user?.role !== "admin") {
     return Response.json({ error: "Admin access required." }, { status: 403 });
   }

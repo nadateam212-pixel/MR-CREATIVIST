@@ -1,6 +1,6 @@
 import { isValidObjectId } from "@/lib/sql-model";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { requireAuthenticated } from "@/lib/mongo-api";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import connectMongoDB from "@/lib/mongodb";
 import { notifyUser } from "@/lib/notifications";
@@ -22,7 +22,7 @@ function conversationKey(left: string, right: string) {
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
+    const session = await requireAuthenticated(request);
     if (!session?.user) throw new ApiError("Sign in to request this gig.", 401);
 
     const body = gigRequestSchema.parse(await request.json());

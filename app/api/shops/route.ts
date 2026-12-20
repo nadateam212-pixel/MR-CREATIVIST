@@ -10,7 +10,8 @@ export async function GET(request: Request) {
     await requireMongo();
     const { limit, skip, q } = parsePagination(request);
     const { searchParams } = new URL(request.url);
-    const includeDrafts = searchParams.get("all") === "1";
+    const mine = searchParams.get("mine") === "1";
+    const includeDrafts = searchParams.get("all") === "1" || mine;
     let session: Awaited<ReturnType<typeof requireRole>> | null = null;
 
     if (includeDrafts) {
@@ -18,7 +19,7 @@ export async function GET(request: Request) {
     }
 
     const filter: Record<string, unknown> = { status: { $ne: "archived" } };
-    if (includeDrafts && session?.user.role !== "admin") {
+    if (includeDrafts && (mine || session?.user.role !== "admin")) {
       filter.ownerId = session?.user.id;
     }
 

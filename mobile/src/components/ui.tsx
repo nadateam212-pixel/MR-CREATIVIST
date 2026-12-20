@@ -1,7 +1,10 @@
-import type { ReactNode } from "react";
+import { Children, isValidElement, useState, useEffect, useRef, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  AccessibilityInfo,
+  Animated,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -15,126 +18,157 @@ import {
   type TextInputProps,
   type ViewStyle
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
-import { colors, spacing } from "../theme";
+import { vars } from "nativewind";
+import { NativePageMenu } from "./page-menu";
+import { API_URL } from "../api/client";
+import { paletteVariables, usePalette } from "../theme";
 
-export function Screen({ children, scroll = true, refreshControl, contentStyle }: {
+const screenBody = "w-full max-w-[760px] self-center px-4 pt-5 gap-5";
+const cardBase = "rounded-[23px] border border-mr-border bg-mr-surface p-4 gap-3";
+const pressedStyle: ViewStyle = { opacity: 0.85, transform: [{ scale: 0.99 }] };
+
+function classes(...values: Array<string | false | null | undefined>) {
+  return values.filter(Boolean).join(" ");
+}
+
+export function Screen({ children, scroll = true, refreshControl, contentStyle, contentClassName, footer, followContent = false }: {
   children: ReactNode;
   scroll?: boolean;
   refreshControl?: ScrollViewProps["refreshControl"];
   contentStyle?: StyleProp<ViewStyle>;
+  contentClassName?: string;
+  footer?: ReactNode;
+  followContent?: boolean;
 }) {
-  const content = scroll ? (
-    <ScrollView
-      keyboardShouldPersistTaps="handled"
-      refreshControl={refreshControl}
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={[styles.screenContent, contentStyle]}
-    >
-      {children}
-    </ScrollView>
-  ) : (
-    <View style={[styles.screenContent, styles.flex, contentStyle]}>{children}</View>
-  );
-
+  const palette = usePalette();
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ScrollView>(null);
+  const opacity = useRef(new Animated.Value(1)).current;
+  const offset = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduced) => {
+      if (!active || reduced) return;
+      opacity.setValue(0.85); offset.setValue(9);
+      Animated.parallel([
+        Animated.timing(opacity, { toValue: 1, duration: 230, useNativeDriver: Platform.OS !== "web" }),
+        Animated.timing(offset, { toValue: 0, duration: 250, useNativeDriver: Platform.OS !== "web" })
+      ]).start();
+    }).catch(() => undefined);
+    return () => { active = false; opacity.stopAnimation(); offset.stopAnimation(); };
+  }, [opacity, offset]);
+  const items = Children.toArray(children);
+  const header = isValidElement(items[0]) && items[0].type === AppHeader ? items.shift() : null;
   return (
-    <SafeAreaView edges={["top"]} style={styles.safe}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        {content}
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+    <View className="flex-1 bg-mr-background" style={vars(paletteVariables(palette))}>
+      <SafeAreaView edges={["top"]} style={styles.flex}>
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          {header}
+          <Animated.View style={{ flex: 1, opacity, transform: [{ translateY: offset }] }}>
+          {scroll ? (
+            <ScrollView
+              ref={scrollRef}
+              onContentSizeChange={followContent ? () => scrollRef.current?.scrollToEnd({ animated: true }) : undefined}
+              keyboardShouldPersistTaps="handled"
+              refreshControl={refreshControl}
+              showsVerticalScrollIndicator={false}
+              contentContainerClassName={classes(screenBody, contentClassName)}
+              contentContainerStyle={[{ paddingBottom: Math.max(24, insets.bottom + 12) }, contentStyle]}
+            >
+              {items}
+            </ScrollView>
+          ) : (
+            <View className={classes(screenBody, "flex-1", contentClassName)} style={[{ paddingBottom: insets.bottom }, contentStyle]}>{items}</View>
+          )}
+          </Animated.View>
+          {footer ? <View className="border-t border-mr-border bg-mr-surface px-4 pt-3" style={{ paddingBottom: Math.max(insets.bottom, 12) }}><View className="w-full max-w-[760px] self-center">{footer}</View></View> : null}
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </View>
   );
 }
 
-export function AppHeader({ title, subtitle, onBack, onSearch, right }: {
+export function AppHeader({ title, onBack, onSearch, right }: {
   title: string;
   subtitle?: string;
   onBack?: () => void;
   onSearch?: () => void;
   right?: ReactNode;
 }) {
+  const palette = usePalette();
   return (
-    <View style={styles.header}>
-      <View style={styles.headerRow}>
-        {onBack ? (
-          <IconButton icon="arrow-left" label="Go back" onPress={onBack} />
-        ) : (
-          <View style={styles.brandMark}>
-            <Image source={require("../../assets/icon.png")} style={styles.brandImage} contentFit="cover" accessibilityLabel="MR Creativist" />
-          </View>
-        )}
-        <View style={styles.headerCopy}>
-          <Text accessibilityRole="header" numberOfLines={1} style={styles.headerTitle}>{title}</Text>
-          {subtitle ? <Text numberOfLines={1} style={styles.headerSubtitle}>{subtitle}</Text> : null}
+    <View className="z-10 border-b border-mr-border bg-mr-surface px-3 py-2">
+      <View className="relative mx-auto h-12 w-full max-w-[760px] flex-row items-center justify-between">
+        <View className="z-10 flex-row items-center gap-1">
+          <NativePageMenu />
+          {onBack ? <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} className="h-9 w-9 items-center justify-center"><MaterialCommunityIcons name="arrow-left" color={palette.ink} size={22} /></Pressable> : null}
         </View>
-        {right ?? (onSearch ? <IconButton icon="magnify" label="Search" onPress={onSearch} /> : null)}
+        <View pointerEvents="none" className="absolute inset-y-0 left-[94px] right-[94px] items-center justify-center">
+          <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit className="text-center text-[17px] font-extrabold text-mr-ink">{title}</Text>
+        </View>
+        <View className="z-10 flex-row items-center">{right ?? (onSearch ? <IconButton icon="magnify" label="Search" onPress={onSearch} /> : null)}</View>
       </View>
     </View>
   );
 }
 
-export function Card({ children, style, onPress, label }: {
+export function Card({ children, style, className, onPress, label }: {
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
+  className?: string;
   onPress?: () => void;
   label?: string;
 }) {
+  const layout = classes(cardBase, className);
   if (onPress) {
     return (
       <Pressable
+        className={layout}
         accessibilityRole="button"
         accessibilityLabel={label}
-        onPress={() => {
-          void Haptics.selectionAsync();
-          onPress();
-        }}
-        style={({ pressed }) => [styles.card, style, pressed && styles.pressed]}
+        onPress={() => { void Haptics.selectionAsync().catch(() => undefined); onPress(); }}
+        style={({ pressed }) => [style, pressed && pressedStyle]}
       >
         {children}
       </Pressable>
     );
   }
-  return <View style={[styles.card, style]}>{children}</View>;
+  return <View className={layout} style={style}>{children}</View>;
 }
+
+const buttonTone = {
+  primary: "bg-mr-primary",
+  secondary: "bg-mr-navy",
+  ghost: "border border-mr-border bg-mr-surfaceSoft",
+  danger: "bg-mr-danger"
+};
 
 export function Button({ title, onPress, icon, tone = "primary", disabled = false, loading = false, compact = false }: {
   title: string;
   onPress: () => void;
   icon?: keyof typeof MaterialCommunityIcons.glyphMap;
-  tone?: "primary" | "secondary" | "ghost" | "danger";
+  tone?: keyof typeof buttonTone;
   disabled?: boolean;
   loading?: boolean;
   compact?: boolean;
 }) {
-  const ghost = tone === "ghost";
+  const palette = usePalette();
+  const color = tone === "ghost" ? palette.primary : "white";
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled, busy: loading }}
-      onPress={() => {
-        void Haptics.selectionAsync();
-        onPress();
-      }}
       disabled={disabled || loading}
-      style={({ pressed }) => [
-        styles.button,
-        compact && styles.buttonCompact,
-        tone === "secondary" && styles.buttonSecondary,
-        ghost && styles.buttonGhost,
-        tone === "danger" && styles.buttonDanger,
-        (disabled || loading) && styles.disabled,
-        pressed && styles.pressed
-      ]}
+      onPress={() => { void Haptics.selectionAsync().catch(() => undefined); onPress(); }}
+      className={classes("min-h-[48px] flex-row items-center justify-center gap-2 rounded-control px-4 py-3", buttonTone[tone], compact && "self-start min-h-11 px-3", (disabled || loading) && "opacity-50")}
+      style={({ pressed }) => pressed && pressedStyle}
     >
-      {loading ? (
-        <ActivityIndicator color={ghost ? colors.primary : "white"} />
-      ) : icon ? (
-        <MaterialCommunityIcons name={icon} size={18} color={ghost ? colors.primary : "white"} />
-      ) : null}
-      <Text style={[styles.buttonText, ghost && styles.buttonGhostText]}>{title}</Text>
+      {loading ? <ActivityIndicator color={color} /> : icon ? <MaterialCommunityIcons name={icon} size={18} color={color} /> : null}
+      <Text className={classes("shrink text-center text-sm font-bold", tone === "ghost" ? "text-mr-primary" : "text-white")}>{title}</Text>
     </Pressable>
   );
 }
@@ -145,15 +179,13 @@ export function IconButton({ icon, label, onPress, filled = false }: {
   onPress: () => void;
   filled?: boolean;
 }) {
+  const palette = usePalette();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={8}
-      onPress={onPress}
-      style={({ pressed }) => [styles.iconButton, filled && styles.iconButtonFilled, pressed && styles.pressed]}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress}
+      className={classes("h-11 w-11 items-center justify-center rounded-full border", filled ? "border-mr-primary bg-mr-primary" : "border-mr-border bg-mr-surface")}
+      style={({ pressed }) => pressed && pressedStyle}
     >
-      <MaterialCommunityIcons name={icon} size={21} color={filled ? "white" : colors.navy} />
+      <MaterialCommunityIcons name={icon} size={21} color={filled ? "white" : palette.ink} />
     </Pressable>
   );
 }
@@ -164,134 +196,117 @@ export function SearchBar({ value, onChangeText, placeholder = "Search...", auto
   placeholder?: string;
   autoFocus?: boolean;
 }) {
+  const palette = usePalette();
   return (
-    <View style={styles.searchBar}>
-      <MaterialCommunityIcons name="magnify" size={20} color={colors.muted} />
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={colors.muted}
-        autoFocus={autoFocus}
-        returnKeyType="search"
-        style={styles.searchInput}
-        accessibilityLabel={placeholder}
-      />
-      {value ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => onChangeText("")} hitSlop={8}>
-          <MaterialCommunityIcons name="close-circle" size={19} color="#A9B2C4" />
-        </Pressable>
-      ) : null}
+    <View className="min-h-[52px] flex-row items-center gap-3 rounded-[18px] border border-mr-border bg-mr-surfaceSoft px-4">
+      <MaterialCommunityIcons name="magnify" size={21} color={palette.muted} />
+      <TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor={palette.muted} autoFocus={autoFocus}
+        returnKeyType="search" className="min-h-[46px] flex-1 py-0 text-[15px] text-mr-text" accessibilityLabel={placeholder} />
+      {value ? <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => onChangeText("")} hitSlop={8}>
+        <MaterialCommunityIcons name="close-circle" size={19} color={palette.muted} />
+      </Pressable> : null}
     </View>
   );
 }
 
 export function Chip({ label, selected = false, onPress }: { label: string; selected?: boolean; onPress?: () => void }) {
   return (
-    <Pressable
-      accessibilityRole={onPress ? "button" : "text"}
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      disabled={!onPress}
-      style={[styles.chip, selected && styles.chipSelected]}
-    >
-      <Text numberOfLines={1} style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+    <Pressable accessibilityRole={onPress ? "button" : "text"} accessibilityState={{ selected }} onPress={onPress} disabled={!onPress}
+      className={classes("min-h-11 max-w-[200px] justify-center rounded-full border px-4", selected ? "bg-mr-primary border-mr-primary" : "bg-mr-surface border-mr-border")}>
+      <Text numberOfLines={1} className={classes("text-xs font-bold", selected ? "text-white" : "text-mr-text")}>{label}</Text>
     </Pressable>
   );
 }
 
 export function SectionHeader({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
   return (
-    <View style={styles.sectionHeader}>
-      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
-      {action && onAction ? <Pressable onPress={onAction} hitSlop={8}><Text style={styles.sectionAction}>{action}</Text></Pressable> : null}
+    <View className="mt-1 flex-row items-center justify-between gap-3">
+      <Text accessibilityRole="header" className="flex-shrink text-[22px] font-black tracking-tight text-mr-ink">{title}</Text>
+      {action && onAction ? <Pressable accessibilityRole="button" onPress={onAction} hitSlop={8} className="min-h-11 justify-center"><Text className="text-sm font-bold text-mr-primary">{action}</Text></Pressable> : null}
     </View>
   );
 }
 
-export function Field({ label, error, multiline, ...props }: TextInputProps & { label: string; error?: string }) {
+export function Field({ label, error, multiline, className, ...props }: TextInputProps & { label: string; error?: string }) {
+  const palette = usePalette();
   return (
-    <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
+    <View className="gap-2">
+      <Text className="text-sm font-bold text-mr-ink">{label}</Text>
       <TextInput
-        placeholderTextColor={colors.muted}
-        style={[styles.input, multiline && styles.textarea, error && styles.inputError]}
+        placeholderTextColor={palette.muted}
+        className={classes("min-h-[50px] rounded-[17px] border bg-mr-surfaceSoft px-4 text-base text-mr-text", error ? "border-mr-danger" : "border-mr-border", multiline && "min-h-[116px] pt-3", className)}
         multiline={multiline}
+        textAlignVertical={multiline ? "top" : "center"}
         accessibilityLabel={label}
         {...props}
       />
-      {error ? <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text> : null}
+      {error ? <Text accessibilityRole="alert" className="text-xs font-semibold text-mr-danger">{error}</Text> : null}
     </View>
   );
 }
 
 export function StateView({ loading, error, empty, onRetry }: { loading?: boolean; error?: string | null; empty?: string; onRetry?: () => void }) {
-  if (loading) return <View style={styles.state}><ActivityIndicator color={colors.primary} size="large" /><Text style={styles.muted}>Loading…</Text></View>;
-  if (error) return <View style={styles.state}><MaterialCommunityIcons name="cloud-alert-outline" size={36} color={colors.danger} /><Text style={styles.stateTitle}>Couldn’t load this</Text><Text style={styles.muted}>{error}</Text>{onRetry ? <Button title="Try again" onPress={onRetry} compact /> : null}</View>;
-  return <View style={styles.state}><MaterialCommunityIcons name="magnify" size={34} color={colors.muted} /><Text style={styles.stateTitle}>{empty ?? "Nothing here yet"}</Text></View>;
+  const palette = usePalette();
+  if (loading) return (
+    <View accessibilityLabel="Loading" className="gap-3 rounded-card border border-mr-border bg-mr-surface p-5">
+      {[0, 1, 2].map((item) => <View key={item} className="flex-row items-center gap-3"><View className="h-12 w-12 rounded-control bg-mr-surfaceSoft" /><View className="flex-1 gap-2"><View className="h-3 w-3/4 rounded-full bg-mr-surfaceSoft" /><View className="h-3 w-1/2 rounded-full bg-mr-surfaceSoft" /></View></View>)}
+      <ActivityIndicator color={palette.primary} />
+    </View>
+  );
+  return (
+    <View className="min-h-[156px] items-center justify-center gap-3 rounded-card border border-mr-border bg-mr-surface p-5">
+      <View className="h-14 w-14 items-center justify-center rounded-full bg-mr-surfaceSoft">
+        <MaterialCommunityIcons name={error ? "cloud-alert-outline" : "magnify"} size={28} color={error ? palette.danger : palette.muted} />
+      </View>
+      <Text className="text-center text-base font-extrabold text-mr-ink">{error ? "Couldn't load this" : empty ?? "Nothing here yet"}</Text>
+      {error ? <Text className="text-center leading-5 text-mr-muted">{error}</Text> : null}
+      {error && onRetry ? <Button title="Try again" onPress={onRetry} compact /> : null}
+    </View>
+  );
 }
 
 export function RemoteImage({ uri, style, accessibilityLabel }: { uri?: string; style?: StyleProp<ImageStyle>; accessibilityLabel: string }) {
-  if (!uri) return <View style={[styles.imageFallback, style]}><MaterialCommunityIcons name="image-outline" size={28} color={colors.primary} /></View>;
-  return <Image source={{ uri }} style={style} contentFit="cover" transition={180} accessibilityLabel={accessibilityLabel} />;
+  const palette = usePalette();
+  const [failedUri, setFailedUri] = useState<string | undefined>();
+  if (!uri || uri === failedUri) return (
+    <View className="items-center justify-center bg-mr-surfaceSoft" style={style}>
+      <MaterialCommunityIcons name="image-outline" size={28} color={palette.muted} />
+    </View>
+  );
+  const source = uri.startsWith("/") ? API_URL + uri : uri;
+  return <Image source={{ uri: source }} cachePolicy="memory-disk" style={style} contentFit="cover" transition={180}
+    accessibilityLabel={accessibilityLabel} onError={() => setFailedUri(uri)} />;
 }
 
 export function Metric({ label, value, icon }: { label: string; value: string; icon: keyof typeof MaterialCommunityIcons.glyphMap }) {
+  const palette = usePalette();
   return (
-    <Card style={styles.metric}>
-      <View style={styles.metricIcon}><MaterialCommunityIcons name={icon} size={18} color={colors.primary} /></View>
-      <Text style={styles.metricValue}>{value}</Text>
-      <Text numberOfLines={1} style={styles.mutedSmall}>{label}</Text>
+    <Card className="min-w-[120px] flex-1 gap-2 p-3">
+      <View className="h-9 w-9 items-center justify-center rounded-control bg-mr-surfaceSoft"><MaterialCommunityIcons name={icon} size={20} color={palette.primary} /></View>
+      <Text className="text-[23px] font-extrabold tracking-tight text-mr-ink">{value}</Text>
+      <Text className="text-xs font-semibold text-mr-muted">{label}</Text>
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  safe: { flex: 1, backgroundColor: colors.background },
-  screenContent: { padding: spacing.md, paddingBottom: 34, gap: spacing.md },
-  header: { marginHorizontal: -spacing.md, marginTop: -spacing.md, paddingHorizontal: spacing.md, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  headerRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  headerCopy: { flex: 1 },
-  headerTitle: { color: colors.navy, fontWeight: "900", fontSize: 18, letterSpacing: -0.25 },
-  headerSubtitle: { color: colors.muted, fontSize: 11, marginTop: 1, fontWeight: "600" },
-  brandMark: { width: 42, height: 42, borderRadius: 13, overflow: "hidden", backgroundColor: colors.primary },
-  brandImage: { width: "100%", height: "100%" },
-  card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: spacing.md, gap: spacing.sm, shadowColor: "#10285F", shadowOpacity: 0.055, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 2 },
-  pressed: { opacity: 0.82, transform: [{ scale: 0.992 }] },
-  button: { minHeight: 48, borderRadius: 14, paddingHorizontal: 16, flexDirection: "row", gap: 7, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary },
-  buttonCompact: { alignSelf: "flex-start", minHeight: 42, paddingHorizontal: 14 },
-  buttonSecondary: { backgroundColor: colors.navy },
-  buttonGhost: { backgroundColor: colors.surfaceSoft, borderWidth: 1, borderColor: "#D6E3FF" },
-  buttonDanger: { backgroundColor: colors.danger },
-  buttonText: { color: "white", fontWeight: "800", fontSize: 14 },
-  buttonGhostText: { color: colors.primary },
-  disabled: { opacity: 0.5 },
-  iconButton: { width: 42, height: 42, borderRadius: 13, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
-  iconButtonFilled: { backgroundColor: colors.primary, borderColor: colors.primary },
-  searchBar: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  searchInput: { flex: 1, minHeight: 46, color: colors.text, fontSize: 15, paddingVertical: 0 },
-  chip: { minHeight: 36, maxWidth: 180, paddingHorizontal: 13, borderRadius: 18, borderWidth: 1, borderColor: colors.border, justifyContent: "center", backgroundColor: colors.surface },
-  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { color: colors.text, fontWeight: "700", fontSize: 12 },
-  chipTextSelected: { color: "white" },
-  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 2 },
-  sectionTitle: { color: colors.navy, fontWeight: "900", fontSize: 18, letterSpacing: -0.2 },
-  sectionAction: { color: colors.primary, fontWeight: "800", fontSize: 13 },
-  field: { gap: 6 },
-  fieldLabel: { color: colors.navy, fontWeight: "800", fontSize: 13 },
-  input: { minHeight: 50, borderRadius: 13, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, color: colors.text, paddingHorizontal: 14, fontSize: 16 },
-  textarea: { minHeight: 116, paddingTop: 14, textAlignVertical: "top" },
-  inputError: { borderColor: colors.danger },
-  errorText: { color: colors.danger, fontSize: 12, fontWeight: "600" },
-  state: { minHeight: 156, alignItems: "center", justifyContent: "center", gap: 9, padding: spacing.lg },
-  stateTitle: { color: colors.text, fontSize: 16, fontWeight: "800", textAlign: "center" },
-  muted: { color: colors.muted, textAlign: "center", lineHeight: 19 },
-  mutedSmall: { color: colors.muted, fontSize: 11, fontWeight: "600" },
-  imageFallback: { backgroundColor: colors.surfaceSoft, alignItems: "center", justifyContent: "center" },
-  metric: { flex: 1, minWidth: 92, padding: 12, gap: 5 },
-  metricIcon: { width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSoft },
-  metricValue: { color: colors.navy, fontWeight: "900", fontSize: 21 }
+  brandImage: { width: "100%", height: "100%" }
 });
 
-export const uiStyles = styles;
+export function FeedbackDialog({ visible, tone = "info", title, message, primaryLabel, onPrimary, onClose, secondaryLabel }: {
+  visible: boolean; tone?: "success" | "error" | "info"; title: string; message?: string; primaryLabel: string; onPrimary: () => void; onClose: () => void; secondaryLabel?: string;
+}) {
+  const palette = usePalette();
+  const color = tone === "success" ? palette.success : tone === "error" ? palette.danger : palette.primary;
+  return <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
+    <View className="flex-1 items-center justify-center px-6" style={[vars(paletteVariables(palette)), { backgroundColor: "rgba(7,17,31,0.55)" }]}>
+      <View className="w-full max-w-[400px] rounded-[28px] bg-mr-surface p-6 items-center gap-4">
+        <View className="h-20 w-20 rounded-full items-center justify-center" style={{ backgroundColor: color }}><MaterialCommunityIcons name={tone === "success" ? "check" : tone === "error" ? "close" : "shield-check-outline"} color="white" size={42} /></View>
+        <Text className="text-2xl text-center text-mr-ink font-black">{title}</Text>
+        {message ? <Text className="text-sm text-center leading-5 text-mr-muted">{message}</Text> : null}
+        <View className="w-full gap-2"><Button title={primaryLabel} onPress={onPrimary} />{secondaryLabel ? <Button title={secondaryLabel} tone="ghost" onPress={onClose} /> : null}</View>
+      </View>
+    </View>
+  </Modal>;
+}

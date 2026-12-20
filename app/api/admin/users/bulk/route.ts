@@ -1,6 +1,6 @@
 import { isValidObjectId } from "@/lib/sql-model";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { requireAuthenticated } from "@/lib/mongo-api";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import connectMongoDB from "@/lib/mongodb";
 import User from "@/models/User";
@@ -14,7 +14,7 @@ const requestSchema = z.object({
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
+    const session = await requireAuthenticated(request);
     if (!session?.user) throw new ApiError("Unauthorized.", 401);
     if (session.user.role !== "admin") throw new ApiError("Admin access required.", 403);
 

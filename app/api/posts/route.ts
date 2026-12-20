@@ -19,8 +19,11 @@ export async function GET(request: Request) {
       ? { deletedAt: { $exists: false } }
       : { published: true, deletedAt: { $exists: false } };
 
+    const category = searchParams.get("category");
+    if (category) filter.categorySlug = category;
+
     if (q) {
-      const term = new RegExp(q, "i");
+      const term = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
       filter.$or = [{ title: term }, { excerpt: term }, { content: term }, { categoryName: term }];
     }
 

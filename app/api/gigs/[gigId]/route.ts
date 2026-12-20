@@ -25,7 +25,7 @@ export async function GET(_: Request, context: { params: Promise<{ gigId: string
 export async function PUT(request: Request, context: { params: Promise<{ gigId: string }> }) {
   try {
     await requireMongo();
-    const session = await requireAuthenticated();
+    const session = await requireAuthenticated(request);
     if (session.user.accountStatus === "suspended") return jsonOk({ error: "Account is suspended." }, 403);
     const { gigId } = await context.params;
     const existing = await Gig.findOne(mongoIdOrSlug(gigId));
@@ -62,7 +62,7 @@ export async function PUT(request: Request, context: { params: Promise<{ gigId: 
 export async function DELETE(request: Request, context: { params: Promise<{ gigId: string }> }) {
   try {
     await requireMongo();
-    const session = await requireAuthenticated();
+    const session = await requireAuthenticated(request);
     if (session.user.accountStatus === "suspended") return jsonOk({ error: "Account is suspended." }, 403);
     const { gigId } = await context.params;
     const existing = await Gig.findOne(mongoIdOrSlug(gigId));

@@ -1,5 +1,6 @@
 import { isValidObjectId } from "@/lib/sql-model";
 import { auth } from "@/auth";
+import { mobileUserFromRequest } from "@/lib/mobile-auth";
 import connectMongoDB from "@/lib/mongodb";
 import CertificateCredential from "@/models/CertificateCredential";
 import Course from "@/models/Course";
@@ -10,8 +11,9 @@ function certificateCode(courseSlug: string) {
   return `MRC-${stem}-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`;
 }
 
-async function requireAdmin() {
-  const session = await auth();
+async function requireAdmin(request: Request) {
+  const mobileUser = request.headers.has("authorization") ? await mobileUserFromRequest(request) : null;
+  const session = request.headers.has("authorization") ? (mobileUser ? { user: mobileUser } : null) : await auth();
   if (!session?.user) return Response.json({ error: "Authentication required." }, { status: 401 });
   if (session.user.role !== "admin") return Response.json({ error: "Admin access required." }, { status: 403 });
   return null;
@@ -28,7 +30,7 @@ async function uniqueCertificateCode(courseSlug: string) {
 }
 
 export async function POST(request: Request) {
-  const denied = await requireAdmin();
+  const denied = await requireAdmin(request);
   if (denied) return denied;
 
   try {
@@ -76,7 +78,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const denied = await requireAdmin();
+  const denied = await requireAdmin(request);
   if (denied) return denied;
 
   try {

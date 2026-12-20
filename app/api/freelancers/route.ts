@@ -10,6 +10,10 @@ export async function GET(request: Request) {
     const { limit, skip, q } = parsePagination(request);
     const filter: Record<string, unknown> = { status: { $ne: "archived" } };
 
+    if (new URL(request.url).searchParams.get("mine") === "1") {
+      const session = await requireRole(request, ["admin", "freelancer"]);
+      filter.userId = session.user.id;
+    }
     if (q) {
       const term = new RegExp(q, "i");
       filter.$or = [{ name: term }, { role: term }, { specialty: term }, { location: term }, { skills: term }];

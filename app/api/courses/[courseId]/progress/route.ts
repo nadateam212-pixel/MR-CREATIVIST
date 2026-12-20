@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { auth } from "@/auth";
+import { requireMobileUser } from "@/lib/mobile-auth";
 import Course from "@/models/Course";
 import Enrollment from "@/models/Enrollment";
 import LearningProgress from "@/models/LearningProgress";
@@ -70,7 +71,7 @@ export async function GET(
 ) {
   try {
     await requireMongo();
-    const session = await auth();
+    const session = request.headers.has("authorization") ? { user: await requireMobileUser(request) } : await auth();
     const { courseId } = await params;
     const course = await Course.findOne(mongoIdOrSlug(courseId)).lean();
 
@@ -140,7 +141,7 @@ export async function POST(
 ) {
   try {
     await requireMongo();
-    const session = await auth();
+    const session = request.headers.has("authorization") ? { user: await requireMobileUser(request) } : await auth();
     const { courseId } = await params;
     const body = progressSchema.parse(await readJson(request));
     const learnerEmail = session?.user?.email ?? body.learnerEmail;

@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Default values are the established MR Creativist light palette.
+   Screen.tsx applies the selected appearance variables at each native screen. */
+@layer base {
+  :root {
+    --mr-primary: #155EEF;
+    --mr-secondary: #2D7FF9;
+    --mr-highlight: #4CC9FF;
+    --mr-navy: #071A52;
+    --mr-ink: #071A52;
+    --mr-background: #F6F8FC;
+    --mr-surface: #FFFFFF;
+    --mr-surface-soft: #F0F5FF;
+    --mr-text: #111B36;
+    --mr-muted: #69738A;
+    --mr-border: #E4EAF3;
+    --mr-success: #18A66A;
+    --mr-warning: #F5A623;
+    --mr-danger: #E5484D;
+    --mr-purple: #7857F6;
+    --mr-cyan: #13B8D3;
+    --mr-orange: #FF9D2E;
+    --mr-pink: #F65A8B;
+  }
+}

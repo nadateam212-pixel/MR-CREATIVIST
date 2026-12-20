@@ -2,18 +2,18 @@
   "expo": {
     "name": "MR Creativist",
     "slug": "mr-creativist",
-    "version": "1.0.1",
+    "version": "1.0.3",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "scheme": "mrcreativist",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "ca.mrcreativist.app"
     },
     "android": {
       "package": "ca.mrcreativist.app",
-      "versionCode": 2,
+      "versionCode": 4,
       "adaptiveIcon": {
         "backgroundColor": "#F5F7FB",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -23,6 +23,7 @@
       "predictiveBackGestureEnabled": true
     },
     "web": {
+      "bundler": "metro",
       "favicon": "./assets/favicon.png"
     },
     "plugins": [

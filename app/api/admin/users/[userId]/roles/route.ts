@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { auth } from "@/auth";
+import { requireAuthenticated } from "@/lib/mongo-api";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import { normalizeRoles } from "@/lib/account-roles";
 import connectMongoDB from "@/lib/mongodb";
@@ -13,8 +13,8 @@ const updateSchema = z.object({
   isVerified: z.boolean().optional()
 });
 
-async function requireAdmin() {
-  const session = await auth();
+async function requireAdmin(request: Request) {
+  const session = await requireAuthenticated(request);
   if (!session?.user) throw new ApiError("Unauthorized.", 401);
   if (session.user.role !== "admin") throw new ApiError("Admin access required.", 403);
   return session;
@@ -22,7 +22,7 @@ async function requireAdmin() {
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ userId: string }> }) {
   try {
-    await requireAdmin();
+    await requireAdmin(request);
     const { userId } = await params;
     const body = updateSchema.parse(await request.json());
 

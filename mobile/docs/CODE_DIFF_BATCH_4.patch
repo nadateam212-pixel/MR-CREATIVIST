@@ -1,0 +1,272 @@
+--- /dev/null
++++ b/app/api/mobile/security/route.ts
+@@ -0,0 +1,36 @@
++import { createHash } from "node:crypto";
++import { z } from "zod";
++import MobileSession from "@/models/MobileSession";
++import { requireMobileUser } from "@/lib/mobile-auth";
++import { jsonError, jsonOk, readJson, requireMongo } from "@/lib/mongo-api";
++import { envBoolean } from "@/lib/env";
++
++function accessHash(request: Request) {
++  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim() ?? "";
++  return createHash("sha256").update(token).digest("hex");
++}
++
++export async function GET(request: Request) {
++  try {
++    await requireMongo();
++    const user = await requireMobileUser(request);
++    const hash = accessHash(request);
++    const now = Date.now();
++    const sessions = await MobileSession.find({ userId: user.id }).select("accessTokenHash deviceLabel lastUsedAt refreshExpiresAt revokedAt").sort({ lastUsedAt: -1 }).limit(100).lean();
++    return jsonOk({ emailOtpRequired: user.role !== "admin" && envBoolean("AUTH_REQUIRE_LOGIN_OTP", true), items: sessions.filter((session) => !session.revokedAt && new Date(String(session.refreshExpiresAt)).getTime() > now).map((session) => ({
++      id: String(session._id), deviceLabel: session.deviceLabel, lastUsedAt: session.lastUsedAt, current: session.accessTokenHash === hash
++    })) });
++  } catch (error) { return jsonError(error); }
++}
++export async function DELETE(request: Request) {
++  try {
++    await requireMongo();
++    const user = await requireMobileUser(request);
++    const { id } = z.object({ id: z.string().min(1) }).parse(await readJson(request));
++    const session = await MobileSession.findOne({ _id: id, userId: user.id }).lean();
++    if (!session) return jsonOk({ error: "Session not found." }, 404);
++    if (session.accessTokenHash === accessHash(request)) return jsonOk({ error: "Use sign out for this device." }, 422);
++    await MobileSession.updateOne({ _id: id, userId: user.id }, { $set: { revokedAt: new Date() } });
++    return jsonOk({ ok: true });
++  } catch (error) { return jsonError(error); }
++}
+--- a/mobile/docs/API_INTEGRATION_MATRIX.md
++++ b/mobile/docs/API_INTEGRATION_MATRIX.md
+@@ -175,3 +175,4 @@
+ | /api/admin/users/bulk | POST | Admin bearer or web session, protected account safeguards |
+ | /api/mobile/dashboard | GET | Bearer, creator-owned publication counts |
+ | /api/ai-tools/text | POST | Existing support assistant provider |
++| /api/mobile/security | GET, DELETE | Authenticated, own active session metadata and device revocation |
+--- a/mobile/docs/NATIVE_FEATURES.md
++++ b/mobile/docs/NATIVE_FEATURES.md
+@@ -7,3 +7,5 @@
+ Native image viewer, session expiry handling, foreground query refresh and authenticated course ratings were also added.
+ 
+ Three full-height onboarding pages, a dedicated OTP verification screen, locally persisted cart, and payment status refresh were added. All website paths resolve to native screen candidates. Existing provider callbacks remain authoritative for payment completion.
++
++The native security settings expose active mobile devices, current email-code policy, password recovery and account-scoped revocation of other devices. Session tokens and token hashes are excluded from responses.
+--- a/mobile/docs/NAVIGATION_MAP.md
++++ b/mobile/docs/NAVIGATION_MAP.md
+@@ -19,3 +19,5 @@
+ - Admin dashboard -> catalog lists, relevant editors, individual user roles, applications, certificates and finance.
+ - Public information directory -> About, Pricing, Careers, Help and policies. Categories -> paginated filtered listings.
+ - Profile -> account verification, download assets, referrals, order receipts and public profile.
++
++- Settings -> Security -> password recovery, email OTP policy and other active mobile sessions. Support -> AI assistant, messages and contact.
+--- a/mobile/docs/SCREEN_INVENTORY.md
++++ b/mobile/docs/SCREEN_INVENTORY.md
+@@ -38,7 +38,7 @@
+ | Login | `/login` | Guest | Auth | /api/auth/login/start | Implemented (source; verification pending) |
+ | Register | `/register` | Guest | Auth | /api/auth/register | Implemented (source; verification pending) |
+ | Reset Password / [Token] | `/reset-password/[token]` | Guest | ResetPassword | /api/mobile/auth/reset | Implemented (source; verification pending) |
+-| Two Factor | `/two-factor` | Guest | VerifyOtp (login) | /api/mobile/auth/login; /api/mobile/auth/verify | Partial (email OTP; dedicated 2FA settings remain) |
++| Two Factor | `/two-factor` | Guest | VerifyOtp (login) | /api/mobile/auth/login; /api/mobile/auth/verify | Partial (email OTP and device security available; recovery codes and trusted-device policy remain) |
+ | Verify Email / [Token] | `/verify-email/[token]` | Guest | VerifyOtp | /api/mobile/auth/verify | Partial (email OTP; legacy token verification source unavailable) |
+ | Verify Otp | `/verify-otp` | Guest | VerifyOtp | /api/auth/verify | Implemented (source; verification pending) |
+ | Admin | `/admin` | Admin | AdminDashboard | /api/admin/[resource] | Implemented (source; verification pending) |
+@@ -65,7 +65,7 @@
+ | Dashboard / Quiz Results | `/dashboard/quiz-results` | Authenticated | Workspace (/dashboard/quiz-results) | /api/workspace | Implemented (source; verification pending) |
+ | Dashboard / Recommendations | `/dashboard/recommendations` | Authenticated | Workspace (/dashboard/recommendations) | /api/workspace | Implemented (source; verification pending) |
+ | Dashboard / Referrals | `/dashboard/referrals` | Authenticated | Referrals | /api/getbalance/, /api/gettransactionstatus/, /api/intouchpay/callback, /api/requestdeposit/, /api/requestpayment/, /api/wallet | Implemented (source; verification pending) |
+-| Dashboard / Security | `/dashboard/security` | Authenticated | Workspace (/dashboard/security) | /api/workspace | Implemented (source; verification pending) |
++| Dashboard / Security | `/dashboard/security` | Authenticated | Security | /api/mobile/security | Implemented (source; verification pending) |
+ | Dashboard / Subscriptions | `/dashboard/subscriptions` | Authenticated | Workspace (/dashboard/subscriptions) | /api/workspace | Implemented (source; verification pending) |
+ | Dashboard / Support | `/dashboard/support` | Authenticated | Workspace (/dashboard/support) | /api/workspace | Implemented (source; verification pending) |
+ | Dashboard / Wallet | `/dashboard/wallet` | Authenticated | Wallet | /api/exchange-rate, /api/getbalance/, /api/gettransactionstatus/, /api/intouchpay/callback, /api/requestdeposit/, /api/requestpayment/, /api/wallet | Implemented (source; verification pending) |
+--- a/mobile/docs/TEST_REPORT.md
++++ b/mobile/docs/TEST_REPORT.md
+@@ -1,15 +1,22 @@
+ # Test report
+ 
+-Mobile TypeScript check passed during development. Android and iOS Expo JS bundle exports passed during development; final verification results are updated below. Root Vitest suite previously passed (95 tests). New tests cover the mobile learning endpoint: session requirement, enrollment gating, redacted quiz content.
++## Verified in this implementation
+ 
+-The repository-wide TypeScript check includes existing unrelated copied projects (compact-nav-fix, nav-fix, persistent-pwa-nav and pwa-shell-fix) with unresolved imports. A separate actual-app check is being run. Device QA and final build checks are in progress.
++| Check | Result |
++|---|---|
++| Mobile TypeScript (npm run type-check) | Passed |
++| Actual Next.js application TypeScript (scoped config) | Passed |
++| ESLint, edited APIs and tests | Passed |
++| Tailwind CSS compiler | Passed |
++| Expo Android and iOS Hermes bundle export | Passed |
++| Android x86_64 debug APK with NativeWind, Reanimated and Worklets | Passed (77,903,997 bytes) |
++| Full Vitest suite | 28 test files, 112 tests passed |
++| Website route coverage | Every existing page file maps to a registered native route |
++| Session security tests | Metadata redaction, account ownership and current-session protection passed |
++| Git whitespace check | Passed |
+ 
+-No real production transactions, registrations, messages or destructive actions were performed. Full real-device, account, payment and role workflows must be exercised against a test backend before production readiness.
++The repository-wide TypeScript project includes unrelated copied projects (compact-nav-fix, nav-fix, persistent-pwa-nav and pwa-shell-fix) with unresolved imports. The scoped check covers the actual app, components, libraries, models and tests.
+ 
+-## Current verification
++The debug APK expects Metro for JavaScript during development; the final Android and iOS JavaScript bundles were exported independently. No emulator/device screenshot or interaction verification was possible because the Android emulator hypervisor driver is unavailable. iOS native build and runtime verification require macOS or an approved build device.
+ 
+-- Android debug APK (x86_64) compiled with NativeWind, Reanimated and Worklets. Build size 77,903,997 bytes. The debug binary loads JavaScript via Metro.
+-- Android/iOS Hermes bundle export succeeded after NativeWind installation. The latest application changes are being rechecked.
+-- Vitest passed 26 files and 107 tests. A route mapping regression verifies every website page file maps to a registered native screen and checks representative dynamic parameters.
+-- Device execution could not be verified because the Android emulator hypervisor driver is unavailable. iOS native execution requires macOS or a build device.
+-- Native payment and provider flows require isolated test-environment credentials and live integration testing. No live payment or destructive action was invoked.
++No production accounts, transactions, messages or destructive records were mutated during QA. Live backend deployment, provider test credentials, real-device onboarding fit, accessibility, full feature parity and store release validation remain outstanding.
+--- a/mobile/src/navigation/RootNavigator.tsx
++++ b/mobile/src/navigation/RootNavigator.tsx
+@@ -16,7 +16,7 @@
+ import { FreelancerStudioScreen, ContractsScreen, UploadsScreen, ConsultantStudioScreen, ConsultantEditorScreen, FreelancerEditorScreen, GigEditorScreen, JobsStudioScreen, JobEditorScreen } from "../screens/creator";
+ import { InformationScreen, InformationDirectoryScreen, RecoverPasswordScreen, ResetPasswordScreen, ContactScreen, CertificateVerifyScreen, SupportAgentScreen } from "../screens/information";
+ import { ShopsStudioScreen, ShopEditorScreen, CourseManageScreen } from "../screens/studio-management";
+-import { DownloadsScreen, ReferralsScreen, CertificatesWorkbenchScreen } from "../screens/account-tools";
++import { DownloadsScreen, ReferralsScreen, CertificatesWorkbenchScreen, SecurityScreen } from "../screens/account-tools";
+ import { PeopleScreen, PublicProfileScreen } from "../screens/people";
+ import { CartScreen, CourseCheckoutScreen, CheckoutScreen, OrderDetailScreen } from "../screens/commerce";
+ import { WorkspaceScreen, WorkspaceDirectoryScreen } from "../screens/records";
+@@ -68,7 +68,7 @@
+     <Stack.Screen name="Explore" component={ExploreHubScreen} /><Stack.Screen name="Search" component={GlobalSearchScreen} />
+     <Stack.Screen name="Courses" component={CoursesScreen} /><Stack.Screen name="CourseDetail" component={CourseDetailScreen} /><Stack.Screen name="CoursePreview" component={CoursePreviewScreen} /><Stack.Screen name="CourseCheckout" component={CourseCheckoutScreen} /><Stack.Screen name="CoursePlayer" component={CoursePlayerScreen} />
+     <Stack.Screen name="ShopsStudio" component={ShopsStudioScreen} /><Stack.Screen name="ShopEditor" component={ShopEditorScreen} /><Stack.Screen name="CourseManage" component={CourseManageScreen} />
+-    <Stack.Screen name="CertificatesWorkbench" component={CertificatesWorkbenchScreen} /><Stack.Screen name="SupportAgent" component={SupportAgentScreen} />
++    <Stack.Screen name="CertificatesWorkbench" component={CertificatesWorkbenchScreen} /><Stack.Screen name="Security" component={SecurityScreen} /><Stack.Screen name="SupportAgent" component={SupportAgentScreen} />
+     <Stack.Screen name="Downloads" component={DownloadsScreen} /><Stack.Screen name="Referrals" component={ReferralsScreen} />
+     <Stack.Screen name="People" component={PeopleScreen} /><Stack.Screen name="PublicProfile" component={PublicProfileScreen} />
+     <Stack.Screen name="Cart" component={CartScreen} /><Stack.Screen name="OrderDetail" component={OrderDetailScreen} />
+--- a/mobile/src/navigation/types.ts
++++ b/mobile/src/navigation/types.ts
+@@ -7,7 +7,7 @@
+   CoursePreview: { id: string }; CourseCheckout: { id: string }; CoursePlayer: { id: string; lesson?: number }; Marketplace: undefined; ProductDetail: { id: string };
+   Checkout: { id: string } | { items: { productId: string; quantity: number }[]; fromCart?: boolean }; Cart: undefined; OrderDetail: { id: string }; Jobs: undefined; JobDetail: { id: string }; Freelancers: undefined;
+   FreelancerProfile: { id: string }; People: { role: "seller" | "instructor" | "freelancer" | "consultant" }; PublicProfile: { id: string }; MediaViewer: { uri: string; title?: string }; Businesses: undefined; BusinessDetail: { id: string };
+-  AIStudio: undefined; Messages: undefined; Conversation: { userId: string; name?: string }; Notifications: undefined; AccountModes: undefined; RoleApplication: { role: string }; Downloads: undefined; CertificatesWorkbench: undefined; SupportAgent: undefined; Referrals: { earnings?: boolean } | undefined; ShopsStudio: undefined; ShopEditor: { id?: string }; CourseManage: { id: string; section: "students" | "analytics" | "quizzes" }; FreelancerStudio: undefined; Contracts: undefined; Uploads: undefined; CourseReviews: { id: string }; ConsultantStudio: undefined; ConsultantEditor: { id?: string }; FreelancerEditor: { id?: string } | undefined; GigEditor: { id?: string }; JobsStudio: undefined; JobEditor: { id?: string }; AccountHistory: { kind: "orders" | "enrollments" | "bookings" | "certificates" }; EditProfile: undefined; Welcome: undefined; Services: undefined; ServiceDetail: { id: string }; Articles: undefined; ArticleDetail: { id: string }; Gigs: undefined; GigDetail: { id: string }; Wallet: undefined; CreatorDashboard: undefined;
++  AIStudio: undefined; Messages: undefined; Conversation: { userId: string; name?: string }; Notifications: undefined; AccountModes: undefined; RoleApplication: { role: string }; Downloads: undefined; CertificatesWorkbench: undefined; SupportAgent: undefined; Security: undefined; Referrals: { earnings?: boolean } | undefined; ShopsStudio: undefined; ShopEditor: { id?: string }; CourseManage: { id: string; section: "students" | "analytics" | "quizzes" }; FreelancerStudio: undefined; Contracts: undefined; Uploads: undefined; CourseReviews: { id: string }; ConsultantStudio: undefined; ConsultantEditor: { id?: string }; FreelancerEditor: { id?: string } | undefined; GigEditor: { id?: string }; JobsStudio: undefined; JobEditor: { id?: string }; AccountHistory: { kind: "orders" | "enrollments" | "bookings" | "certificates" }; EditProfile: undefined; Welcome: undefined; Services: undefined; ServiceDetail: { id: string }; Articles: undefined; ArticleDetail: { id: string }; Gigs: undefined; GigDetail: { id: string }; Wallet: undefined; CreatorDashboard: undefined;
+   SellerStudio: undefined; InstructorStudio: undefined; AdminDashboard: undefined; AdminCatalog: { resource: "courses" | "products" | "freelancers" | "jobs" | "shops" | "consulting" | "blogs" | "instructors" | "applications" | "certificates" | "users" }; AdminUser: { id: string }; AdminFinance: { earnings?: boolean } | undefined; BlogEditor: { id?: string };
+   Workspace: { path: string }; WorkspaceDirectory: { role: string }; Information: { path: string }; InformationDirectory: undefined; Contact: undefined; CertificateVerify: { code?: string } | undefined; SupportSettings: undefined; RecoverPassword: undefined; ResetPassword: { token: string }; VerifyOtp: { email?: string; purpose?: "login" | "register" } | undefined; Auth: { mode?: "login" | "register"; referral?: string } | undefined;
+   ProductEditor: { id?: string }; CourseEditor: { id?: string };
+--- a/mobile/src/navigation/websiteRoutes.ts
++++ b/mobile/src/navigation/websiteRoutes.ts
+@@ -283,10 +283,7 @@
+     "name": "Referrals"
+   },
+   "/dashboard/security": {
+-    "name": "Workspace",
+-    "params": {
+-      "path": "/dashboard/security"
+-    }
++    "name": "Security"
+   },
+   "/dashboard/subscriptions": {
+     "name": "Workspace",
+@@ -1017,8 +1014,10 @@
+       return { ...direct, params: { ...direct.params, ...(referral ? { referral } : {}) } };
+     }
+     if (direct.name === "VerifyOtp") {
+-      const email = new URLSearchParams(query).get("email");
+-      return { ...direct, params: { ...direct.params, ...(email ? { email } : {}) } };
++      const params = new URLSearchParams(query);
++      const email = params.get("email");
++      const mode = params.get("mode") ?? params.get("purpose");
++      return { ...direct, params: { ...direct.params, ...(email ? { email } : {}), ...(mode === "login" || mode === "register" ? { purpose: mode } : {}) } };
+     }
+     return direct;
+   }
+--- a/mobile/src/screens/account-tools.tsx
++++ b/mobile/src/screens/account-tools.tsx
+@@ -1,5 +1,5 @@
+ import { useState } from "react";
+-import { Linking, Share, Text, View } from "react-native";
++import { Alert, Linking, Share, Text, View } from "react-native";
+ import { useNavigation } from "@react-navigation/native";
+ import type { NativeStackNavigationProp, NativeStackScreenProps } from "@react-navigation/native-stack";
+ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+@@ -88,3 +88,21 @@
+     </>}
+   </Screen>;
+ }
++
++export function SecurityScreen() {
++  const navigation = useNavigation<Nav>();
++  const user = useAuthStore((state) => state.user);
++  const client = useQueryClient();
++  const key = ["mobile-security", user?.id];
++  const result = useQuery({ queryKey: key, enabled: Boolean(user), queryFn: () => apiFetch<{ emailOtpRequired: boolean; items: { id: string; deviceLabel: string; lastUsedAt: string; current: boolean }[] }>("/api/mobile/security", {}, true) });
++  const revoke = useMutation({ mutationFn: (id: string) => apiFetch("/api/mobile/security", { method: "DELETE", body: JSON.stringify({ id }) }, true), onSuccess: () => { void client.invalidateQueries({ queryKey: key }); } });
++  return <Screen><AppHeader title="Security" subtitle="Sign-in, recovery and devices" onBack={navigation.goBack} />
++    {!user ? <Button title="Sign in" onPress={() => navigation.navigate("Auth", { mode: "login" })} /> : <>
++      <Card><SectionHeader title="Password and recovery" /><Text className="text-mr-muted">Send a secure recovery link to your account email.</Text><Button title="Reset password" tone="ghost" onPress={() => navigation.navigate("RecoverPassword")} /></Card>
++      <Card><SectionHeader title="Email verification" /><Text className="text-mr-muted">{result.data ? result.data.emailOtpRequired ? "Email one-time codes are required for mobile sign-in." : "Email one-time code requirement is currently disabled by platform policy." : "Checking account security policy?"}</Text></Card>
++      <SectionHeader title="Active mobile devices" />
++      {result.isLoading || result.error || !result.data?.items.length ? <StateView loading={result.isLoading} error={result.error?.message} empty="No active sessions." onRetry={() => void result.refetch()} /> : result.data.items.map((session) => <Card key={session.id}><View className="flex-row items-center justify-between gap-2"><Text className="flex-1 font-black text-mr-ink">{session.deviceLabel || "Mobile device"}</Text>{session.current ? <Chip label="This device" selected /> : null}</View><Text className="text-sm text-mr-muted">Last active {new Date(session.lastUsedAt).toLocaleString()}</Text>{!session.current ? <Button title="Sign out device" tone="danger" loading={revoke.isPending} onPress={() => Alert.alert("Sign out device", session.deviceLabel, [{ text: "Cancel", style: "cancel" }, { text: "Sign out", onPress: () => revoke.mutate(session.id) }])} /> : null}</Card>)}
++      {revoke.error ? <Text className="text-mr-danger">{revoke.error.message}</Text> : null}
++    </>}
++  </Screen>;
++}
+--- a/mobile/src/screens/profile.tsx
++++ b/mobile/src/screens/profile.tsx
+@@ -380,6 +380,7 @@
+       <Card><SectionHeader title={copy.appearance} /><View className="flex-row flex-wrap gap-[8px]">{(["system", "light", "dark"] as const).map((item) => <Chip key={item} label={item} selected={appearance === item} onPress={() => setAppearance(item)} />)}</View></Card>
+       <MenuRow title="Notifications" icon="bell-outline" onPress={() => nav.navigate("Notifications")} />
+       <SectionHeader title="Privacy & security" />
++      <MenuRow title="Password and active devices" icon="shield-lock-outline" onPress={() => nav.navigate("Security")} />
+       {["Privacy", "Terms", "Refund policy"].map((item) => <MenuRow key={item} title={item} icon="shield-lock-outline" onPress={() => nav.navigate("Information", { path: `/${item.toLowerCase().replaceAll(" ", "-")}` })} />)}
+     </Screen>
+   );
+--- /dev/null
++++ b/tests/mobile-security-route.test.ts
+@@ -0,0 +1,43 @@
++import { createHash } from "node:crypto";
++import { beforeEach, describe, expect, it, vi } from "vitest";
++
++const { requireMobileUser, find, findOne, updateOne } = vi.hoisted(() => ({ requireMobileUser: vi.fn(), find: vi.fn(), findOne: vi.fn(), updateOne: vi.fn() }));
++vi.mock("@/lib/mobile-auth", () => ({ requireMobileUser }));
++vi.mock("@/models/MobileSession", () => ({ default: { find, findOne, updateOne } }));
++vi.mock("@/lib/env", () => ({ envBoolean: () => true }));
++vi.mock("@/lib/mongo-api", () => ({
++  requireMongo: vi.fn(), readJson: (request: Request) => request.json(),
++  jsonOk: (body: unknown, status = 200) => Response.json(body, { status }),
++  jsonError: (error: { status?: number; message?: string }) => Response.json({ error: error.message }, { status: error.status ?? 500 })
++}));
++import { GET, DELETE } from "@/app/api/mobile/security/route";
++const headers = { Authorization: "Bearer test", "Content-Type": "application/json" };
++const currentHash = createHash("sha256").update("test").digest("hex");
++const active = { _id: "current", accessTokenHash: currentHash, deviceLabel: "Phone", refreshExpiresAt: new Date(Date.now() + 10000), revokedAt: null };
++const request = (id: string) => new Request("https://example.test/api/mobile/security", { method: "DELETE", headers, body: JSON.stringify({ id }) });
++beforeEach(() => {
++  vi.resetAllMocks();
++  requireMobileUser.mockResolvedValue({ id: "owner", role: "client" });
++  find.mockReturnValue({ select: () => ({ sort: () => ({ limit: () => ({ lean: () => [active] }) }) }) });
++});
++describe("mobile session settings", () => {
++  it("returns only safe device metadata and identifies the current device", async () => {
++    const result = await GET(new Request("https://example.test/api/mobile/security", { headers }));
++    const data = await result.json();
++    expect(find).toHaveBeenCalledWith({ userId: "owner" });
++    expect(data.items[0]).toMatchObject({ id: "current", current: true });
++    expect(JSON.stringify(data)).not.toContain(currentHash);
++  });
++  it("rejects session revocation for another account", async () => {
++    findOne.mockReturnValue({ lean: () => null });
++    expect((await DELETE(request("foreign"))).status).toBe(404);
++    expect(findOne).toHaveBeenCalledWith({ _id: "foreign", userId: "owner" });
++    expect(updateOne).not.toHaveBeenCalled();
++  });
++  it("protects the current session and scopes revocation to the account", async () => {
++    findOne.mockReturnValueOnce({ lean: () => active }).mockReturnValueOnce({ lean: () => ({ ...active, _id: "other", accessTokenHash: "different" }) });
++    expect((await DELETE(request("current"))).status).toBe(422);
++    expect((await DELETE(request("other"))).status).toBe(200);
++    expect(updateOne).toHaveBeenCalledWith({ _id: "other", userId: "owner" }, { $set: { revokedAt: expect.any(Date) } });
++  });
++});
+--- a/tests/mobile-website-routes.test.ts
++++ b/tests/mobile-website-routes.test.ts
+@@ -28,6 +28,8 @@
+     expect(resolveWebsiteRoute("/courses/design/enroll")).toEqual({ name: "CourseCheckout", params: { id: "design" } });
+     expect(resolveWebsiteRoute("/instructor/courses/course-1/students")).toEqual({ name: "CourseManage", params: { id: "course-1", section: "students" } });
+     expect(resolveWebsiteRoute("/verify-otp?email=learner%40example.com")?.params?.email).toBe("learner@example.com");
++    expect(resolveWebsiteRoute("/verify-otp?mode=login")?.params?.purpose).toBe("login");
++    expect(resolveWebsiteRoute("/register?referral=MRC-CODE")?.params?.referral).toBe("MRC-CODE");
+     expect(resolveWebsiteRoute("/unknown/path")).toBeUndefined();
+   });
+ });

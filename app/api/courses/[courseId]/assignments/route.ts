@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { auth } from "@/auth";
+import { requireMobileUser } from "@/lib/mobile-auth";
 import { buildCourseStructure } from "@/lib/learning-engine";
 import {
   jsonError,
@@ -23,7 +24,7 @@ export async function GET(
 ) {
   try {
     await requireMongo();
-    const session = await auth();
+    const session = request.headers.has("authorization") ? { user: await requireMobileUser(request) } : await auth();
     if (!session?.user?.email)
       return jsonOk({ error: "Authentication required." }, 401);
 
@@ -55,7 +56,7 @@ export async function POST(
 ) {
   try {
     await requireMongo();
-    const session = await auth();
+    const session = request.headers.has("authorization") ? { user: await requireMobileUser(request) } : await auth();
     if (!session?.user?.email)
       return jsonOk({ error: "Authentication required." }, 401);
 

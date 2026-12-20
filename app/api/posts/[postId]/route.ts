@@ -6,7 +6,7 @@ import { revalidatePublicContent } from "@/lib/public-revalidation";
 
 const blogPatchSchema = blogPostSchema.partial();
 
-export async function GET(_: Request, context: { params: Promise<{ postId: string }> }) {
+export async function GET(request: Request, context: { params: Promise<{ postId: string }> }) {
   try {
     await requireMongo();
     const { postId } = await context.params;
@@ -14,6 +14,7 @@ export async function GET(_: Request, context: { params: Promise<{ postId: strin
 
     if (!post) return jsonOk({ error: "Blog post not found." }, 404);
 
+    if (!post.published) await requireRole(request, ["admin"]);
     return jsonOk(normalizeBlogPost(post));
   } catch (error) {
     return jsonError(error);

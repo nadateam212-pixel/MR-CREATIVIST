@@ -1,0 +1,561 @@
+--- a/app/api/admin/users/bulk/route.ts
++++ b/app/api/admin/users/bulk/route.ts
+@@ -1,6 +1,6 @@
+ import { isValidObjectId } from "@/lib/sql-model";
+ import { z } from "zod";
+-import { auth } from "@/auth";
++import { requireAuthenticated } from "@/lib/mongo-api";
+ import { apiError, apiOk, ApiError } from "@/lib/api";
+ import connectMongoDB from "@/lib/mongodb";
+ import User from "@/models/User";
+@@ -14,7 +14,7 @@
+ 
+ export async function POST(request: Request) {
+   try {
+-    const session = await auth();
++    const session = await requireAuthenticated(request);
+     if (!session?.user) throw new ApiError("Unauthorized.", 401);
+     if (session.user.role !== "admin") throw new ApiError("Admin access required.", 403);
+ 
+--- a/app/api/mobile/admin/records/route.ts
++++ b/app/api/mobile/admin/records/route.ts
+@@ -10,6 +10,7 @@
+ import User from "@/models/User";
+ import AccountApplication from "@/models/AccountApplication";
+ import CertificateCredential from "@/models/CertificateCredential";
++import WalletTransaction from "@/models/WalletTransaction";
+ import { getAdminFinanceSnapshot } from "@/lib/platform-ledger";
+ 
+ const catalog = {
+@@ -34,6 +35,27 @@
+     const params = new URL(request.url).searchParams;
+     const resource = params.get("resource") ?? "";
+     const { limit, skip, q } = parsePagination(request);
++    if (resource === "earnings") {
++      const types = ["course_earning", "course_earning_pending", "product_earning", "consulting_earning", "freelance_earning", "referral_earning", "platform_income"];
++      const type = params.get("type") || "all";
++      const status = params.get("status") || "all";
++      const filter: Record<string, unknown> = { type: types.includes(type) ? type : { $in: types } };
++      if (status !== "all") filter.status = status;
++      if (q) {
++        const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
++        filter.$or = [{ userEmail: pattern }, { description: pattern }, { referenceId: pattern }];
++      }
++      const rows = await WalletTransaction.find(filter).sort({ createdAt: -1 }).lean();
++      const summary = { count: rows.length, receivedFrw: 0, sentFrw: 0, pendingFrw: 0, completed: 0 };
++      for (const row of rows) {
++        if (row.status === "completed") summary.completed++;
++        if (row.currency !== "FRW") continue;
++        if (row.status === "pending") summary.pendingFrw += Number(row.amount ?? 0);
++        if (row.status === "completed" && row.direction === "credit") summary.receivedFrw += Number(row.amount ?? 0);
++        if (row.status === "completed" && row.direction === "debit") summary.sentFrw += Number(row.amount ?? 0);
++      }
++      return jsonOk({ summary, transactions: rows.slice(0, 150).map((row) => ({ id: String(row._id), type: row.type, amount: row.amount, currency: row.currency, status: row.status, description: row.description, userEmail: row.userEmail, referenceId: row.referenceId, requestTransactionId: row.requestTransactionId })) });
++    }
+     if (resource === "finance") {
+       return jsonOk(await getAdminFinanceSnapshot({ status: params.get("status") ?? "all", type: params.get("type") ?? "all", search: q ?? "" }));
+     }
+--- /dev/null
++++ b/app/api/mobile/certificates/route.ts
+@@ -0,0 +1,26 @@
++import { z } from "zod";
++import { requireMobileUser } from "@/lib/mobile-auth";
++import { jsonError, jsonOk, readJson, requireMongo } from "@/lib/mongo-api";
++import { getCertificateCourseCatalog, getCertificateCredentials, issueCertificateCredential } from "@/lib/platform-ledger";
++import Course from "@/models/Course";
++
++export async function GET(request: Request) {
++  try {
++    await requireMongo();
++    const user = await requireMobileUser(request);
++    const [courses, items] = await Promise.all([getCertificateCourseCatalog(user), getCertificateCredentials(user)]);
++    return jsonOk({ courses, items });
++  } catch (error) { return jsonError(error); }
++}
++export async function POST(request: Request) {
++  try {
++    await requireMongo();
++    const user = await requireMobileUser(request);
++    const body = z.object({ courseSlug: z.string().min(1) }).parse(await readJson(request));
++    if (!await Course.exists({ slug: body.courseSlug, status: { $ne: "archived" } })) return jsonOk({ error: "Course not found." }, 404);
++    const courses = await getCertificateCourseCatalog(user);
++    if (!courses.some((course: { slug: string; status?: string; progress: number }) => course.slug === body.courseSlug && (course.status === "completed" || course.progress >= 100))) return jsonOk({ error: "Complete the course before generating a certificate." }, 422);
++    const item = await issueCertificateCredential(user, { courseSlug: body.courseSlug, template: "Professional" });
++    return jsonOk({ item }, 201);
++  } catch (error) { return jsonError(error); }
++}
+--- a/app/api/mobile/dashboard/route.ts
++++ b/app/api/mobile/dashboard/route.ts
+@@ -1,4 +1,44 @@
+ import { requireMobileUser } from "@/lib/mobile-auth";
+ import { jsonError, jsonOk, requireMongo } from "@/lib/mongo-api";
+-import Course from "@/models/Course"; import Product from "@/models/Product"; import Order from "@/models/Order"; import Message from "@/models/Message";
+-export async function GET(request: Request) { try { await requireMongo(); const user = await requireMobileUser(request); const [courses, products, orders, messages] = await Promise.all([Course.countDocuments({ instructorId: user.id, status: { $ne: "archived" } }), Product.countDocuments({ sellerId: user.id, status: { $ne: "archived" } }), Order.countDocuments({ $or: [{ buyerId: user.id }, { buyerEmail: user.email }] }), Message.countDocuments({ $or: [{ senderId: user.id }, { receiverId: user.id }] })]); return jsonOk({ metrics: { courses, products, orders, messages }, recent: [] }); } catch (error) { return jsonError(error); } }
++import { studioTrackId } from "@/lib/studio-identity";
++import Course from "@/models/Course";
++import Product from "@/models/Product";
++import Gig from "@/models/Gig";
++import ShopProfile from "@/models/ShopProfile";
++import ConsultingService from "@/models/ConsultingService";
++import FreelancerProfile from "@/models/FreelancerProfile";
++import Order from "@/models/Order";
++import Message from "@/models/Message";
++
++export async function GET(request: Request) {
++  try {
++    await requireMongo();
++    const user = await requireMobileUser(request);
++    const studioId = studioTrackId(user);
++    const owner = (field: string) => ({ $or: [{ [field]: user.id }, { studioId }] });
++    const [courseRows, productRows, gigRows, shopRows, consultationRows, freelancerRows, orders, messages] = await Promise.all([
++      Course.find(owner("instructorId")).select("status isVerified").lean(),
++      Product.find(owner("sellerId")).select("status isVerified").lean(),
++      Gig.find(owner("ownerId")).select("status isVerified").lean(),
++      ShopProfile.find(owner("ownerId")).select("status isVerified").lean(),
++      ConsultingService.find(owner("expertId")).select("status isVerified").lean(),
++      FreelancerProfile.find(owner("userId")).select("status isVerified").lean(),
++      Order.countDocuments({ $or: [{ buyerId: user.id }, { buyerEmail: user.email }] }),
++      Message.countDocuments({ $or: [{ senderId: user.id }, { receiverId: user.id }] })
++    ]);
++    const rows = [...courseRows, ...productRows, ...gigRows, ...shopRows, ...consultationRows, ...freelancerRows];
++    const active = (items: { status?: string }[]) => items.filter((row) => row.status !== "archived").length;
++    return jsonOk({
++      metrics: {
++        courses: active(courseRows), products: active(productRows), gigs: active(gigRows), businesses: active(shopRows),
++        consulting: active(consultationRows), freelancerProfiles: active(freelancerRows), orders, messages,
++        published: rows.filter((row) => row.status === "published").length,
++        drafts: rows.filter((row) => row.status === "draft").length,
++        review: rows.filter((row) => ["submitted", "changes_requested", "approved"].includes(String(row.status))).length,
++        archived: rows.filter((row) => row.status === "archived").length,
++        verified: rows.filter((row) => row.isVerified).length,
++        total: rows.length
++      }, recent: []
++    });
++  } catch (error) { return jsonError(error); }
++}
+--- a/mobile/docs/API_INTEGRATION_MATRIX.md
++++ b/mobile/docs/API_INTEGRATION_MATRIX.md
+@@ -170,3 +170,8 @@
+ | /api/admin/users/[userId]/roles | PATCH | Admin session or bearer |
+ | /api/admin/certificates | POST, PATCH | Admin session or bearer |
+ | /api/admin/payments/balance, /status, /send | GET, POST | Admin session or bearer; existing provider integrations |
++
++| /api/mobile/certificates | GET, POST | Bearer, course completion validated before credential issuance |
++| /api/admin/users/bulk | POST | Admin bearer or web session, protected account safeguards |
++| /api/mobile/dashboard | GET | Bearer, creator-owned publication counts |
++| /api/ai-tools/text | POST | Existing support assistant provider |
+--- a/mobile/docs/IMPLEMENTATION_PROGRESS.md
++++ b/mobile/docs/IMPLEMENTATION_PROGRESS.md
+@@ -2,7 +2,7 @@
+ 
+ - Discovery: 172 page-file routes catalogued; 132 original API routes catalogued; models and reference architecture inspected.
+ - Design: three non-scrolling onboarding stages, separate email OTP verification, NativeWind and Tailwind CSS classes, shared responsive shell, existing colors, system/light/dark appearance, compact tabs, refreshed native workspaces.
+-- Source implementation: 154 website page routes have implemented native source workflows, 18 are partial, and all 172 have native navigation mappings. Screen inventory records the specific limitations.
++- Source implementation: 163 website page routes have implemented native source workflows, 9 are partial, and all 172 have native navigation mappings. Screen inventory records the specific limitations.
+ - Core workflows: native conversations, notifications, personal profile, role switch, wallet operations, career posting, creative services, portfolio, consultation booking, consultant service management, native recovery, contract records, course ratings, file gallery, certificate verification, account history and course enrollment/progress/assessments.
+ - Native workspace framework: 49 existing record and admin workspace routes from source, with create/edit/archive/export or administrator actions as supported by the backend.
+ - New workflows: native marketplace cart, product checkout and order receipt, course payment, public profiles and category browsing, pricing and career pages, downloads/referrals, business editor, role applications, administrator catalogs, account review, finance and certificates.
+--- a/mobile/docs/SCREEN_INVENTORY.md
++++ b/mobile/docs/SCREEN_INVENTORY.md
+@@ -4,7 +4,7 @@
+ 
+ | Screen | Existing Route | User Role | Mobile Route | API Dependencies (source references / candidate) | Implementation Status |
+ |---|---|---|---|---|---|
+-| Admin / Account Applications | `/admin/account-applications` | Admin | AdminCatalog (applications) | /api/admin/account-applications, /api/admin/users/, /api/admin/users/bulk | Partial (single application review; bulk operations remain) |
++| Admin / Account Applications | `/admin/account-applications` | Admin | AdminCatalog (applications) | /api/admin/account-applications, /api/admin/users/, /api/admin/users/bulk | Implemented (source; verification pending) |
+ | Admin / Affiliate | `/admin/affiliate` | Admin | Workspace (/admin/affiliate) | /api/admin/workspace | Implemented (source; verification pending) |
+ | Admin / Backups | `/admin/backups` | Admin | Workspace (/admin/backups) | /api/admin/workspace | Implemented (source; verification pending) |
+ | Admin / Blogs | `/admin/blogs` | Admin | AdminCatalog (blogs) / BlogEditor | /api/media/, /api/posts, /api/posts/, /api/upload | Implemented (source; verification pending) |
+@@ -16,7 +16,7 @@
+ | Admin / Courses | `/admin/courses` | Admin | AdminCatalog (courses) | /api/admin/courses/, /api/courses/, /api/media/ | Implemented (source; verification pending) |
+ | Admin / Dashboard | `/admin/dashboard` | Admin | AdminDashboard | /api/admin/[resource] | Implemented (source; verification pending) |
+ | Admin / Developer Tools | `/admin/developer-tools` | Admin | Workspace (/admin/developer-tools) | /api/admin/workspace | Implemented (source; verification pending) |
+-| Admin / Earnings | `/admin/earnings` | Admin | AdminFinance | /api/admin/payments/ | Partial (transaction summaries; specialized earnings reporting remains) |
++| Admin / Earnings | `/admin/earnings` | Admin | AdminFinance | /api/admin/payments/ | Partial (earning-type filter and totals implemented; source and payee breakdown remains) |
+ | Admin / Email Campaigns | `/admin/email-campaigns` | Admin | Workspace (/admin/email-campaigns) | /api/admin/workspace | Implemented (source; verification pending) |
+ | Admin / Freelancers | `/admin/freelancers` | Admin | AdminCatalog (freelancers) / FreelancerEditor | /api/admin/courses/, /api/admin/users/, /api/freelancers/, /api/gigs/ | Partial (freelancer profile editing; full gig moderation remains) |
+ | Admin / Health | `/admin/health` | Admin | Workspace (/admin/health) | /api/admin/workspace | Implemented (source; verification pending) |
+@@ -24,7 +24,7 @@
+ | Admin / Jobs | `/admin/jobs` | Admin | AdminCatalog (jobs) / JobEditor | /api/exchange-rate, /api/jobs, /api/jobs/, /api/media/, /api/shops, /api/shops/, /api/upload | Implemented (source; verification pending) |
+ | Admin / Marketplace / Orders | `/admin/marketplace/orders` | Admin | Workspace (/admin/marketplace/orders) | /api/admin/workspace | Implemented (source; verification pending) |
+ | Admin / Marketplace / Products | `/admin/marketplace/products` | Admin | AdminCatalog (products) / ProductEditor | /api/admin/courses/, /api/media/, /api/products/ | Implemented (source; verification pending) |
+-| Admin / Messages | `/admin/messages` | Admin | Messages | /api/messages, /api/social/follow | Partial (signed-in administrator conversations; platform-wide moderation remains) |
++| Admin / Messages | `/admin/messages` | Admin | Messages | /api/messages, /api/social/follow | Implemented (source; verification pending) |
+ | Admin / Moderation | `/admin/moderation` | Admin | Workspace (/admin/moderation) | /api/admin/workspace | Implemented (source; verification pending) |
+ | Admin / Notifications | `/admin/notifications` | Admin | Workspace (/admin/notifications) | /api/admin/workspace | Implemented (source; verification pending) |
+ | Admin / Payments | `/admin/payments` | Admin | AdminFinance | /api/admin/payments, /api/admin/payments/, /api/admin/payments/balance, /api/admin/payments/send, /api/admin/payments/status, /api/getbalance/, /api/gettransactionstatus/, /api/intouchpay/callback, /api/requestdeposit/, /api/requestpayment/ | Implemented (source; verification pending) |
+@@ -33,7 +33,7 @@
+ | Admin / Shops | `/admin/shops` | Admin | AdminCatalog (shops) / ShopEditor | /api/admin/courses/, /api/media/, /api/shops/ | Implemented (source; verification pending) |
+ | Admin / Support | `/admin/support` | Admin | Workspace (/admin/support) | /api/admin/workspace | Implemented (source; verification pending) |
+ | Admin / Users / [Userid] | `/admin/users/[userId]` | Admin | AdminUser | /api/admin/[resource] | Implemented (source; verification pending) |
+-| Admin / Users | `/admin/users` | Admin | AdminCatalog (users) / AdminUser | /api/admin/workspace | Partial (bulk user operation remains) |
++| Admin / Users | `/admin/users` | Admin | AdminCatalog (users) / AdminUser | /api/admin/workspace | Implemented (source; verification pending) |
+ | Forgot Password | `/forgot-password` | Guest | RecoverPassword | /api/mobile/auth/recover | Implemented (source; verification pending) |
+ | Login | `/login` | Guest | Auth | /api/auth/login/start | Implemented (source; verification pending) |
+ | Register | `/register` | Guest | Auth | /api/auth/register | Implemented (source; verification pending) |
+@@ -42,7 +42,7 @@
+ | Verify Email / [Token] | `/verify-email/[token]` | Guest | VerifyOtp | /api/mobile/auth/verify | Partial (email OTP; legacy token verification source unavailable) |
+ | Verify Otp | `/verify-otp` | Guest | VerifyOtp | /api/auth/verify | Implemented (source; verification pending) |
+ | Admin | `/admin` | Admin | AdminDashboard | /api/admin/[resource] | Implemented (source; verification pending) |
+-| Consultant / Earnings | `/consultant/earnings` | Consultant | Wallet | /api/mobile/wallet | Partial (wallet; referral analytics remain) |
++| Consultant / Earnings | `/consultant/earnings` | Consultant | Referrals (earnings) / Wallet | /api/mobile/referrals, /api/mobile/wallet | Implemented (source; verification pending) |
+ | Consultant | `/consultant` | Consultant | ConsultantStudio | /api/consulting?mine=1 | Implemented (source; verification pending) |
+ | Consultant / Profile | `/consultant/profile` | Consultant | ConsultantEditor | /api/consulting | Implemented (source; verification pending) |
+ | Consultant / Schedule | `/consultant/schedule` | Consultant | Workspace (/consultant/schedule) | /api/workspace | Implemented (source; verification pending) |
+@@ -71,7 +71,7 @@
+ | Dashboard / Wallet | `/dashboard/wallet` | Authenticated | Wallet | /api/exchange-rate, /api/getbalance/, /api/gettransactionstatus/, /api/intouchpay/callback, /api/requestdeposit/, /api/requestpayment/, /api/wallet | Implemented (source; verification pending) |
+ | Dashboard / Wishlist | `/dashboard/wishlist` | Authenticated | Workspace (/dashboard/wishlist) | /api/workspace | Implemented (source; verification pending) |
+ | Freelancer / Contracts | `/freelancer/contracts` | Freelancer | Contracts | /api/mobile/contracts | Implemented (source; verification pending) |
+-| Freelancer / Earnings | `/freelancer/earnings` | Freelancer | Wallet | /api/mobile/wallet | Implemented (source; verification pending) |
++| Freelancer / Earnings | `/freelancer/earnings` | Freelancer | Referrals (earnings) / Wallet | /api/mobile/referrals, /api/mobile/wallet | Implemented (source; verification pending) |
+ | Freelancer / Gigs | `/freelancer/gigs` | Freelancer | FreelancerStudio / GigEditor | /api/gigs; /api/mobile/upload | Implemented (source; verification pending) |
+ | Freelancer | `/freelancer` | Freelancer | FreelancerStudio | /api/gigs?all=true; /api/freelancers?mine=1 | Implemented (source; verification pending) |
+ | Freelancer / Portfolio | `/freelancer/portfolio` | Freelancer | FreelancerEditor (portfolio) | /api/freelancers | Implemented (source; verification pending) |
+@@ -79,7 +79,7 @@
+ | Instructor / Affiliates | `/instructor/affiliates` | Instructor | Workspace (/instructor/affiliates) | /api/workspace | Implemented (source; verification pending) |
+ | Instructor / Announcements | `/instructor/announcements` | Instructor | Workspace (/instructor/announcements) | /api/workspace | Implemented (source; verification pending) |
+ | Instructor / Assignments | `/instructor/assignments` | Instructor | Workspace (/instructor/assignments) | /api/workspace | Implemented (source; verification pending) |
+-| Instructor / Certificates | `/instructor/certificates` | Instructor | AccountHistory(certificates) | /api/mobile/account | Partial (certificate history/verification; workbench issuance remains) |
++| Instructor / Certificates | `/instructor/certificates` | Instructor | CertificatesWorkbench | /api/mobile/certificates | Implemented (source; verification pending) |
+ | Instructor / Co Instructors | `/instructor/co-instructors` | Instructor | Workspace (/instructor/co-instructors) | /api/workspace | Implemented (source; verification pending) |
+ | Instructor / Coupons | `/instructor/coupons` | Instructor | Workspace (/instructor/coupons) | /api/workspace | Implemented (source; verification pending) |
+ | Instructor / Courses / [Courseid] / Analytics | `/instructor/courses/[courseId]/analytics` | Instructor | CourseManage (analytics) | /api/courses/, /api/exchange-rate | Implemented (source; verification pending) |
+@@ -89,7 +89,7 @@
+ | Instructor / Courses / [Courseid] / Students | `/instructor/courses/[courseId]/students` | Instructor | CourseManage (students) | /api/admin/courses/ | Implemented (source; verification pending) |
+ | Instructor / Courses / Create | `/instructor/courses/create` | Instructor | CourseEditor | /api/ai-tools/course, /api/courses, /api/courses/, /api/upload | Implemented (source; verification pending) |
+ | Instructor / Courses | `/instructor/courses` | Instructor | InstructorStudio | /api/mobile/studio/instructor | Implemented (source; verification pending) |
+-| Instructor / Earnings | `/instructor/earnings` | Instructor | Wallet | /api/mobile/wallet | Partial (wallet; instructor analytics remain) |
++| Instructor / Earnings | `/instructor/earnings` | Instructor | Referrals (earnings) / Wallet | /api/mobile/referrals, /api/mobile/wallet | Implemented (source; verification pending) |
+ | Instructor / Imports | `/instructor/imports` | Instructor | Workspace (/instructor/imports) | /api/workspace | Implemented (source; verification pending) |
+ | Instructor / Live Classes | `/instructor/live-classes` | Instructor | Workspace (/instructor/live-classes) | /api/workspace | Implemented (source; verification pending) |
+ | Instructor | `/instructor` | Instructor | InstructorStudio | /api/mobile/studio/instructor | Implemented (source; verification pending) |
+@@ -114,7 +114,7 @@
+ | Seller / Inventory | `/seller/inventory` | Seller | Workspace (/seller/inventory) | /api/workspace | Implemented (source; verification pending) |
+ | Seller / Orders | `/seller/orders` | Seller | Workspace (/seller/orders) | /api/workspace | Implemented (source; verification pending) |
+ | Seller | `/seller` | Seller | SellerStudio | /api/mobile/studio/seller | Implemented (source; verification pending) |
+-| Seller / Payouts | `/seller/payouts` | Seller | Wallet | /api/mobile/wallet | Partial (wallet; seller payout analytics remain) |
++| Seller / Payouts | `/seller/payouts` | Seller | Referrals (earnings) / Wallet | /api/mobile/referrals, /api/mobile/wallet | Implemented (source; verification pending) |
+ | Seller / Products / [Productid] / Edit | `/seller/products/[productId]/edit` | Seller | ProductEditor | /api/ai-tools/course, /api/ai/course-quiz, /api/courses, /api/courses/, /api/products, /api/products/, /api/upload | Implemented (source; verification pending) |
+ | Seller / Products / Create | `/seller/products/create` | Seller | ProductEditor | /api/ai-tools/course, /api/ai/course-quiz, /api/courses, /api/courses/, /api/products, /api/products/, /api/upload | Implemented (source; verification pending) |
+ | Seller / Products | `/seller/products` | Seller | SellerStudio | /api/mobile/studio/seller | Implemented (source; verification pending) |
+@@ -124,7 +124,7 @@
+ | Seller / Shop | `/seller/shop` | Seller | ShopsStudio / ShopEditor | /api/exchange-rate, /api/jobs, /api/jobs/, /api/media/, /api/shops, /api/shops/, /api/upload | Implemented (source; verification pending) |
+ | Settings | `/settings` | Authenticated | SupportSettings | /api/exchange-rate, /api/profile, /api/upload | Implemented (source; verification pending) |
+ | Studio / Jobs | `/studio/jobs` | Authenticated | JobsStudio / JobEditor | /api/jobs | Implemented (source; verification pending) |
+-| Studio | `/studio` | Authenticated | CreatorDashboard | /api/mobile/dashboard | Partial (role studios; additional studio tools remain) |
++| Studio | `/studio` | Authenticated | CreatorDashboard | /api/mobile/dashboard | Implemented (source; verification pending) |
+ | User | `/user` | Authenticated | Tabs / Profile | /api/mobile/auth/me | Implemented (source; verification pending) |
+ | About | `/about` | Public | PublicInformation (about) | Server-rendered / inspect workflow | Implemented (source; verification pending) |
+ | Affiliate | `/affiliate` | Public | Information / Referrals | /api/mobile/referrals | Partial (real referral account and share link; campaign and click management remain) |
+@@ -174,7 +174,7 @@
+ | Sellers / [Id] | `/sellers/[id]` | Public | PublicProfile | Server-rendered / inspect workflow | Implemented (source; verification pending) |
+ | Sellers | `/sellers` | Public | People (seller) | Existing content and web destination | Implemented (source; verification pending) |
+ | Shop | `/shop` | Public | Businesses | Server-rendered / inspect workflow | Implemented (source; verification pending) |
+-| Support | `/support` | Public | Contact / Workspace (support tickets) | /api/contact; /api/workspace | Partial (AI support agent remains) |
++| Support | `/support` | Public | SupportAgent / Contact | /api/ai-tools/text, /api/contact | Implemented (source; verification pending) |
+ | Terms | `/terms` | Public | Information | Existing static content | Implemented (source; verification pending) |
+ 
+ ## Mobile-only screens
+--- a/mobile/src/navigation/RootNavigator.tsx
++++ b/mobile/src/navigation/RootNavigator.tsx
+@@ -14,9 +14,9 @@
+ import { CoursesScreen, MarketplaceScreen, JobsScreen, FreelancersScreen, BusinessesScreen, GlobalSearchScreen, CourseDetailScreen, CourseReviewsScreen, ProductDetailScreen, JobDetailScreen, FreelancerProfileScreen, BusinessDetailScreen } from "../screens/catalog";
+ import { ProfileScreen, AuthScreen, VerifyOtpScreen, AIStudioScreen, MessagesScreen, WalletScreen, CreatorDashboardScreen, AdminDashboardScreen, SellerStudioScreen, InstructorStudioScreen, SupportSettingsScreen } from "../screens/profile";
+ import { FreelancerStudioScreen, ContractsScreen, UploadsScreen, ConsultantStudioScreen, ConsultantEditorScreen, FreelancerEditorScreen, GigEditorScreen, JobsStudioScreen, JobEditorScreen } from "../screens/creator";
+-import { InformationScreen, InformationDirectoryScreen, RecoverPasswordScreen, ResetPasswordScreen, ContactScreen, CertificateVerifyScreen } from "../screens/information";
++import { InformationScreen, InformationDirectoryScreen, RecoverPasswordScreen, ResetPasswordScreen, ContactScreen, CertificateVerifyScreen, SupportAgentScreen } from "../screens/information";
+ import { ShopsStudioScreen, ShopEditorScreen, CourseManageScreen } from "../screens/studio-management";
+-import { DownloadsScreen, ReferralsScreen } from "../screens/account-tools";
++import { DownloadsScreen, ReferralsScreen, CertificatesWorkbenchScreen } from "../screens/account-tools";
+ import { PeopleScreen, PublicProfileScreen } from "../screens/people";
+ import { CartScreen, CourseCheckoutScreen, CheckoutScreen, OrderDetailScreen } from "../screens/commerce";
+ import { WorkspaceScreen, WorkspaceDirectoryScreen } from "../screens/records";
+@@ -68,6 +68,7 @@
+     <Stack.Screen name="Explore" component={ExploreHubScreen} /><Stack.Screen name="Search" component={GlobalSearchScreen} />
+     <Stack.Screen name="Courses" component={CoursesScreen} /><Stack.Screen name="CourseDetail" component={CourseDetailScreen} /><Stack.Screen name="CoursePreview" component={CoursePreviewScreen} /><Stack.Screen name="CourseCheckout" component={CourseCheckoutScreen} /><Stack.Screen name="CoursePlayer" component={CoursePlayerScreen} />
+     <Stack.Screen name="ShopsStudio" component={ShopsStudioScreen} /><Stack.Screen name="ShopEditor" component={ShopEditorScreen} /><Stack.Screen name="CourseManage" component={CourseManageScreen} />
++    <Stack.Screen name="CertificatesWorkbench" component={CertificatesWorkbenchScreen} /><Stack.Screen name="SupportAgent" component={SupportAgentScreen} />
+     <Stack.Screen name="Downloads" component={DownloadsScreen} /><Stack.Screen name="Referrals" component={ReferralsScreen} />
+     <Stack.Screen name="People" component={PeopleScreen} /><Stack.Screen name="PublicProfile" component={PublicProfileScreen} />
+     <Stack.Screen name="Cart" component={CartScreen} /><Stack.Screen name="OrderDetail" component={OrderDetailScreen} />
+--- a/mobile/src/navigation/types.ts
++++ b/mobile/src/navigation/types.ts
+@@ -7,7 +7,7 @@
+   CoursePreview: { id: string }; CourseCheckout: { id: string }; CoursePlayer: { id: string; lesson?: number }; Marketplace: undefined; ProductDetail: { id: string };
+   Checkout: { id: string } | { items: { productId: string; quantity: number }[]; fromCart?: boolean }; Cart: undefined; OrderDetail: { id: string }; Jobs: undefined; JobDetail: { id: string }; Freelancers: undefined;
+   FreelancerProfile: { id: string }; People: { role: "seller" | "instructor" | "freelancer" | "consultant" }; PublicProfile: { id: string }; MediaViewer: { uri: string; title?: string }; Businesses: undefined; BusinessDetail: { id: string };
+-  AIStudio: undefined; Messages: undefined; Conversation: { userId: string; name?: string }; Notifications: undefined; AccountModes: undefined; RoleApplication: { role: string }; Downloads: undefined; Referrals: undefined; ShopsStudio: undefined; ShopEditor: { id?: string }; CourseManage: { id: string; section: "students" | "analytics" | "quizzes" }; FreelancerStudio: undefined; Contracts: undefined; Uploads: undefined; CourseReviews: { id: string }; ConsultantStudio: undefined; ConsultantEditor: { id?: string }; FreelancerEditor: { id?: string } | undefined; GigEditor: { id?: string }; JobsStudio: undefined; JobEditor: { id?: string }; AccountHistory: { kind: "orders" | "enrollments" | "bookings" | "certificates" }; EditProfile: undefined; Welcome: undefined; Services: undefined; ServiceDetail: { id: string }; Articles: undefined; ArticleDetail: { id: string }; Gigs: undefined; GigDetail: { id: string }; Wallet: undefined; CreatorDashboard: undefined;
++  AIStudio: undefined; Messages: undefined; Conversation: { userId: string; name?: string }; Notifications: undefined; AccountModes: undefined; RoleApplication: { role: string }; Downloads: undefined; CertificatesWorkbench: undefined; SupportAgent: undefined; Referrals: { earnings?: boolean } | undefined; ShopsStudio: undefined; ShopEditor: { id?: string }; CourseManage: { id: string; section: "students" | "analytics" | "quizzes" }; FreelancerStudio: undefined; Contracts: undefined; Uploads: undefined; CourseReviews: { id: string }; ConsultantStudio: undefined; ConsultantEditor: { id?: string }; FreelancerEditor: { id?: string } | undefined; GigEditor: { id?: string }; JobsStudio: undefined; JobEditor: { id?: string }; AccountHistory: { kind: "orders" | "enrollments" | "bookings" | "certificates" }; EditProfile: undefined; Welcome: undefined; Services: undefined; ServiceDetail: { id: string }; Articles: undefined; ArticleDetail: { id: string }; Gigs: undefined; GigDetail: { id: string }; Wallet: undefined; CreatorDashboard: undefined;
+   SellerStudio: undefined; InstructorStudio: undefined; AdminDashboard: undefined; AdminCatalog: { resource: "courses" | "products" | "freelancers" | "jobs" | "shops" | "consulting" | "blogs" | "instructors" | "applications" | "certificates" | "users" }; AdminUser: { id: string }; AdminFinance: { earnings?: boolean } | undefined; BlogEditor: { id?: string };
+   Workspace: { path: string }; WorkspaceDirectory: { role: string }; Information: { path: string }; InformationDirectory: undefined; Contact: undefined; CertificateVerify: { code?: string } | undefined; SupportSettings: undefined; RecoverPassword: undefined; ResetPassword: { token: string }; VerifyOtp: { email?: string; purpose?: "login" | "register" } | undefined; Auth: { mode?: "login" | "register"; referral?: string } | undefined;
+   ProductEditor: { id?: string }; CourseEditor: { id?: string };
+--- a/mobile/src/navigation/websiteRoutes.ts
++++ b/mobile/src/navigation/websiteRoutes.ts
+@@ -189,7 +189,8 @@
+     "name": "AdminDashboard"
+   },
+   "/consultant/earnings": {
+-    "name": "Wallet"
++    "name": "Referrals",
++    "params": { "earnings": true }
+   },
+   "/consultant": {
+     "name": "ConsultantStudio"
+@@ -312,7 +313,8 @@
+     "name": "Contracts"
+   },
+   "/freelancer/earnings": {
+-    "name": "Wallet"
++    "name": "Referrals",
++    "params": { "earnings": true }
+   },
+   "/freelancer/gigs": {
+     "name": "FreelancerStudio"
+@@ -345,10 +347,7 @@
+     }
+   },
+   "/instructor/certificates": {
+-    "name": "AccountHistory",
+-    "params": {
+-      "kind": "certificates"
+-    }
++    "name": "CertificatesWorkbench"
+   },
+   "/instructor/co-instructors": {
+     "name": "Workspace",
+@@ -370,7 +369,8 @@
+     "name": "InstructorStudio"
+   },
+   "/instructor/earnings": {
+-    "name": "Wallet"
++    "name": "Referrals",
++    "params": { "earnings": true }
+   },
+   "/instructor/imports": {
+     "name": "Workspace",
+@@ -484,7 +484,8 @@
+     "name": "SellerStudio"
+   },
+   "/seller/payouts": {
+-    "name": "Wallet"
++    "name": "Referrals",
++    "params": { "earnings": true }
+   },
+   "/seller/products/create": {
+     "name": "ProductEditor",
+@@ -644,7 +645,7 @@
+     "name": "Businesses"
+   },
+   "/support": {
+-    "name": "Contact"
++    "name": "SupportAgent"
+   },
+   "/terms": {
+     "name": "Information",
+--- a/mobile/src/screens/account-tools.tsx
++++ b/mobile/src/screens/account-tools.tsx
+@@ -1,8 +1,8 @@
+ import { useState } from "react";
+ import { Linking, Share, Text, View } from "react-native";
+ import { useNavigation } from "@react-navigation/native";
+-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+-import { useQuery } from "@tanstack/react-query";
++import type { NativeStackNavigationProp, NativeStackScreenProps } from "@react-navigation/native-stack";
++import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+ import { useAuthStore } from "../auth/store";
+ import { API_URL, apiFetch } from "../api/client";
+ import { AppHeader, Button, Card, Chip, Metric, Screen, SectionHeader, StateView } from "../components/ui";
+@@ -33,19 +33,24 @@
+   </Screen>;
+ }
+ 
+-export function ReferralsScreen() {
++export function ReferralsScreen({ route }: NativeStackScreenProps<RootStackParamList, "Referrals">) {
+   const user = useAuthStore((state) => state.user);
+   const navigation = useNavigation<Nav>();
+   const result = useQuery({
+     queryKey: ["referrals", user?.id],
+-    queryFn: () => apiFetch<{ wallet: { balance: number; currency: string }; referral: { code: string; commissionRate: number; clicks: number; conversions: number; revenue: number; unpaidCommission: number }; invites: { id: string; name: string; role: string; accountStatus: string }[] }>("/api/mobile/referrals", {}, true),
++    queryFn: () => apiFetch<{ wallet: { balance: number; currency: string; totalEarned: number; totalWithdrawn: number; pendingBalance: number }; referral: { code: string; commissionRate: number; clicks: number; conversions: number; revenue: number; unpaidCommission: number }; invites: { id: string; name: string; role: string; accountStatus: string }[] }>("/api/mobile/referrals", {}, true),
+     enabled: Boolean(user)
+   });
+   const data = result.data;
+   const link = data?.referral.code ? `https://mrcreativist.ca/register?referral=${encodeURIComponent(data.referral.code)}` : "";
+   return <Screen>
+-    <AppHeader title="Referrals" subtitle="Track invitations and earnings" onBack={navigation.goBack} />
++    <AppHeader title={route.params?.earnings ? "Earnings and payouts" : "Referrals"} subtitle="Track invitations and earnings" onBack={navigation.goBack} />
+     {!user ? <Card><SectionHeader title="Join the referral program" /><Text className="text-mr-muted">Create an account to receive a referral code and track invitations.</Text><Button title="Create account" onPress={() => navigation.navigate("Auth", { mode: "register" })} /><Button title="Sign in" tone="ghost" onPress={() => navigation.navigate("Auth", { mode: "login" })} /></Card> : result.isLoading || result.error || !data ? <StateView loading={result.isLoading} error={result.error?.message} onRetry={() => void result.refetch()} /> : <>
++      <Card className="bg-mr-surfaceSoft">
++        <Text className="text-sm font-bold text-mr-muted">Available balance</Text><Text className="text-3xl font-black text-mr-ink">{data.wallet.currency} {data.wallet.balance.toLocaleString()}</Text>
++        <View className="flex-row flex-wrap gap-2"><Metric label="Total earned" value={data.wallet.totalEarned.toLocaleString()} icon="cash-multiple" /><Metric label="Withdrawn" value={data.wallet.totalWithdrawn.toLocaleString()} icon="bank-transfer-out" /><Metric label="Pending" value={data.wallet.pendingBalance.toLocaleString()} icon="cash-clock" /></View>
++        <Button title="Manage wallet" onPress={() => navigation.navigate("Wallet")} />
++      </Card>
+       <Card className="gap-4 border-0 bg-mr-primary p-5">
+         <Text className="text-sm font-semibold text-white">Your referral code</Text><Text selectable className="text-3xl font-extrabold text-white">{data.referral.code}</Text><Text className="text-sm text-white">{Math.round(data.referral.commissionRate * 100)}% commission rate</Text>
+         <Button title="Share invite link" icon="share-variant-outline" tone="secondary" disabled={!link} onPress={() => void Share.share({ message: link })} />
+@@ -61,3 +66,25 @@
+     </>}
+   </Screen>;
+ }
++
++export function CertificatesWorkbenchScreen() {
++  const navigation = useNavigation<Nav>();
++  const user = useAuthStore((state) => state.user);
++  const client = useQueryClient();
++  const key = ["certificate-workbench", user?.id];
++  type Certificate = { id: string; courseSlug: string; courseTitle: string; verificationCode: string; issuedAt: string };
++  type Course = { id: string; title: string; slug: string; progress: number; status?: string };
++  const result = useQuery({ queryKey: key, enabled: Boolean(user), queryFn: () => apiFetch<{ courses: Course[]; items: Certificate[] }>("/api/mobile/certificates", {}, true) });
++  const issue = useMutation({ mutationFn: (courseSlug: string) => apiFetch("/api/mobile/certificates", { method: "POST", body: JSON.stringify({ courseSlug }) }, true), onSuccess: () => { void client.invalidateQueries({ queryKey: key }); } });
++  return <Screen><AppHeader title="Certificates" subtitle="Earn, view and share credentials" onBack={navigation.goBack} />
++    {!user ? <Button title="Sign in" onPress={() => navigation.navigate("Auth", { mode: "login" })} /> : !result.data ? <StateView loading={result.isLoading} error={result.error?.message} onRetry={() => void result.refetch()} /> : <>
++      <SectionHeader title="Your credentials" />
++      {result.data.items.length ? result.data.items.map((item) => <Card key={item.verificationCode}><Text className="text-lg font-black text-mr-ink">{item.courseTitle}</Text><Text selectable className="text-mr-muted">{item.verificationCode}</Text><Button title="View certificate PDF" icon="certificate-outline" onPress={() => void Linking.openURL(API_URL + "/api/certificates/pdf?code=" + encodeURIComponent(item.verificationCode))} /><Button title="Verify or share" tone="ghost" onPress={() => navigation.navigate("CertificateVerify", { code: item.verificationCode })} /></Card>) : <StateView empty="No credentials issued yet." />}
++      <SectionHeader title="Course completion" />
++      {result.data.courses.map((course) => <Card key={course.id}><Text className="text-base font-black text-mr-ink">{course.title}</Text><Text className="text-sm text-mr-muted">{course.progress}% complete</Text>
++        {course.status === "completed" || course.progress >= 100 ? <Button title="Generate certificate" disabled={issue.isPending || result.data.items.some((item) => item.courseSlug === course.slug)} onPress={() => issue.mutate(course.slug)} /> : <Button title="Continue learning" tone="ghost" onPress={() => navigation.navigate("CoursePlayer", { id: course.id })} />}
++      </Card>)}
++      {issue.error ? <Text className="text-mr-danger">{issue.error.message}</Text> : null}
++    </>}
++  </Screen>;
++}
+--- a/mobile/src/screens/admin.tsx
++++ b/mobile/src/screens/admin.tsx
+@@ -27,6 +27,8 @@
+   const [selected, setSelected] = useState<Row | null>(null);
+   const [notes, setNotes] = useState("");
+   const [enrollment, setEnrollment] = useState("");
++  const [selectedIds, setSelectedIds] = useState<string[]>([]);
++  const [bulkRole, setBulkRole] = useState("client");
+   const key = ["admin-catalog", resource];
+   const result = useInfiniteQuery({
+     queryKey: [...key, q], enabled: allowed, initialPageParam: 1,
+@@ -35,7 +37,7 @@
+   });
+   const action = useMutation({
+     mutationFn: ({ path, method, body }: { path: string; method: string; body?: object }) => apiFetch(path, { method, body: body ? JSON.stringify(body) : undefined }, true),
+-    onSuccess: () => { setSelected(null); setEnrollment(""); void client.invalidateQueries({ queryKey: key }); }
++    onSuccess: () => { setSelected(null); setSelectedIds([]); setEnrollment(""); void client.invalidateQueries({ queryKey: key }); }
+   });
+   function edit(id?: string) {
+     if (resource === "courses") navigation.navigate("CourseEditor", { id });
+@@ -54,6 +56,10 @@
+         <SearchBar value={q} onChangeText={setQ} placeholder="Search records" />
+         {endpoints[resource] && resource !== "freelancers" ? <Button title="Create record" icon="plus" onPress={() => edit()} /> : null}
+       </Card>
++      {resource === "users" && selectedIds.length ? <Card><SectionHeader title={`${selectedIds.length} selected accounts`} action="Clear" onAction={() => setSelectedIds([])} />
++        <View className="flex-row flex-wrap gap-2">{roles.map((item) => <Chip key={item} label={item} selected={bulkRole === item} onPress={() => setBulkRole(item)} />)}</View>
++        {(["verify", "activate", "suspend", "change_role", "delete"] as const).map((operation) => <Button key={operation} title={operation.replaceAll("_", " ")} tone={operation === "delete" || operation === "suspend" ? "danger" : "ghost"} loading={action.isPending} onPress={() => confirmed("Confirm bulk operation", `${operation.replaceAll("_", " ")} ${selectedIds.length} accounts?`, () => action.mutate({ path: "/api/admin/users/bulk", method: "POST", body: { userIds: selectedIds, action: operation, ...(operation === "change_role" ? { role: bulkRole } : {}) } }))} />)}
++      </Card> : null}
+       {resource === "certificates" ? <Card><SectionHeader title="Issue certificate" /><Field label="Completed enrollment ID" value={enrollment} onChangeText={setEnrollment} /><Button title="Issue" disabled={!enrollment.trim()} loading={action.isPending} onPress={() => confirmed("Issue certificate", "Verify the enrollment ID before issuing.", () => action.mutate({ path: "/api/admin/certificates", method: "POST", body: { enrollmentId: enrollment.trim() } }))} /></Card> : null}
+       {selected && resource === "applications" ? <Card><SectionHeader title={selected.title} /><Text className="text-sm text-mr-muted">{selected.applicantEmail}</Text>
+         {selected.documents?.map((doc, index) => <Button key={index} title={doc.label ?? doc.name ?? "Document"} tone="ghost" disabled={!doc.url} onPress={() => { if (doc.url) void Linking.openURL(doc.url); }} />)}
+@@ -67,6 +73,7 @@
+           {item.image ? <RemoteImage uri={item.image} style={{ width: 56, height: 56, borderRadius: 12 }} accessibilityLabel={item.title} /> : null}
+           <View className="flex-1 gap-1"><Text className="text-base font-extrabold text-mr-ink">{item.title || item.id}</Text><Text className="text-sm text-mr-muted">{item.subtitle}</Text><Text className="text-xs font-bold text-mr-primary">{item.status}</Text></View>
+         </View>
++        {resource === "users" ? <Chip label={selectedIds.includes(item.id) ? "Selected" : "Select account"} selected={selectedIds.includes(item.id)} onPress={() => setSelectedIds((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id].slice(0, 100))} /> : null}
+         {resource === "applications" ? <Button title="Review application" tone="ghost" onPress={() => { setSelected(item); setNotes(item.adminNotes ?? ""); }} /> : resource === "certificates" ? <>
+           <Text className="text-xs text-mr-muted">{item.verificationCode}</Text>
+           <Button title={item.status === "revoked" ? "Restore certificate" : "Revoke certificate"} tone="ghost" loading={action.isPending} onPress={() => confirmed("Update certificate", item.title, () => action.mutate({ path: "/api/admin/certificates", method: "PATCH", body: { certificateId: item.id, action: item.status === "revoked" ? "restore" : "revoke" } }))} />
+@@ -107,19 +114,21 @@
+   const allowed = useAuthStore((state) => state.user?.role === "admin");
+   const client = useQueryClient();
+   const [status, setStatus] = useState("all");
++  const [type, setType] = useState("all");
+   const [q, setQ] = useState("");
+   const [amount, setAmount] = useState("");
+   const [phone, setPhone] = useState("");
+   const [email, setEmail] = useState("");
+   const [reason, setReason] = useState("");
+   const key = ["admin-finance"];
+-  const result = useQuery({ queryKey: [...key, status, q], enabled: allowed, queryFn: () => apiFetch<{ summary: Record<string, number>; transactions: Transaction[] }>(`/api/mobile/admin/records?resource=finance&status=${status}&q=${encodeURIComponent(q)}`, {}, true) });
++  const result = useQuery({ queryKey: [...key, status, q, type, route.params?.earnings], enabled: allowed, queryFn: () => apiFetch<{ summary: Record<string, number>; transactions: Transaction[] }>(`/api/mobile/admin/records?resource=${route.params?.earnings ? "earnings" : "finance"}&status=${status}&type=${type}&q=${encodeURIComponent(q)}`, {}, true) });
+   const balance = useQuery({ queryKey: ["admin-provider-balance"], enabled: false, queryFn: () => apiFetch<{ balance: number }>("/api/admin/payments/balance", {}, true) });
+   const action = useMutation({ mutationFn: ({ path, body }: { path: string; body: object }) => apiFetch(path, { method: "POST", body: JSON.stringify(body) }, true), onSuccess: (_, variables) => { void client.invalidateQueries({ queryKey: key }); if (variables.path.endsWith("/send")) { setAmount(""); setPhone(""); setEmail(""); setReason(""); Alert.alert("Payout submitted", "Review the transaction status below."); } } });
+   return <Screen><AppHeader title={route.params?.earnings ? "Platform earnings" : "Payments and finance"} onBack={navigation.goBack} />
+     {!allowed ? <StateView error="Admin access required." /> : <>
+       <SearchBar value={q} onChangeText={setQ} placeholder="Find transaction" />
+       <View className="flex-row flex-wrap gap-2">{["all", "pending", "completed", "failed"].map((item) => <Chip key={item} label={item} selected={status === item} onPress={() => setStatus(item)} />)}</View>
++      {route.params?.earnings ? <View className="flex-row flex-wrap gap-2">{["all", "course_earning", "course_earning_pending", "product_earning", "consulting_earning", "freelance_earning", "referral_earning", "platform_income"].map((item) => <Chip key={item} label={item.replaceAll("_", " ")} selected={type === item} onPress={() => setType(item)} />)}</View> : null}
+       {result.data ? <View className="flex-row flex-wrap gap-2">{[["Received", "receivedFrw"], ["Sent", "sentFrw"], ["Pending", "pendingFrw"], ["Completed", "completed"]].map(([label, field]) => <Metric key={field} label={label} value={String(result.data?.summary[field] ?? 0)} icon="wallet-outline" />)}</View> : <StateView loading={result.isLoading} error={result.error?.message} onRetry={() => void result.refetch()} />}
+       <Card><SectionHeader title="Payment provider" /><Button title="Check provider balance" tone="ghost" loading={balance.isFetching} onPress={() => void balance.refetch()} />{balance.data ? <Text className="text-lg font-black text-mr-ink">FRW {balance.data.balance}</Text> : null}{balance.error ? <Text className="text-mr-danger">{balance.error.message}</Text> : null}</Card>
+       <Card><SectionHeader title="Send payout" /><Field label="Amount (FRW)" keyboardType="number-pad" value={amount} onChangeText={setAmount} /><Field label="Recipient MTN number" keyboardType="phone-pad" value={phone} onChangeText={setPhone} /><Field label="Recipient email" keyboardType="email-address" value={email} onChangeText={setEmail} /><Field label="Reason" value={reason} onChangeText={setReason} />
+--- a/mobile/src/screens/creator.tsx
++++ b/mobile/src/screens/creator.tsx
+@@ -19,7 +19,7 @@
+   const result = useQuery({ queryKey: ["my-gigs", user?.id], enabled: allowed, queryFn: () => apiFetch<{ items: CatalogItem[] }>("/api/gigs?all=true&limit=50", {}, true) });
+   return <Screen><AppHeader title="Freelancer studio" onBack={navigation.goBack} />
+     {!allowed ? <Card><SectionHeader title="Freelancer account required" /><Button title="Account modes" onPress={() => navigation.navigate("AccountModes")} /></Card> : <>
+-      <Card><SectionHeader title="Your creative profile" /><Button title="Edit profile and portfolio" icon="account-edit-outline" onPress={() => navigation.navigate("FreelancerEditor")} /><Button title="Contracts" icon="briefcase-outline" tone="ghost" onPress={() => navigation.navigate("Contracts")} /><Button title="Earnings and payouts" icon="wallet-outline" tone="ghost" onPress={() => navigation.navigate("Wallet")} /></Card>
++      <Card><SectionHeader title="Your creative profile" /><Button title="Edit profile and portfolio" icon="account-edit-outline" onPress={() => navigation.navigate("FreelancerEditor")} /><Button title="Contracts" icon="briefcase-outline" tone="ghost" onPress={() => navigation.navigate("Contracts")} /><Button title="Earnings and payouts" icon="wallet-outline" tone="ghost" onPress={() => navigation.navigate("Referrals", { earnings: true })} /></Card>
+       <SectionHeader title="Your services" action="Refresh" onAction={() => void result.refetch()} />
+       <Button title="Create a service" icon="plus" onPress={() => navigation.navigate("GigEditor", {})} />
+       {result.isLoading || result.error || !result.data?.items.length ? <StateView loading={result.isLoading} error={result.error?.message} empty="No services published yet." onRetry={() => void result.refetch()} /> : result.data.items.map((item) => <Card key={itemId(item)} onPress={() => navigation.navigate("GigEditor", { id: itemId(item) })}>
+@@ -154,7 +154,7 @@
+   return <Screen><AppHeader title="Consultant studio" onBack={navigation.goBack} />{!allowed ? <Card><SectionHeader title="Consultant account required" /><Button title="Account modes" onPress={() => navigation.navigate("AccountModes")} /></Card> : <>
+       <Button title="Create consulting service" icon="plus" onPress={() => navigation.navigate("ConsultantEditor", {})} />
+       <Button title="Sessions and schedule" tone="ghost" onPress={() => navigation.navigate("WorkspaceDirectory", { role: "consultant" })} />
+-      <Button title="Earnings" tone="ghost" onPress={() => navigation.navigate("Wallet")} />
++      <Button title="Earnings" tone="ghost" onPress={() => navigation.navigate("Referrals", { earnings: true })} />
+       {result.isLoading || result.error || !result.data?.items.length ? <StateView loading={result.isLoading} error={result.error?.message} empty="No consulting services yet." onRetry={() => void result.refetch()} /> :
+         result.data.items.map((item) => <Card key={itemId(item)} onPress={() => navigation.navigate("ConsultantEditor", { id: itemId(item) })}><View className="flex-row items-center gap-[12px]"><RemoteImage uri={item.image} style={s.thumb} accessibilityLabel={String(item.serviceTitle ?? item.title)} /><View className="flex-1 gap-[5px]"><Text className="text-mr-ink font-extrabold text-[17px]">{String(item.serviceTitle ?? item.title)}</Text><Text className="text-mr-muted text-[14px] leading-[20px]">{String(item.rate ?? "")} ? {item.status}</Text></View></View></Card>)}
+     </>}
+--- a/mobile/src/screens/information.tsx
++++ b/mobile/src/screens/information.tsx
+@@ -3,7 +3,7 @@
+ import { MaterialCommunityIcons } from "@expo/vector-icons";
+ import { useMutation } from "@tanstack/react-query";
+ import type { NativeStackNavigationProp, NativeStackScreenProps } from "@react-navigation/native-stack";
+-import { AppHeader, Button, Card, Field, Screen, SectionHeader } from "../components/ui";
++import { AppHeader, Button, Card, Chip, Field, Screen, SectionHeader } from "../components/ui";
+ import { apiFetch } from "../api/client";
+ import { usePalette, type Palette } from "../theme";
+ import { useAuthStore } from "../auth/store";
+@@ -104,3 +104,19 @@
+ const styles = (colors: Palette) => StyleSheet.create({
+   body: { fontSize: 14, lineHeight: 21, color: colors.text },
+ });
++
++export function SupportAgentScreen({ navigation }: NativeStackScreenProps<RootStackParamList, "SupportAgent">) {
++  const [draft, setDraft] = useState("");
++  const [clientId] = useState(() => "support-mobile-" + Date.now() + "-" + Math.random().toString(36).slice(2));
++  const [conversationId, setConversationId] = useState<string>();
++  const [messages, setMessages] = useState<{ role: "user" | "agent"; content: string }[]>([]);
++  const ask = useMutation({ mutationFn: (question: string) => apiFetch<{ output: string; conversationId: string }>("/api/ai-tools/text", { method: "POST", body: JSON.stringify({ clientId, conversationId, prompt: "You are the MR Creativist public support agent. Give practical steps and useful platform pages. Support request: " + question }) }), onSuccess: (result) => { setConversationId(result.conversationId); setMessages((current) => [...current, { role: "agent", content: result.output }]); } });
++  function send(value: string) { if (!value.trim() || ask.isPending) return; setMessages((current) => [...current, { role: "user", content: value.trim() }]); setDraft(""); ask.mutate(value.trim()); }
++  return <Screen><AppHeader title="Support" subtitle="AI assistant and contact options" onBack={navigation.goBack} />
++    <Card><SectionHeader title="How can we help?" /><View className="flex-row flex-wrap gap-2">{["Account validation", "Publish business listing", "Course or payment", "Contact freelancer"].map((prompt) => <Chip key={prompt} label={prompt} onPress={() => send(prompt)} />)}</View></Card>
++    {messages.map((message, index) => <Card key={index} className={message.role === "user" ? "bg-mr-surfaceSoft self-end max-w-[90%]" : "self-start max-w-[90%]"}><Text className="text-xs font-bold text-mr-primary">{message.role === "user" ? "You" : "MR Creativist support"}</Text><Text selectable className="text-mr-text leading-6">{message.content}</Text></Card>)}
++    {ask.error ? <Text className="text-mr-danger">{ask.error.message}</Text> : null}
++    <Card><Field label="Your question" value={draft} onChangeText={setDraft} multiline /><Button title="Send" icon="send-outline" loading={ask.isPending} disabled={!draft.trim()} onPress={() => send(draft)} /></Card>
++    <SectionHeader title="More support" /><Button title="Open messages" tone="ghost" onPress={() => navigation.navigate("Messages")} /><Button title="Contact support" tone="ghost" onPress={() => navigation.navigate("Contact")} /><Button title="Email support" tone="ghost" onPress={() => void Linking.openURL("mailto:support@mrcreativist.ca")} /><Button title="Call support" tone="ghost" onPress={() => void Linking.openURL("tel:+250789223887")} />
++  </Screen>;
++}
+--- a/mobile/src/screens/profile.tsx
++++ b/mobile/src/screens/profile.tsx
+@@ -102,7 +102,7 @@
+       <MenuRow title="Referrals" icon="link-variant" onPress={() => nav.navigate("Referrals")} />
+       <MenuRow title="My purchases" icon="cart-outline" onPress={() => nav.navigate("AccountHistory", { kind: "orders" })} />
+       <MenuRow title="My courses" icon="book-open-outline" onPress={() => nav.navigate("AccountHistory", { kind: "enrollments" })} />
+-      <MenuRow title="Certificates" icon="certificate-outline" onPress={() => nav.navigate("AccountHistory", { kind: "certificates" })} />
++      <MenuRow title="Certificates" icon="certificate-outline" onPress={() => nav.navigate("CertificatesWorkbench")} />
+       <MenuRow title="Consultations" icon="calendar-outline" onPress={() => nav.navigate("AccountHistory", { kind: "bookings" })} />
+       <MenuRow title="Account tools" icon="folder-cog-outline" onPress={() => nav.navigate("WorkspaceDirectory", { role: "dashboard" })} />
+       <MenuRow title="My workspace" icon="view-dashboard-outline" onPress={() => nav.navigate("CreatorDashboard")} />
+@@ -313,6 +313,7 @@
+         <>
+           <LinearGradient colors={[colors.navy, colors.primary]} style={s.dashboardHero}><Text className="text-[#CFE0FF] text-[10px] font-black tracking-[1.1px]">{admin ? "PLATFORM CONTROL" : "YOUR WORKSPACE"}</Text><Text className="text-white text-[24px] leading-[29px] font-black">{admin ? "Run the platform from anywhere." : `Welcome back, ${user.name.split(" ")[0]}.`}</Text><Text className="text-[#E8F0FF] text-[12px] leading-[18px]">{admin ? "Users, reviews, transactions and content in one mobile dashboard." : "Create, publish, learn and track your growth."}</Text></LinearGradient>
+           <View className="flex-row flex-wrap gap-[9px]"><Metric label="Courses" value={String(metrics.courses ?? 0)} icon="book-open-page-variant-outline" /><Metric label="Products" value={String(metrics.products ?? 0)} icon="package-variant" /><Metric label="Orders" value={String(metrics.orders ?? 0)} icon="cart-outline" /><Metric label="Messages" value={String(metrics.messages ?? 0)} icon="message-outline" /></View>
++          {!admin ? <><SectionHeader title="Publication status" /><View className="flex-row flex-wrap gap-2">{[["Published", "published"], ["Drafts", "drafts"], ["In review", "review"], ["Archived", "archived"]].map(([label, key]) => <Metric key={key} label={label} value={String(metrics[key] ?? 0)} icon="file-document-outline" />)}</View><Button title="Earnings and referrals" tone="ghost" onPress={() => nav.navigate("Referrals", { earnings: true })} /></> : null}
+           <SectionHeader title="Workspaces" />
+           <MenuRow title="Freelancer Studio" detail="Services, portfolio and earnings" icon="palette-outline" onPress={() => nav.navigate("FreelancerStudio")} />
+           <MenuRow title="Consultant Studio" detail="Services, sessions and schedule" icon="account-tie-outline" onPress={() => nav.navigate("ConsultantStudio")} />
+@@ -370,6 +371,7 @@
+     <Screen>
+       <AppHeader title={copy.settings} subtitle="Support, privacy and preferences" onBack={nav.goBack} />
+       <SectionHeader title="Help" />
++      <MenuRow title="AI support assistant" icon="robot-outline" onPress={() => nav.navigate("SupportAgent")} />
+       <MenuRow title="Help center & FAQ" icon="help-circle-outline" onPress={() => nav.navigate("InformationDirectory")} />
+       <MenuRow title="Support tickets" icon="ticket-confirmation-outline" onPress={() => nav.navigate("Workspace", { path: "/dashboard/support" })} />
+       <MenuRow title="Contact MR Creativist" icon="email-outline" onPress={() => nav.navigate("Contact")} />

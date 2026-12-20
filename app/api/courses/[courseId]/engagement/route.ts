@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { requireMobileUser } from "@/lib/mobile-auth";
 import Course from "@/models/Course";
 import CourseCommunityMessage from "@/models/CourseCommunityMessage";
 import CourseLike from "@/models/CourseLike";
@@ -136,12 +137,12 @@ async function ensureLegacyCourseLikes(course: EngagementCourse) {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ courseId: string }> }
 ) {
   try {
     await requireMongo();
-    const session = await auth();
+    const session = request.headers.has("authorization") ? { user: await requireMobileUser(request) } : await auth();
     const { courseId } = await params;
     const course = await Course.findOne(mongoIdOrSlug(courseId))
       .select(
@@ -184,7 +185,7 @@ export async function POST(
       return jsonOk(await engagementPayload(course.toObject()));
     }
 
-    const session = await auth();
+    const session = request.headers.has("authorization") ? { user: await requireMobileUser(request) } : await auth();
     if (!session?.user)
       return jsonOk({ error: "Authentication required." }, 401);
 

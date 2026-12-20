@@ -1,11 +1,11 @@
-import { auth } from "@/auth";
+import { requireAuthenticated } from "@/lib/mongo-api";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import connectMongoDB from "@/lib/mongodb";
 import Notification from "@/models/Notification";
 
 export async function GET(request: Request) {
   try {
-    const session = await auth();
+    const session = await requireAuthenticated(request);
     if (!session?.user) throw new ApiError("Unauthorized.", 401);
 
     await connectMongoDB();

@@ -172,13 +172,8 @@ async function productAllowsCheckout(product: LooseRecord) {
   return Boolean(product.isVerified || verifiedSeller);
 }
 
-async function createOrderFromItems(
-  session: CheckoutSession,
-  body: LooseRecord
-) {
-  const buyer = await buyerFrom(session, body);
-  const items = Array.isArray(body.items) ? body.items : [];
-  const paymentDetails = asRecord(body.paymentDetails);
+export async function quoteProductItems(items: unknown[]) {
+  await connectMongoDB();
   if (!items.length) throw new Error("At least one item is required.");
 
   const orderItems: Array<{
@@ -245,6 +240,15 @@ async function createOrderFromItems(
   const tax = 0;
   const total = subtotal;
 
+  return { orderItems, subtotal, discount, tax, total, currency: "FRW" as const };
+}
+
+async function createOrderFromItems(session: CheckoutSession, body: LooseRecord) {
+  const buyer = await buyerFrom(session, body);
+  const items = Array.isArray(body.items) ? body.items : [];
+  const paymentDetails = asRecord(body.paymentDetails);
+  const { orderItems, subtotal, discount, tax, total } = await quoteProductItems(items);
+
   const order = await Order.create({
     buyerId: buyer.id,
     buyerName: buyer.name,
@@ -259,6 +263,7 @@ async function createOrderFromItems(
     status: "pending",
     metadata: {
       checkoutSource: body.source ?? "checkout",
+      ...(body.source === "mobile" && body.idempotencyKey ? { idempotencyKey: body.idempotencyKey } : {}),
       originalPaymentMethod: body.paymentMethod,
       buyerPhone: body.buyerPhone ?? body.phone ?? paymentDetails.mobilePhone,
       billingAddress: buyer.billingAddress,

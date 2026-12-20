@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
 import { Linking, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp, NativeStackScreenProps } from "@react-navigation/native-stack";
-import { apiFetch, collection, type CatalogItem } from "../api/client";
+import { apiFetch, catalogPrice, type CatalogItem } from "../api/client";
 import { AppHeader, Button, Card, Chip, RemoteImage, Screen, SearchBar, SectionHeader, StateView } from "../components/ui";
-import { colors } from "../theme";
+import { colors, usePalette, type Palette } from "../theme";
+import { useCart } from "../cart";
+import { useAuthStore } from "../auth/store";
 import type { RootStackParamList } from "../navigation/types";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -29,72 +31,77 @@ function itemImage(item: CatalogItem) {
 }
 
 function itemId(item: CatalogItem) {
-  return String(item.id ?? item._id ?? item.slug ?? "");
+  return String(item.profileId ?? item.id ?? item._id ?? item.slug ?? "");
 }
 
-function priceLabel(item: CatalogItem) {
-  if (item.price === undefined || item.price === null || item.price === "") return "";
-  return `${item.currency ?? "FRW"} ${Number(item.price).toLocaleString()}`;
-}
+function priceLabel(item: CatalogItem) { return catalogPrice(item); }
 
 function CourseCatalogCard({ item, onPress }: { item: CatalogItem; onPress: () => void }) {
+  const colors = usePalette();
+  const s = makeStyles(colors);
   return (
-    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} style={s.courseCard}>
-      <View style={s.courseMedia}>
+    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="flex-row min-h-[132px] p-3 gap-4">
+      <View className="relative w-[116px]">
         <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={s.courseThumb} />
-        <View style={s.playBadge}><MaterialCommunityIcons name="play" size={16} color="white" /></View>
+        <View className="absolute left-[8px] bottom-[8px] w-[30px] h-[30px] rounded-[15px] items-center justify-center bg-mr-primary"><MaterialCommunityIcons name="play" size={16} color="white" /></View>
       </View>
-      <View style={s.courseBody}>
-        <Text numberOfLines={2} style={s.cardTitle}>{itemTitle(item)}</Text>
-        <Text numberOfLines={1} style={s.cardMeta}>{String(item.instructorName ?? item.category ?? "MR Creativist")}</Text>
-        <View style={s.metaRow}>
-          <Text style={s.rating}>★ {Number(item.rating ?? 4.8).toFixed(1)}</Text>
-          <Text style={s.cardMeta}>{String(item.duration ?? `${item.lessonsCount ?? 0} lessons`)}</Text>
+      <View className="flex-1 justify-center gap-[4px]">
+        <Text numberOfLines={2} className="text-mr-ink text-[16px] leading-[21px] font-black">{itemTitle(item)}</Text>
+        <Text numberOfLines={1} className="text-mr-muted text-xs leading-4 font-semibold">{String(item.instructorName ?? item.instructor ?? item.category ?? "MR Creativist")}</Text>
+        <View className="flex-row flex-wrap items-center gap-[7px]">
+          <Text className="text-mr-warning text-[11px] font-black">★ {item.rating === undefined ? "?" : Number(item.rating).toFixed(1)}</Text>
+          <Text className="text-mr-muted text-xs leading-4 font-semibold">{String(item.duration ?? `${item.lessonsCount ?? 0} lessons`)}</Text>
         </View>
-        <Text style={s.price}>{priceLabel(item) || "Free"}</Text>
+        <Text className="text-mr-primary font-black text-[15px]">{priceLabel(item) || "Free"}</Text>
       </View>
     </Card>
   );
 }
 
 function ProductCatalogCard({ item, onPress }: { item: CatalogItem; onPress: () => void }) {
+  const colors = usePalette();
+  const s = makeStyles(colors);
   return (
-    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} style={s.productCard}>
-      <View style={s.productMedia}>
+    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="w-[48%] p-2.5 gap-2">
+      <View className="relative">
         <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={s.productThumb} />
-        <View style={s.heartBadge}><MaterialCommunityIcons name="heart-outline" size={18} color={colors.navy} /></View>
+
       </View>
-      <Text numberOfLines={2} style={s.productTitle}>{itemTitle(item)}</Text>
-      <Text style={s.price}>{priceLabel(item) || "View price"}</Text>
-      <Text numberOfLines={1} style={s.cardMeta}>★ {Number(item.rating ?? 4.8).toFixed(1)} · {String(item.location ?? item.category ?? "Online")}</Text>
+      <Text numberOfLines={2} className="text-mr-ink text-[14px] leading-[19px] font-black">{itemTitle(item)}</Text>
+      <Text className="text-mr-primary font-black text-[15px]">{priceLabel(item) || "View price"}</Text>
+      <Text numberOfLines={1} className="text-mr-muted text-xs leading-4 font-semibold">★ {item.rating === undefined ? "?" : Number(item.rating).toFixed(1)} · {String(item.location ?? item.category ?? "Online")}</Text>
     </Card>
   );
 }
 
 function JobCatalogCard({ item, onPress }: { item: CatalogItem; onPress: () => void }) {
+  const colors = usePalette();
+  const s = makeStyles(colors);
   const closed = String(item.status).toLowerCase() === "closed";
   return (
-    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} style={s.jobCard}>
-      <View style={s.jobIcon}><MaterialCommunityIcons name="briefcase" size={22} color={colors.primary} /></View>
-      <View style={s.jobBody}>
-        <Text numberOfLines={1} style={s.cardTitle}>{itemTitle(item)}</Text>
-        <Text numberOfLines={1} style={s.cardMeta}>{String(item.company ?? "Hiring company")}</Text>
-        <View style={s.metaRow}><Text style={s.cardMeta}>⌖ {String(item.location ?? "Remote")}</Text><Text style={s.cardMeta}>{String(item.type ?? "Full-time")}</Text></View>
+    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="min-h-[122px] flex-row items-start p-[13px] gap-[11px]">
+      <View className="w-[42px] h-[42px] rounded-[12px] items-center justify-center bg-mr-surfaceSoft"><MaterialCommunityIcons name="briefcase" size={22} color={colors.primary} /></View>
+      <View className="flex-1 gap-[4px]">
+        <Text numberOfLines={1} className="text-mr-ink text-[16px] leading-[21px] font-black">{itemTitle(item)}</Text>
+        <Text numberOfLines={1} className="text-mr-muted text-xs leading-4 font-semibold">{String(item.company ?? "Hiring company")}</Text>
+        <View className="flex-row flex-wrap items-center gap-[7px]"><Text className="text-mr-muted text-xs leading-4 font-semibold">⌖ {String(item.location ?? "Remote")}</Text><Text className="text-mr-muted text-xs leading-4 font-semibold">{String(item.type ?? "Full-time")}</Text></View>
         <Text numberOfLines={1} style={[s.salary, closed && s.closed]}>{closed ? "Applications closed" : String(item.salary ?? "Competitive pay")}</Text>
       </View>
-      <MaterialCommunityIcons name="bookmark-outline" size={21} color={colors.navy} />
+      <MaterialCommunityIcons name="chevron-right" size={21} color={colors.muted} />
     </Card>
   );
 }
 
 function PersonCatalogCard({ item, kind, onPress }: { item: CatalogItem; kind: "freelancer" | "business"; onPress: () => void }) {
+  const colors = usePalette();
+  const s = makeStyles(colors);
   return (
-    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} style={s.personCard}>
+    <Card onPress={onPress} label={`Open ${itemTitle(item)}`} className="min-h-[90px] flex-row items-center p-[11px]">
       <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={s.personImage} />
-      <View style={s.jobBody}>
-        <Text numberOfLines={1} style={s.cardTitle}>{itemTitle(item)}</Text>
-        <Text numberOfLines={2} style={s.cardMeta}>{String(item.shortDescription ?? item.category ?? item.location ?? "View profile")}</Text>
-        <Text style={s.salary}>{kind === "freelancer" ? String(item.hourlyRate ?? "Available for work") : String(item.location ?? "Open for business")}</Text>
+      <View className="flex-1 gap-[4px]">
+        <Text numberOfLines={1} className="text-mr-ink text-[16px] leading-[21px] font-black">{itemTitle(item)}</Text>
+        <Text numberOfLines={2} className="text-mr-muted text-xs leading-4 font-semibold">{String(item.shortDescription ?? item.category ?? item.location ?? "View profile")}</Text>
+        <Text className="text-mr-primary text-[12px] font-black">{kind === "freelancer" ? String(item.rate ?? item.hourlyRate ?? "View profile") : String(item.location ?? "Open for business")}</Text>
       </View>
       <MaterialCommunityIcons name="chevron-right" size={22} color={colors.muted} />
     </Card>
@@ -109,21 +116,27 @@ function CatalogCard({ item, kind, onPress }: { item: CatalogItem; kind: Catalog
 }
 
 export function CatalogScreen({ kind, embedded = false }: { kind: CatalogKind; embedded?: boolean }) {
+  const colors = usePalette();
+  const s = makeStyles(colors);
   const nav = useNavigation<Nav>();
   const spec = specs[kind];
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All");
-  const result = useQuery({ queryKey: ["catalog", kind], queryFn: () => collection(spec.endpoint), staleTime: 60_000 });
-  const categories = useMemo(() => ["All", ...Array.from(new Set((result.data ?? []).map((item) => String(item.category ?? item.type ?? "Other"))))].slice(0, 8), [result.data]);
-  const items = useMemo(() => (result.data ?? []).filter((item) => {
-    const haystack = `${itemTitle(item)} ${item.category ?? ""} ${item.description ?? ""}`.toLowerCase();
-    return haystack.includes(query.toLowerCase()) && (category === "All" || String(item.category ?? item.type) === category);
-  }), [category, query, result.data]);
+  const searchTerm = kind === "course" || kind === "product" ? query.trim() : query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const result = useInfiniteQuery({
+    queryKey: ["catalog", kind, query.trim()],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) => apiFetch<{ items: CatalogItem[]; total?: number }>(`${spec.endpoint}&page=${pageParam}&q=${encodeURIComponent(searchTerm)}`),
+    getNextPageParam: (last, pages) => (last.total ?? 0) > pages.reduce((sum, page) => sum + page.items.length, 0) ? pages.length + 1 : undefined,
+    staleTime: 60_000
+  });
+  const loaded = useMemo(() => Array.from(new Map((result.data?.pages ?? []).flatMap((page) => page.items).map((item) => [itemId(item), item])).values()), [result.data]);
+  const categories = useMemo(() => ["All", ...Array.from(new Set(loaded.map((item) => String(item.category ?? item.type ?? "Other"))))].slice(0, 8), [loaded]);
+  const items = useMemo(() => loaded.filter((item) => category === "All" || String(item.category ?? item.type ?? "Other") === category), [category, loaded]);
 
   const content = (
     <>
-      {!embedded ? <AppHeader title={spec.title} subtitle={spec.subtitle} onSearch={() => nav.navigate("Search")} /> : null}
-      <SearchBar value={query} onChangeText={setQuery} placeholder={`Search ${spec.title.toLowerCase()}...`} />
+      <SearchBar value={query} onChangeText={(value) => { setQuery(value); setCategory("All"); }} placeholder={`Search ${spec.title.toLowerCase()}...`} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.chips}>
         {categories.map((item) => <Chip key={item} label={item} selected={item === category} onPress={() => setCategory(item)} />)}
       </ScrollView>
@@ -134,11 +147,12 @@ export function CatalogScreen({ kind, embedded = false }: { kind: CatalogKind; e
           {items.map((item) => <CatalogCard key={itemId(item)} item={item} kind={kind} onPress={() => nav.navigate(spec.route as "CourseDetail", { id: itemId(item) })} />)}
         </View>
       )}
+      {result.hasNextPage ? <Button title="Load more" tone="ghost" loading={result.isFetchingNextPage} onPress={() => void result.fetchNextPage()} /> : null}
     </>
   );
 
-  if (embedded) return <View style={s.embedded}>{content}</View>;
-  return <Screen refreshControl={<RefreshControl refreshing={result.isRefetching} onRefresh={() => void result.refetch()} tintColor={colors.primary} />}>{content}</Screen>;
+  if (embedded) return <View className="gap-[12px]">{content}</View>;
+  return <Screen refreshControl={<RefreshControl refreshing={result.isRefetching} onRefresh={() => void result.refetch()} tintColor={colors.primary} />}><AppHeader title={spec.title} subtitle={spec.subtitle} onBack={nav.goBack} onSearch={() => nav.navigate("Search")} />{content}</Screen>;
 }
 
 export const CoursesScreen = () => <CatalogScreen kind="course" />;
@@ -155,7 +169,10 @@ export function GlobalSearchScreen() {
   function open(item: CatalogItem) {
     const type = String(item.type ?? item.kind ?? "").toLowerCase();
     const id = itemId(item);
-    if (type.includes("course")) nav.navigate("CourseDetail", { id });
+    if (type === "consulting") nav.navigate("ServiceDetail", { id });
+    else if (type === "blog" || type === "post") nav.navigate("ArticleDetail", { id });
+    else if (type.includes("ai")) nav.navigate("AIStudio");
+    else if (type.includes("course")) nav.navigate("CourseDetail", { id });
     else if (type.includes("job")) nav.navigate("JobDetail", { id });
     else if (type.includes("freelancer")) nav.navigate("FreelancerProfile", { id });
     else if (type.includes("business") || type.includes("shop")) nav.navigate("BusinessDetail", { id });
@@ -171,11 +188,23 @@ export function GlobalSearchScreen() {
 }
 
 function DetailLayout({ item, kind, onPrimary }: { item: CatalogItem; kind: CatalogKind; onPrimary: () => void }) {
+  const colors = usePalette();
+  const s = makeStyles(colors);
+  const [activeImage, setActiveImage] = useState(0);
+  const images = Array.from(new Set([itemImage(item), ...(item.images ?? [])].filter(Boolean)));
   return (
     <>
-      <RemoteImage uri={itemImage(item)} accessibilityLabel={itemTitle(item)} style={s.heroImage} />
-      <View style={s.detailHeader}><Chip label={String(item.status ?? item.category ?? kind)} selected /><Text style={s.detailTitle}>{itemTitle(item)}</Text><Text style={s.detailMeta}>{String(item.instructorName ?? item.sellerName ?? item.company ?? item.location ?? "MR Creativist")}</Text>{priceLabel(item) ? <Text style={s.detailPrice}>{priceLabel(item)}</Text> : null}</View>
-      <Text style={s.description}>{String(item.description ?? item.shortDescription ?? "Details will be available soon.")}</Text>
+      <RemoteImage uri={images[activeImage] ?? itemImage(item)} accessibilityLabel={itemTitle(item)} style={s.heroImage} />
+      {images.length > 1 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 9 }}>
+        {images.map((uri, index) => <Card key={uri} onPress={() => setActiveImage(index)} className={activeImage === index ? "p-1 border-mr-primary" : "p-1"}><RemoteImage uri={uri} accessibilityLabel={`Image ${index + 1}`} style={{ width: 70, height: 58, borderRadius: 12 }} /></Card>)}
+      </ScrollView> : null}
+      <View className="gap-3"><Chip label={String(item.status ?? item.category ?? kind)} selected /><Text className="text-mr-ink text-[30px] leading-[36px] font-black tracking-[-0.5px]">{itemTitle(item)}</Text><Text className="text-mr-muted text-[14px] font-semibold">{String(item.instructorName ?? item.instructor ?? item.sellerName ?? item.seller ?? item.company ?? item.location ?? "MR Creativist")}</Text>{priceLabel(item) ? <Text className="text-mr-primary text-[23px] font-black">{priceLabel(item)}</Text> : null}</View>
+      {(kind === "course" || kind === "product") ? <View className="flex-row gap-2">
+        <View className="flex-1 rounded-[18px] border border-mr-border bg-mr-surface items-center p-3 gap-1"><MaterialCommunityIcons name={kind === "course" ? "book-open-page-variant-outline" : "package-variant-closed"} size={24} color={colors.primary} /><Text className="text-mr-ink font-bold text-xs">{kind === "course" ? String(item.lessonsCount ?? item.modules?.length ?? 0) + " lessons" : String(item.type ?? "Product")}</Text></View>
+        {item.rating !== undefined ? <View className="flex-1 rounded-[18px] border border-mr-border bg-mr-surface items-center p-3 gap-1"><MaterialCommunityIcons name="star-outline" size={24} color={colors.warning} /><Text className="text-mr-ink font-bold text-xs">{Number(item.rating).toFixed(1)} rating</Text></View> : null}
+        <View className="flex-1 rounded-[18px] border border-mr-border bg-mr-surface items-center p-3 gap-1"><MaterialCommunityIcons name={kind === "course" ? "clock-outline" : "shield-check-outline"} size={24} color={colors.primary} /><Text className="text-mr-ink font-bold text-xs text-center">{kind === "course" ? String(item.duration ?? "Self-paced") : "Checkout"}</Text></View>
+      </View> : null}
+      <Card><SectionHeader title={kind === "course" ? "About this course" : "Overview"} /><Text className="text-mr-text text-[15px] leading-[24px]">{String(item.description ?? item.shortDescription ?? "Details will be available soon.")}</Text></Card>
       <Button title={kind === "course" ? "Start learning" : kind === "product" ? "Buy now" : kind === "job" ? (String(item.status).toLowerCase() === "closed" ? "Applications closed" : "Apply now") : kind === "freelancer" ? "Message freelancer" : "Contact business"} onPress={onPrimary} disabled={kind === "job" && String(item.status).toLowerCase() === "closed"} />
       <Button title="Share" icon="share-variant-outline" tone="ghost" onPress={() => void Share.share({ message: `${itemTitle(item)} — ${shareUrl(kind, item)}` })} />
     </>
@@ -189,67 +218,73 @@ function shareUrl(kind: CatalogKind, item: CatalogItem) {
 }
 
 export function CourseDetailScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "CourseDetail">) {
+  const colors = usePalette();
+  const s = makeStyles(colors);
   const result = useQuery({ queryKey: ["course", route.params.id], queryFn: () => apiFetch<CatalogItem>(`/api/courses/${encodeURIComponent(route.params.id)}`) });
-  return <Screen><AppHeader title="Course details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={result.data} kind="course" onPrimary={() => navigation.navigate("CoursePlayer", { id: route.params.id })} /><SectionHeader title="Curriculum" />{(result.data.modules ?? []).map((module, index) => <Card key={`${module.title}-${index}`}><Text style={s.moduleTitle}>Module {index + 1}: {module.title}</Text><Text style={s.cardMeta}>{module.description}</Text>{(module.lessons ?? []).map((lesson, lessonIndex) => <View key={`${lesson.title}-${lessonIndex}`} style={s.lesson}><View style={s.lessonIcon}><MaterialCommunityIcons name={lesson.videoUrl ? "play" : "file-document-outline"} size={16} color={colors.primary} /></View><Text style={s.lessonText}>{lesson.title}</Text><Text style={s.cardMeta}>{lesson.durationMinutes ?? 0}m</Text></View>)}</Card>)}</>}</Screen>;
+  return <Screen><AppHeader title="Course details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={result.data} kind="course" onPrimary={() => navigation.navigate("CoursePlayer", { id: route.params.id })} /><Button title="Watch course preview" tone="ghost" icon="play-circle-outline" onPress={() => navigation.navigate("CoursePreview", { id: route.params.id })} /><Button title="Reviews and ratings" tone="ghost" onPress={() => navigation.navigate("CourseReviews", { id: route.params.id })} /><SectionHeader title="Curriculum" />{(result.data.modules ?? []).map((module, index) => <Card key={`${module.title}-${index}`}><Text className="text-mr-ink text-[15px] font-black">Module {index + 1}: {module.title}</Text><Text className="text-mr-muted text-xs leading-4 font-semibold">{module.description}</Text>{(module.lessons ?? []).map((lesson, lessonIndex) => <View key={`${lesson.title}-${lessonIndex}`} style={s.lesson}><View className="w-[30px] h-[30px] rounded-[10px] items-center justify-center bg-mr-surfaceSoft"><MaterialCommunityIcons name={lesson.videoUrl ? "play" : "file-document-outline"} size={16} color={colors.primary} /></View><Text className="flex-1 text-mr-text font-bold text-[12px]">{lesson.title}</Text><Text className="text-mr-muted text-xs leading-4 font-semibold">{lesson.durationMinutes ?? 0}m</Text></View>)}</Card>)}</>}</Screen>;
 }
 
 export function ProductDetailScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "ProductDetail">) {
+  const colors = usePalette();
+  const s = makeStyles(colors);
+  const addCart = useCart((state) => state.add);
+  const restoreCart = useCart((state) => state.restore);
+  const add = useMutation({ mutationFn: () => apiFetch("/api/marketplace/cart", { method: "POST", body: JSON.stringify({ productId: String(result.data?.id ?? route.params.id), quantity: 1 }) }), onSuccess: async () => { await restoreCart(); addCart(String(result.data?.id ?? route.params.id)); navigation.navigate("Cart"); } });
   const result = useQuery({ queryKey: ["product", route.params.id], queryFn: () => apiFetch<CatalogItem>(`/api/products/${encodeURIComponent(route.params.id)}`) });
-  return <Screen><AppHeader title="Product details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={result.data} kind="product" onPrimary={() => navigation.navigate("Checkout", { id: route.params.id })} />{result.data.tools?.length ? <Card><SectionHeader title="What’s included" />{result.data.tools.map((tool) => <View key={tool} style={s.lesson}><MaterialCommunityIcons name="check-circle" size={20} color={colors.success} /><Text style={s.lessonText}>{tool}</Text></View>)}</Card> : null}</>}</Screen>;
+  return <Screen><AppHeader title="Product details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={result.data} kind="product" onPrimary={() => navigation.navigate("Checkout", { id: route.params.id })} /><Button title="Add to cart" icon="cart-plus" tone="ghost" loading={add.isPending} onPress={() => add.mutate()} />{add.error ? <Text className="text-mr-danger">{add.error.message}</Text> : null}{result.data.tools?.length ? <Card><SectionHeader title="What’s included" />{result.data.tools.map((tool) => <View key={tool} style={s.lesson}><MaterialCommunityIcons name="check-circle" size={20} color={colors.success} /><Text className="flex-1 text-mr-text font-bold text-[12px]">{tool}</Text></View>)}</Card> : null}</>}</Screen>;
 }
 
 export function JobDetailScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "JobDetail">) {
   const result = useQuery({ queryKey: ["job", route.params.id], queryFn: () => apiFetch<CatalogItem>(`/api/jobs/${encodeURIComponent(route.params.id)}`) });
-  return <Screen><AppHeader title="Job details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <DetailLayout item={result.data} kind="job" onPrimary={() => navigation.navigate("Auth", { mode: "login" })} />}</Screen>;
+  return <Screen><AppHeader title="Job details" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <DetailLayout item={result.data} kind="job" onPrimary={() => void Linking.openURL(String(result.data?.applyUrl || (result.data?.contactEmail ? `mailto:${result.data.contactEmail}` : shareUrl("job", result.data!))))} />}</Screen>;
 }
 
 export function FreelancerProfileScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "FreelancerProfile">) {
+  const colors = usePalette();
+  const s = makeStyles(colors);
   const result = useQuery({ queryKey: ["freelancer", route.params.id], queryFn: () => apiFetch<CatalogItem>(`/api/freelancers/${encodeURIComponent(route.params.id)}`) });
-  return <Screen><AppHeader title="Freelancer" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <DetailLayout item={result.data} kind="freelancer" onPrimary={() => navigation.navigate("Messages")} />}</Screen>;
+  return <Screen><AppHeader title="Freelancer" onBack={navigation.goBack} />{result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={{ ...result.data, description: String(result.data.bio ?? ""), title: result.data.name }} kind="freelancer" onPrimary={() => { const owner = result.data?.userId ?? result.data?.ownerId ?? result.data?.id; if (typeof owner === "string" && owner) navigation.navigate("Conversation", { userId: owner, name: String(result.data?.name ?? "Freelancer") }); else navigation.navigate("Messages"); }} />{Array.isArray(result.data.portfolioItems) && result.data.portfolioItems.length ? <><SectionHeader title="Portfolio" />{(result.data.portfolioItems as { title: string; url: string; image?: string }[]).map((item, index) => <Card key={index} onPress={() => item.image ? navigation.navigate("MediaViewer", { uri: item.image, title: item.title }) : void Linking.openURL(item.url)}>{item.image ? <RemoteImage uri={item.image} style={s.heroImage} accessibilityLabel={item.title} /> : null}<Text className="text-mr-ink text-[16px] leading-[21px] font-black">{item.title}</Text><Button title="Open project" tone="ghost" onPress={() => void Linking.openURL(item.url)} /></Card>)}</> : null}</>}</Screen>;
 }
 
 export function BusinessDetailScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "BusinessDetail">) {
+  const colors = usePalette();
+  const s = makeStyles(colors);
   const result = useQuery({ queryKey: ["business", route.params.id], queryFn: () => apiFetch<CatalogItem>(`/api/shops/${encodeURIComponent(route.params.id)}`) });
   const item = result.data;
-  return <Screen><AppHeader title="Business" onBack={navigation.goBack} />{result.isLoading || result.error || !item ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={item} kind="business" onPrimary={() => void Linking.openURL(`tel:${String(item.phone ?? "")}`)} /><View style={s.actionGrid}><Button title="Call" icon="phone-outline" tone="ghost" onPress={() => void Linking.openURL(`tel:${String(item.phone ?? "")}`)} /><Button title="WhatsApp" icon="whatsapp" tone="ghost" onPress={() => void Linking.openURL(`https://wa.me/${String(item.phone ?? "").replace(/\D/g, "")}`)} /><Button title="Website" icon="web" tone="ghost" onPress={() => void Linking.openURL(String(item.website ?? "https://mrcreativist.ca"))} /></View></>}</Screen>;
+  return <Screen><AppHeader title="Business" onBack={navigation.goBack} />{result.isLoading || result.error || !item ? <StateView loading={result.isLoading} error={result.error instanceof Error ? result.error.message : null} onRetry={() => void result.refetch()} /> : <><DetailLayout item={item} kind="business" onPrimary={() => void Linking.openURL(`tel:${String(item.phone ?? "")}`)} /><View className="gap-[9px]"><Button title="Call" icon="phone-outline" tone="ghost" onPress={() => void Linking.openURL(`tel:${String(item.phone ?? "")}`)} /><Button title="WhatsApp" icon="whatsapp" tone="ghost" onPress={() => void Linking.openURL(`https://wa.me/${String(item.phone ?? "").replace(/\D/g, "")}`)} /><Button title="Website" icon="web" tone="ghost" onPress={() => void Linking.openURL(String(item.website ?? "https://mrcreativist.ca"))} /></View></>}</Screen>;
 }
 
-const s = StyleSheet.create({
-  embedded: { gap: 12 },
+export function CourseReviewsScreen({ route, navigation }: NativeStackScreenProps<RootStackParamList, "CourseReviews">) {
+  const colors = usePalette();
+  const s = makeStyles(colors);
+  const user = useAuthStore((state) => state.user);
+  const endpoint = `/api/courses/${encodeURIComponent(route.params.id)}/engagement`;
+  const [rating, setRating] = useState(0);
+  const result = useQuery({ queryKey: ["course-engagement", route.params.id, user?.id], queryFn: () => apiFetch<{ rating: number; ratingCount: number; userRating: number; likes: number; liked: boolean }>(endpoint, {}, Boolean(user)) });
+  const save = useMutation({ mutationFn: (action: "rate" | "toggle_like") => apiFetch(endpoint, { method: "POST", body: JSON.stringify({ action, rating }) }, true), onSuccess: () => void result.refetch() });
+  return <Screen><AppHeader title="Course reviews" onBack={navigation.goBack} />
+    {result.isLoading || result.error || !result.data ? <StateView loading={result.isLoading} error={result.error?.message} onRetry={() => void result.refetch()} /> : <Card>
+      <Text className="text-mr-primary text-[23px] font-black">{result.data.rating.toFixed(1)} / 5</Text>
+      <Text className="text-mr-muted text-xs leading-4 font-semibold">{result.data.ratingCount} ratings ? {result.data.likes} likes</Text>
+      {user ? <>
+        <SectionHeader title="Your rating" />
+        <View className="flex-row flex-wrap items-center gap-[7px]">{[1, 2, 3, 4, 5].map((value) => <Chip key={value} label={`${value} ?`} selected={value === (rating || result.data?.userRating)} onPress={() => setRating(value)} />)}</View>
+        <Button title="Save rating" loading={save.isPending} disabled={!rating} onPress={() => save.mutate("rate")} />
+        <Button title={result.data.liked ? "Remove like" : "Like course"} tone="ghost" disabled={save.isPending} onPress={() => save.mutate("toggle_like")} />
+      </> : <Button title="Sign in to rate" onPress={() => navigation.navigate("Auth", { mode: "login" })} />}
+      {save.error ? <Text style={{ color: colors.danger }}>{save.error.message}</Text> : null}
+    </Card>}
+  </Screen>;
+}
+const makeStyles = (colors: Palette) => StyleSheet.create({
   chips: { gap: 7, paddingRight: 14 },
   list: { gap: 10 },
   productGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  courseCard: { flexDirection: "row", minHeight: 118, padding: 9, gap: 11 },
-  courseMedia: { position: "relative", width: 112 },
-  courseThumb: { width: 112, height: "100%", minHeight: 98, borderRadius: 12, backgroundColor: colors.surfaceSoft },
-  playBadge: { position: "absolute", left: 8, bottom: 8, width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary },
-  courseBody: { flex: 1, justifyContent: "center", gap: 4 },
-  cardTitle: { color: colors.navy, fontSize: 14, lineHeight: 18, fontWeight: "900" },
-  cardMeta: { color: colors.muted, fontSize: 10.5, lineHeight: 15, fontWeight: "600" },
-  metaRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 7 },
-  rating: { color: colors.warning, fontSize: 11, fontWeight: "900" },
-  price: { color: colors.navy, fontWeight: "900", fontSize: 12 },
-  productCard: { width: "48.5%", padding: 8, gap: 5 },
-  productMedia: { position: "relative" },
-  productThumb: { width: "100%", aspectRatio: 1.18, borderRadius: 12, backgroundColor: colors.surfaceSoft },
-  heartBadge: { position: "absolute", right: 7, top: 7, width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.94)" },
-  productTitle: { color: colors.navy, fontSize: 12.5, lineHeight: 16, fontWeight: "900" },
-  jobCard: { minHeight: 122, flexDirection: "row", alignItems: "flex-start", padding: 13, gap: 11 },
-  jobIcon: { width: 42, height: 42, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSoft },
-  jobBody: { flex: 1, gap: 4 },
+  courseThumb: { width: 116, height: "100%", minHeight: 108, borderRadius: 16, backgroundColor: colors.surfaceSoft },
+  productThumb: { width: "100%", aspectRatio: 1.1, borderRadius: 17, backgroundColor: colors.surfaceSoft },
   salary: { color: colors.primary, fontSize: 12, fontWeight: "900" },
   closed: { color: colors.danger },
-  personCard: { minHeight: 90, flexDirection: "row", alignItems: "center", padding: 11 },
   personImage: { width: 62, height: 62, borderRadius: 16, backgroundColor: colors.surfaceSoft },
-  heroImage: { width: "100%", aspectRatio: 16 / 10, borderRadius: 20, backgroundColor: colors.surfaceSoft },
-  detailHeader: { gap: 7 },
-  detailTitle: { color: colors.navy, fontSize: 26, lineHeight: 31, fontWeight: "900", letterSpacing: -0.5 },
-  detailMeta: { color: colors.muted, fontSize: 14, fontWeight: "600" },
-  detailPrice: { color: colors.primary, fontSize: 23, fontWeight: "900" },
-  description: { color: colors.text, fontSize: 14, lineHeight: 22 },
-  moduleTitle: { color: colors.navy, fontSize: 15, fontWeight: "900" },
+  heroImage: { width: "100%", aspectRatio: 16 / 10, borderRadius: 24, backgroundColor: colors.surfaceSoft },
   lesson: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 9, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  lessonIcon: { width: 30, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceSoft },
-  lessonText: { flex: 1, color: colors.text, fontWeight: "700", fontSize: 12 },
-  actionGrid: { gap: 9 }
 });

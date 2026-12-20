@@ -1,3 +1,4 @@
+import { requireMobileUser } from "@/lib/mobile-auth";
 import Booking from "@/models/Booking";
 import ConsultingService from "@/models/ConsultingService";
 import { bookingSchema } from "@/lib/mongo-validations";
@@ -23,7 +24,9 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     await requireMongo();
-    const body = bookingSchema.parse(await readJson(request));
+    const payload = await readJson(request);
+    const user = request.headers.has("authorization") ? await requireMobileUser(request) : null;
+    const body = bookingSchema.parse(user ? { ...payload, clientName: user.name, clientEmail: user.email } : payload);
     const service = await ConsultingService.findOne(mongoIdOrSlug(body.serviceId)).lean();
 
     if (!service) return jsonOk({ error: "Consulting service not found." }, 404);

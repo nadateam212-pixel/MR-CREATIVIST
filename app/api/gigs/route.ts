@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     const filter: Record<string, unknown> = { status: { $ne: "archived" } };
 
     if (all || ownerId) {
-      const session = await requireAuthenticated();
+      const session = await requireAuthenticated(request);
       const isAdmin = session.user.role === "admin";
       filter.status = { $ne: "archived" };
       filter.ownerId = isAdmin && ownerId ? ownerId : session.user.id;
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     await requireMongo();
-    const session = await requireAuthenticated();
+    const session = await requireAuthenticated(request);
     if (session.user.accountStatus === "suspended") return jsonOk({ error: "Account is suspended." }, 403);
     const body = gigSchema.parse(await readJson(request));
     const slug = await uniqueSlugFor(Gig, body.slug ?? slugify(body.title));

@@ -1,4 +1,5 @@
 import { auth } from "@/auth";
+import { mobileUserFromRequest } from "@/lib/mobile-auth";
 import { getWorkspaceSnapshot, recordWorkspaceAction } from "@/lib/platform-ledger";
 import { parseJson } from "@/lib/resource-api";
 
@@ -11,7 +12,8 @@ function parseTags(value: string | null) {
 }
 
 export async function GET(request: Request) {
-  const session = await auth();
+  const mobileUser = request.headers.has("authorization") ? await mobileUserFromRequest(request) : null;
+  const session = request.headers.has("authorization") ? (mobileUser ? { user: mobileUser } : null) : await auth();
   if (!session?.user) return Response.json({ error: "Authentication required." }, { status: 401 });
 
   try {
@@ -29,7 +31,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const session = await auth();
+  const mobileUser = request.headers.has("authorization") ? await mobileUserFromRequest(request) : null;
+  const session = request.headers.has("authorization") ? (mobileUser ? { user: mobileUser } : null) : await auth();
   if (!session?.user) return Response.json({ error: "Authentication required." }, { status: 401 });
 
   try {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { auth } from "@/auth";
+import { requireAuthenticated } from "@/lib/mongo-api";
 import { apiError, apiOk, ApiError } from "@/lib/api";
 import { roleApplicationRequirements } from "@/lib/account-roles";
 import connectMongoDB from "@/lib/mongodb";
@@ -12,8 +12,8 @@ const reviewSchema = z.object({
   adminNotes: z.string().max(2000).optional()
 });
 
-async function requireAdmin() {
-  const session = await auth();
+async function requireAdmin(request: Request) {
+  const session = await requireAuthenticated(request);
   if (!session?.user) throw new ApiError("Unauthorized.", 401);
   if (session.user.role !== "admin") throw new ApiError("Admin access required.", 403);
   return session;
@@ -21,7 +21,7 @@ async function requireAdmin() {
 
 export async function GET(request: Request) {
   try {
-    await requireAdmin();
+    await requireAdmin(request);
     await connectMongoDB();
 
     const { searchParams } = new URL(request.url);
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const session = await requireAdmin();
+    const session = await requireAdmin(request);
     const body = reviewSchema.parse(await request.json());
 
     await connectMongoDB();

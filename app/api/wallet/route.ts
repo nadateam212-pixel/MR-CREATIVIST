@@ -22,7 +22,7 @@ export async function GET(request: Request) {
   } catch (error) {
     return Response.json(
       { error: publicPaymentErrorMessage(error, friendlyMongoError(error)), degraded: true },
-      { status: 503 }
+      { status: (error as { status?: number })?.status === 401 ? 401 : 503 }
     );
   }
 }
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
         error: publicPaymentErrorMessage(error, friendlyMongoError(error)),
         degraded: isMongoConnectionError(error)
       },
-      { status: 422 }
+      { status: (error as { status?: number })?.status === 401 ? 401 : 422 }
     );
   }
 }
