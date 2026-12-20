@@ -16,7 +16,7 @@ export function HomeOfferCarousel() {
   return <section aria-label="Featured offers" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)} className="space-y-2">
     <div className="relative overflow-hidden rounded-2xl bg-[#071a52] aspect-[1.85] sm:aspect-[2.5]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={offer.image} alt="" className="absolute inset-0 size-full object-cover" onError={(event) => { if (!event.currentTarget.src.endsWith("mr-creativist-mobile-hero-v2.png")) event.currentTarget.src="/images/mr-creativist-mobile-hero-v2.png"; }} />
+      <img src={offer.image} alt="" className="absolute inset-0 size-full object-cover" />
       <div className="absolute inset-0 bg-gradient-to-r from-[#071a52]/95 via-[#071a52]/45 to-transparent" />
       <div className="relative flex h-full w-[72%] flex-col items-start justify-center gap-3 p-5 sm:p-8">
         <h1 className="text-2xl font-black leading-tight text-white sm:text-4xl lg:text-5xl">{offer.title}</h1>
